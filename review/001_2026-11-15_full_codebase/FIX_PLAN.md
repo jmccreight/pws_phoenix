@@ -1,0 +1,434 @@
+<!-- START doctoc generated TOC please keep comment here to allow auto update -->
+<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
+**Table of Contents**  *generated with [DocToc](https://github.com/thlorenz/doctoc)*
+
+- [Review 1: fix plan](#review-1-fix-plan)
+  - [Step 0: before any group](#step-0-before-any-group)
+    - [0a. Re-check every finding against the merged code](#0a-re-check-every-finding-against-the-merged-code)
+    - [0b. Confirmation runs](#0b-confirmation-runs)
+  - [The groups](#the-groups)
+  - [Decision queue for JLM: short questions](#decision-queue-for-jlm-short-questions)
+  - [Decision queue for JLM: discussion topics](#decision-queue-for-jlm-discussion-topics)
+  - [Work queue for Claude: needs no decision](#work-queue-for-claude-needs-no-decision)
+  - [What each decision unblocks](#what-each-decision-unblocks)
+
+<!-- END doctoc generated TOC please keep comment here to allow auto update -->
+
+# Review 1: fix plan
+
+Written 2026-11-23, after slice 22. This is phase 3 of `PLAN.md`.
+It plans the fixes; it fixes nothing.
+
+- 275 findings in 22 files: 176 on code (slices 1-14), 99 on tests
+  (slices 15-22). 274 have outcome `open`; 1.2 is withdrawn.
+- The findings were written against pws_phoenix at e33e217.
+  `develop` at 055b38c (42 commits, 110 files, +14,581 / -1,542
+  lines) was merged into `review_001` on 2026-11-23. Every `Where:`
+  line number in the findings files is from before that merge.
+- A finding is cited as `<slice>.<number>` here and as
+  `R1-<slice>.<number>` in commit messages (`review/LOG.md`).
+
+Input levels, used below:
+
+- **none**: one correct fix; Claude does it and shows the diff.
+- **short**: JLM answers yes / no, or picks between two options.
+- **disc**: a design decision, worked out in discussion.
+
+## Step 0: before any group
+
+Both steps need no decision from JLM. Both come before any fix,
+because they decide which findings are still findings.
+
+### 0a. Re-check every finding against the merged code
+
+For each finding: still present (with its new line), already fixed
+(name the commit), or no longer applies. One findings file at a
+time; the files are independent, so this is the one step where
+agents could be worth their cost (ask JLM first).
+
+Not yet decided: where the result is recorded (question T15).
+
+Findings that develop's commit messages suggest are fixed or
+changed. None is verified:
+
+| Finding | Commit message on develop |
+|---|---|
+| 2.6 | "open_xr: close() on a one-variable file closes the file" |
+| 2.8, 4.6, 13.8, 14.10 | "Map weights held as nonzero entries (SparseWeights)" |
+| 3.1, 3.2, 14.2 | "Inputs on (time, grid) or (grid, time): read by dim names"; "control start_time / end_time, the model's time axis is the window" |
+| 3.11, 3.17 | "ModelMPI: hru parameters from process_dict"; "ModelMPI: output is optional" |
+| 3.21 | "a serial build that raises closes its files"; the same for `ModelMPI` |
+| 8.3, 10.1, 8.5, 10.8 | "Ag family: areas are per-step results of the input ag_frac; ag_frac_prev is the one area state"; "supplied areas survive the first step" |
+| 12.1 | "PRMSAtmosphere: time-zero transpiration block moves to init_state(time)" |
+| 13.3, 13.13 | "PRMSStreamTemp: init hook split; never-has-flow mask; drop unused gw_sum, ss_sum" |
+| 9.3 (path 1) | "pref_flow_infil_frac left 'not specified' uses pref_flow_den" |
+| 15.10, 15.11, 22.9 | "Oracle pins: macos-arm64 bumped, linux-x86_64 added"; "Test data in pws_phoenix's own test_data/" |
+| 15.15 | "run_tests.sh: serial suite on pytest-xdist" |
+| 15.19 | "mypy fixes (CI invocation)"; "Fix the 6 mypy errors under CI's invocation" |
+
+Every finding on `initialize()` (groups 12 and 13 most of all) must
+be read again: develop split the hook into `allocate()`,
+`init_from_params()` and `init_state(time)`.
+
+### 0b. Confirmation runs
+
+Most findings say "not run". Each findings file ends with a list
+headed "Fix phase, runs that confirm before fixing" (or "runs that
+settle what this slice did not read"). These are the change-one-line
+probes that `PLAN.md` deferred. One script per slice, shown to JLM
+before it is run. A run that refutes a finding sets its outcome to
+`rejected`, with the output as the reason.
+
+## The groups
+
+Every finding is in exactly one group.
+
+| # | Group | Findings | Input |
+|---|---|---|---|
+| 1 | Units machinery: a patch applied twice, `radians` equal to `fraction`, a lazy input converted | 1.1, 1.3, 1.13, 2.4, 3.6, 3.16, 15.7, 16.1, 16.5, 16.12 | short |
+| 2 | Unit declarations that do not match the values | 5.4, 5.11, 6.6, 6.7, 12.2, 12.3, 14.1, 14.11 | short |
+| 3 | Kernel units harness, and tests for the remaining kernels | 15.1, 15.2, 15.3, 15.4, 15.5, 15.6, 15.8, 15.9, 15.18 | none; disc for the new kernels |
+| 4 | Under MPI one rank raises alone and the others wait | 2.5, 3.7, 3.8, 15.13, 16.7, 17.5, 19.9, 20.11, 21.7, 22.2 | disc, then none |
+| 5 | Other serial and MPI differences in the Model | 1.7, 2.3, 2.11, 2.12, 3.9, 3.10, 3.13, 3.17, 3.20, 3.23, 4.4, 10.5 | short; disc for 3.9, 3.23, 10.5 |
+| 6 | A serial-only process placed on the distributed grid | 5.6, 7.6, 13.10 | short |
+| 7 | Supplied data never checked: dims, time axes, labels, index parameters | 1.4, 2.9, 3.1, 3.2, 3.3, 3.18, 11.5, 12.7, 13.4, 14.2 | disc, then none |
+| 8 | Unknown keys, and errors that come late and name nothing | 2.14, 3.11, 3.12, 3.15, 3.22, 4.1, 4.2, 4.3, 4.5, 4.12, 16.9 | short |
+| 9 | Network order and stamped artifacts taken on trust | 2.7, 7.5, 7.7, 13.1, 14.8, 16.16, 19.2, 22.4 | short |
+| 10 | Declarations: `DataArrayMeta`, budgets, the registry | 1.5, 1.6, 1.8, 1.9, 16.11, 17.4 | short |
+| 11 | Contract graph | 4.7, 4.8, 4.9, 4.10, 4.11, 16.8, 16.15 | none |
+| 12 | Restart mechanics and its tests | 3.4, 3.5, 6.1, 11.4, 12.6, 13.3, 13.5, 17.1, 17.2, 17.3, 17.7, 17.9 | short; disc for 13.5 |
+| 13 | Supplied initial state and state groups | 7.4, 8.3, 8.4, 9.1, 9.2, 10.8, 11.1, 17.10, 19.7, 20.6 | short |
+| 14 | Output writer and file handles | 2.1, 2.2, 2.6, 2.10, 2.13, 3.21, 16.6, 17.6 | short |
+| 15 | Memory and build time at NHM scale | 2.8, 3.14, 4.6, 8.11, 12.8, 13.8, 13.9, 14.9, 14.10 | disc |
+| 16 | Compile time and per-step cost | 1.10, 1.11, 1.12, 3.19, 5.8, 5.12, 13.11 | none |
+| 17 | Departures from pywatershed that are not logged | 5.1, 5.3, 5.7, 6.2, 6.3, 6.4, 9.5, 11.2, 12.1, 13.7 | short |
+| 18 | pywatershed quirks kept with no comment | 5.14, 6.5, 6.9, 7.8, 7.9, 8.6, 8.7, 9.3, 9.4, 10.2, 10.3, 10.4, 10.6, 10.7, 11.6, 12.4, 12.5, 13.2, 13.6 | none; short for what to report upstream |
+| 19 | Canopy, snow and runoff coupling: `pkwater_ante`, the changeover flag | 7.3, 8.1, 8.2, 11.3 | disc |
+| 20 | One buffer with two writers: the Ag areas, `hru_frac_perv` | 8.5, 9.6, 10.1, 20.1 | disc |
+| 21 | Inactive and lake HRUs | 7.1, 7.2, and the "inactive HRUs" notes of slices 8-13 | disc |
+| 22 | FlowGraph contract and its tests | 5.2, 5.5, 5.9, 5.10, 5.13, 6.8, 18.1, 18.4, 18.5, 18.8 | none; short for 5.9 |
+| 23 | Translation layer: values dropped or changed with no message | 14.3, 14.4, 14.5, 14.6, 14.7, 14.12, 14.13, 22.1, 22.3, 22.5, 22.6, 22.7 | short; disc for 14.4, 22.1 |
+| 24 | Tests that cannot fail, or that compare too little | 16.4, 16.10, 16.13, 16.14, 19.3, 19.4, 19.5, 19.6, 19.8, 20.3, 20.4, 20.5, 20.7, 20.8, 20.9, 20.10, 21.1, 21.3, 21.4, 21.5, 21.6 | none; short for 20.3, 21.4 |
+| 25 | Guards with no test showing that they raise | 16.2, 16.3, 17.8, 18.7, 19.10, 20.12, 21.8, 22.8 | none |
+| 26 | Physics and configurations the test data never run | 15.14, 15.16, 15.17, 18.2, 18.3, 18.6, 20.2, 21.2 | disc |
+| 27 | Test harness and CI | 15.10, 15.11, 15.12, 15.15, 15.19 | short |
+| 28 | Stale docstrings, comments and `docs/PORTS.md` rows | 1.14, 2.15, 3.24, 5.15, 7.10, 8.8, 9.7, 10.9, 11.7, 12.9, 13.12, 14.14, 15.20, 16.17, 17.11, 18.9, 19.1, 19.11, 20.13, 21.9, 22.9 | none |
+| 29 | Repeated or unused code | 6.10, 7.11, 7.12, 8.9, 8.10, 9.8, 10.10, 11.8, 12.10, 13.13 | short |
+
+Withdrawn: 1.2.
+
+Links between groups, where a fix in one changes another:
+
+- Group 2 comes before the new kernels of group 3 (6.6, 6.7 and
+  12.2 block the STARFIT and atmosphere units tests).
+- Group 4's mechanism decides how the data-dependent raises of
+  groups 7, 13 and 17 are written (each is a raise on one rank).
+- Group 13 and group 12 share the supplied-state and restart code.
+- Groups 20 and 21 both need one rule for `hru_frac_perv`.
+- Group 25 and group 26 add tests for cases that groups 7-9, 13
+  and 17 add guards for: write the guard and its test together.
+- Each test finding answers "why did no test catch this?" for a
+  code finding. A code fix cites its test finding and the two are
+  closed in one pull request.
+
+## Decision queue for JLM: short questions
+
+Each has Claude's recommendation. A question drops out if step 0
+finds its finding fixed or refuted.
+
+Units (groups 1, 2)
+
+- Q1 (1.1, 3.6). How does a second reconcile know an array was
+  already converted? Recommend: a marker attr written at conversion
+  (for example `units_converted_from`), read before
+  `units_patch`.
+- Q2 (1.3). Should `same` and `affine` refuse an angle key
+  (`radians`, `degrees`) against `fraction` / `none`? Recommend
+  yes.
+- Q3 (2.4, 16.1). Should a file input with `load=False` stay lazy
+  at build, so that `"convert"` raises on it as the rule says?
+  Recommend yes; `test_convert_file_input` then expects the raise.
+- Q4 (6.6). Units of `io_to_cms` / `cms_to_io`: `none`, or a new
+  key? Recommend `none`. The NOR `alpha` / `beta` become `percent`.
+  The daily type's `lake_release_sub` (cfs between days under a
+  `cms` declaration) needs a look at the code together.
+- Q5 (12.2, 14.11). Add `delta_degF` to the vocabulary and declare
+  `tmax_cbh_adj`, `tmin_cbh_adj`, `tmax_allrain_offset` with it,
+  with three by-name entries at the PRMS boundary? Recommend yes.
+- Q6 (12.3). `temp_units`: drop the conversion branch and raise
+  `NotImplementedError` when `temp_units != 0`? Recommend yes.
+- Q7 (14.1). Check `precip_units`, `temp_units`, `elev_units`
+  directly in `load_parameters` and pass them to `load_cbh`?
+  Recommend yes.
+
+Serial and MPI (groups 5, 6)
+
+- Q8 (3.13). `ModelMPI.run(dt, n_steps=...)`: raise when `n_steps`
+  is given and is not the number of remaining steps, and raise on a
+  second `run()`? Recommend yes.
+- Q9 (2.3, 3.10). Freeze the distributed grid's parameters, and
+  hand a process a read-only view of a `kind="input"` buffer?
+  Recommend yes for the parameters. For inputs, recommend yes after
+  a run shows what the read-only signature does to numba compile
+  time and to budget terms (1.6).
+- Q10 (4.4). One yaml for both models: should `ModelMPI` accept a
+  `Discretization` for the distributed grid when it carries no
+  parameters? Recommend yes.
+- Q11 (5.6, 7.6, 13.10). A class attribute (for example
+  `serial_only = True`) on PRMSChannel, the FlowGraph classes and
+  the stream-temperature family, with a raise in `ModelMPI` when
+  such a process is on `mpi_grid`? Recommend yes.
+
+Keys and arguments (group 8)
+
+- Q12 (3.11, 3.12, 4.2). An unknown key in `control`, in a process
+  entry, or in the yaml: raise, or warn? Recommend raise.
+- Q13 (3.22). Accept a file given as `str`, and a class given by
+  its name, in `process_dict`? Recommend yes to both.
+- Q14 (3.22, 19.11, 20.13, 21.9). `dt`: should the Model raise
+  when `dt` disagrees with the step of the time axis? Recommend
+  yes, and the port tests then pass 86400.0 in place of 1.0.
+
+Network order (group 9)
+
+- Q15 (2.7, 7.5). Validate `tosegment` and a supplied
+  `segment_order` at build (in range, a permutation,
+  upstream-first), with errors that name the variable? Recommend
+  yes, in `Discretization` and in the processes that read a
+  supplied order.
+- Q16 (14.8). Should `verify_preprocessed` raise on an artifact
+  with no `digest` or no `derived_from_*` stamps? Recommend yes.
+- Q17 (13.1). An explicit `seg_close`: raise
+  `NotImplementedError` until PRMS's `stream_temp.f90` has been
+  read for its base (0 or 1)? Recommend yes.
+
+Declarations (group 10)
+
+- Q18 (1.9, 16.12). Registry: raise when two classes of one name
+  come from different modules, allow a redefinition from the same
+  module (a notebook cell)? Recommend yes; the tests then import
+  the package's `HumidityCarrier`.
+- Q19 (1.8). Validate every `DataArrayMeta` when the class is
+  created (`kind`, `dtype`, the units key, `restart` only on a
+  variable)? Recommend yes.
+- Q20 (1.5). A required budget component declared as `()`: allow
+  it (the sum is zero), or raise at declaration? Recommend allow.
+
+Restart and initial state (groups 12, 13)
+
+- Q21 (11.4, 12.6, 10.8, 13.3). Remove `restart=True` from `ai`,
+  from `transp_on` in the frost leaves and from `ag_soil_lower`,
+  and hold the never-has-flow mask in its own bool field in place
+  of nan in `seg_tave_water`? Recommend yes. Restart files written
+  before the change no longer match.
+- Q22 (3.4). `write_restart` before the first step: raise, or
+  write the initial state stamped one step before the start?
+  Recommend raise for now.
+- Q23 (7.4, 8.4, 9.2, 10.8, 11.1). Per process, a state group or a
+  derivation after supplied state lands. Recommend: derive
+  `hru_impervstor` and `soil_lower` (each is the other state times
+  or minus a known quantity); a state group for canopy and for the
+  snowpack; `check_initial_state()` for `pref_flow_stor >
+  pref_flow_max` (9.1).
+
+Output (group 14)
+
+- Q24 (2.1). A warm-started run with output: write each row at its
+  own date and refuse to replace an existing store without being
+  told to? Recommend yes.
+- Q25 (2.2). Create float output arrays with a nan fill, and cut
+  `time` to the rows written at every `finalize`? Recommend yes.
+
+Departures (group 17): for each, fix to match pywatershed, guard
+with a raise, or log in `docs/MAINTENANCE.md`
+
+- Q26 (5.1). Channel node type with `n_substeps != 24`: recommend
+  a raise at composition.
+- Q27 (5.3, 6.2, 6.4). A nan parameter in a node type's own rows:
+  recommend a raise at init, as `CLAUDE.md` already states. A nan
+  request at run time: recommend log.
+- Q28 (6.3). A zero divisor in STARFIT (`Obs_MEANFLOW_CUMECS`,
+  `GRanD_CAP_MCM`, equal NOR bounds): recommend a raise at init
+  that names the node.
+- Q29 (5.7). Two new nodes that flow to one `NewNode`: recommend
+  refuse, as pywatershed does.
+- Q30 (9.5). `pref_flow_infil_frac != 0.0`: recommend `> 0.0` as
+  pywatershed has, and a raise on nan in `initialize()`.
+- Q31 (11.2, 8.6, 9.4). Divisions by zero inside kernels. 11.2
+  differs from pywatershed: recommend a scalar guard that gives
+  nan, as numpy does there. 8.6 and 9.4 are pywatershed's own:
+  recommend a check at init that names the HRU.
+- Q32 (12.1). Day of month against day of year in the first-step
+  transpiration test: recommend read `transp_tindex.f90`, keep
+  PRMS's form, and log the departure from pywatershed.
+
+Quirks (group 18)
+
+- Q33. Which kept quirks go to pywatershed as reports? Candidates:
+  7.8, 8.5, 8.7, 9.1, 9.3, 10.3, 10.4, 11.6, 12.4, 13.1, 13.2,
+  13.6. Recommend all, as one list under "Report upstream" in
+  `docs/MAINTENANCE.md`.
+
+FlowGraph (group 22)
+
+- Q34 (5.9). A row where a field does not apply: change the code
+  to write nan (and `insert_flow_graph`, which relies on the
+  zeros), or change the rule in `CLAUDE.md` to what the code does?
+
+Translation (group 23)
+
+- Q35 (14.3). Raise on a `dyn_*_flag` that pyPRMS's metadata does
+  not know, before the unknown entries are removed, and strip the
+  name line? Recommend yes.
+- Q36 (14.5, 14.12). Report the file's parameters that reached no
+  process, and the output names not served, as fields of the kit
+  plus one warning? Recommend yes.
+- Q37 (14.6). Model days before the first record of a
+  dynamic-parameter file: serve the parameter file's static value?
+  Recommend yes, after `dynamic_param_read.f90` is read.
+
+Tests (group 24)
+
+- Q38 (20.3). Compare the 11 masked soil-zone variables on ag HRUs
+  too, as pywatershed's file comparison does? Recommend try it; a
+  failure is a new finding.
+- Q39 (21.4). Full chain: an outlier allowance per variable (zero
+  for the three that measure zero) plus a loose bound that every
+  point must meet? Recommend yes.
+
+Harness and CI (group 27)
+
+- Q40 (15.12). The fast CI job has no data and no
+  `--error-for-skips`. Recommend a marker for tests that need the
+  data, a job that deselects them by the marker, and
+  `--error-for-skips` on what is left.
+- Q41 (15.13). A time limit on each MPI launch: `pytest-timeout`
+  in the environment, or `timeout` in `tests/run_tests.sh` (not on
+  macOS by default)? Recommend `pytest-timeout`.
+- Q42 (15.19). The mypy hook: pin the hook's xarray and pytest to
+  the versions of `environment.yaml`? Recommend yes, after step 0
+  shows what develop's two mypy commits left.
+
+Cleanup (group 29)
+
+- Q43 (8.9, 9.5, 10.10). A field declared only because a verbatim
+  helper signature has the argument, and never read: keep, or drop
+  the field and the argument with a comment? Two porting rules
+  disagree; the choice is JLM's.
+- Q44 (7.12, 13.13). Single-letter names inside a kernel taken
+  verbatim from pywatershed: exempt, with the exemption written in
+  `CLAUDE.md`? Recommend yes.
+- Q45 (6.10, 7.11, 8.10, 9.8). Merging repeated kernels through
+  scalar helpers: now, or after the correctness groups? Recommend
+  after; each merge needs a bit-for-bit check.
+
+## Decision queue for JLM: discussion topics
+
+- T1 (group 4). How a raise becomes collective: each rank catches,
+  the ranks agree (Allreduce), all raise; or an abort on any
+  uncaught exception. Covers `initialize()`, `calculate()`,
+  supplied state (3.8) and the rank-0 `Output` (2.5). The test
+  fixtures (17.5, 19.9, 20.11, 21.7, 22.2) need no decision.
+- T2 (group 7). Where the checks of supplied data live: dims
+  against the declaration, every input's time axis against the
+  clock, labels on the grid dim (no alignment by label), bounds of
+  parameters that index arrays inside njit code.
+- T3 (3.9, 3.23). `ModelMPI` declares state from `meta` (dtype,
+  fill, attrs) as the serial path does; how much of `ModelMPI` is
+  shared with `Model` instead of repeated.
+- T4 (13.5). Restart state held in python attributes becomes
+  declared fields (the memory note "undeclared-restart-state" has a
+  proposal).
+- T5 (group 15). Memory at NHM scale: what develop's CONUS work
+  already covers, and the priority of the rest.
+- T6 (group 19). `pkwater_ante` (7.3, 11.3; the deep dive JLM
+  asked for on 2026-11-17), and the changeover flag as a property
+  of canopy and runoff together (8.1, 8.2), with `model_mode` in
+  the translation layer (14.4).
+- T7 (group 20). A buffer-ownership rule: one writer per variable
+  on a grid. Covers the Ag areas, `hru_frac_perv`, and the test
+  that crosses an `ag_frac` change date (20.1).
+- T8 (group 21). Inactive and lake HRUs: scope and timing of the
+  feature. Until then: the documents say such domains are not
+  supported, and the translation layer raises on `hru_type` 0 or
+  2.
+- T9 (group 26). New answer data: the obsin answers that already
+  sit in `drb_2yr/output_nhm_obsin`; a domain with `pref_flow_den
+  > 0`, closed depressions, `sat_threshold < 999`, a dry reach; a
+  FlowGraph under MPI; more than one rank count.
+- T10 (group 3). Units tests for the remaining kernels: the order
+  (hydraulic geometry, atmosphere, snow, stream temperature,
+  FlowGraph node types), one kernel per pull request, and the
+  second way to build arguments that a FlowGraph test needs
+  (15.9).
+- T11 (group 23). The translation layer's promise: a list of
+  control entries known to be harmless and a raise for the rest
+  (14.4); an assembled model compared with PRMS answers over the
+  full window (22.1).
+- T12 (10.5). The ObsET iteration ends per rank. Agreeing across
+  ranks puts a collective call inside a process.
+- T13. The code that review 1 never saw (`e33e217..055b38c`:
+  `translate_domain.py`, `transpose_netcdf.py`, `machine_probes/`,
+  `SparseWeights`, `set_parameters` / `reset` / `ResultCollector`,
+  the time window, about 20 test files). A review 2 over that
+  range: whether and when.
+- T14. Branches and pull requests: one pull request per group (or
+  per part of a large group), each citing its findings; whether
+  `review_001` is merged to `develop` first as the record.
+- T15. Where step 0a records its result: a line under each finding
+  (`- At <commit>: still present at <file:line>` / `fixed by
+  <commit>` / `no longer applies`), or a table in this file.
+  Recommend the line under each finding, so each findings file
+  stays whole.
+
+## Work queue for Claude: needs no decision
+
+In order. Each item is shown to JLM as a diff before it is
+committed, and every run needs JLM's permission.
+
+1. Step 0a, the re-check (after T15 is answered).
+2. Step 0b, the confirmation runs.
+3. Group 28: stale docstrings, comments and `docs/PORTS.md` rows.
+4. Group 25: a test for each guard that has none.
+5. Group 24, except 20.3 and 21.4: tests that cannot fail.
+6. Group 3, the harness part: 15.1, 15.2, 15.4, 15.5, 15.18, and
+   the table of lines that only the units tests run (15.3).
+7. Group 4, the test fixtures: a raise on rank 0 is broadcast and
+   raised on every rank (16.7, 17.5, 19.9, 20.11, 21.7, 22.2).
+8. Group 12, the tests: `perfect_restart` compares after every
+   step and includes the budget accumulators (17.1, 17.3); 6.1's
+   two restart flags; 3.5's raise.
+9. Group 22, the tests and the checks with one answer: 18.1, 18.4,
+   18.5, 5.2, 5.5, 5.10.
+10. Group 11: contract graph.
+11. Group 18: a comment on each kept quirk.
+12. Group 16: compile time and per-step cost.
+13. Single findings with one answer: 1.7 and 3.20 (the MPI budget
+    message), 2.11, 2.12 (documentation), 2.13 (attrs in the zarr
+    store), 2.14, 3.15, 4.1, 4.3, 4.5, 4.12, 13.7 and 10.9 (log
+    the two departures).
+
+## What each decision unblocks
+
+| Decision | Unblocks |
+|---|---|
+| T15 | step 0a |
+| T1 | the code part of group 4; the form of every data-dependent raise in groups 7, 13, 17 |
+| T2 | group 7 |
+| T3, T12, Q8-Q11 | groups 5 and 6 |
+| Q1-Q7 | groups 1 and 2; then T10 and the rest of group 3 |
+| Q12-Q14 | group 8 |
+| Q15-Q17 | group 9 |
+| Q18-Q20 | group 10 |
+| Q21-Q23, T4 | groups 12 and 13 |
+| Q24, Q25 | group 14 |
+| Q26-Q32 | group 17 |
+| Q33 | the "Report upstream" list of group 18 |
+| Q34 | 5.9 in group 22 |
+| Q35-Q37, T11 | group 23 |
+| Q38, Q39 | 20.3 and 21.4 in group 24 |
+| Q40-Q42 | group 27 |
+| Q43-Q45 | group 29 |
+| T5 | group 15 |
+| T6, T7, T8 | groups 19, 20, 21 |
+| T9 | group 26 |

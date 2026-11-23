@@ -35,6 +35,7 @@ pywatershed clone is not indexed: read it directly.
 3. Fixes, after every slice is `reviewed`. Not part of a review
    session. Also deferred to here: MPI coverage, change-one-line
    probes of the tests, units tests for the remaining kernels.
+   The plan for this phase is `FIX_PLAN.md` (2026-11-23).
 
 ## One session
 
