@@ -5,6 +5,7 @@ IO primitives for pws_phoenix:
   - open_xr: open a NetCDF file as DataArray or Dataset
   - Input:   time-varying input wrapper with advance() / current_values
   - Output:  serial buffered, time-chunked zarr writer (adapted from pywatershed)
+  - ResultCollector: chosen variables kept in memory for the whole run
 
 These are process-agnostic and sit at the base of the import stack
 (model.py builds on them; process.py no longer imports data_io).
@@ -31,6 +32,9 @@ def open_xr(
     da_ds: Union[xr.DataArray, xr.Dataset]
     if len(ds.data_vars) == 1:
         da_ds = ds[list(ds.data_vars)[0]]
+        # ds[name] carries no close: without this, da_ds.close() is a
+        # no-op and the file stays open (tests/test_input.py)
+        da_ds.set_close(ds.close)
     else:
         da_ds = ds
     if load:
@@ -38,11 +42,95 @@ def open_xr(
     return da_ds
 
 
+# An input stored in the order of its dims that gives at least this
+# many times the pieces of the other order, for the reads the model
+# makes, is named in the build warning (slow_order_note).
+READ_PIECES_WARN_RATIO = 100
+
+
+def read_pieces(
+    n_block: int, n_grid: int, n_days: int, n_time: int, time_first: bool
+) -> int:
+    """The number of unbroken runs of a file that one read takes, for a
+    variable stored without chunks on ("time", <grid>) (`time_first`)
+    or on (<grid>, "time").
+
+    One read is `n_days` neighbouring days of the variable's `n_time`,
+    for `n_block` neighbouring elements of the grid's `n_grid`. A read
+    that takes ALL of the last dim is one run; any other read is one
+    run per element of the first dim it covers
+    (machine_probes/README.md "The order of the dims decides the
+    read")."""
+    if time_first:
+        return 1 if n_block == n_grid else n_days
+    return 1 if n_days == n_time else n_block
+
+
+def slow_order_note(
+    name: str,
+    data: xr.DataArray,
+    n_days: int,
+    n_block: int | None = None,
+) -> str | None:
+    """One line for the build warning of a Model (warn_slow_order) when
+    the input `name` is stored in the slower order of its dims for the
+    reads the model makes; None when it is not.
+
+    `data` is the variable as its file holds it, ALL of its time, on
+    ("time", <grid>) or (<grid>, "time"). One read is `n_days` days of
+    `n_block` grid elements (None = the whole grid). The slower order
+    is the one that takes at least READ_PIECES_WARN_RATIO times the
+    pieces (read_pieces) of the other; both orders are judged by that
+    one rule.
+
+    Only a variable stored without chunks is judged: chunks put a
+    block's bytes together in either order, and an array that came
+    from no file has no stored order. xarray's netCDF readers set
+    encoding["chunksizes"] to None for a variable stored without
+    chunks."""
+    if data.encoding.get("chunksizes", ()) is not None:
+        return None
+    time_first = data.dims[0] == "time"
+    grid_dim = data.dims[1] if time_first else data.dims[0]
+    n_time = data.sizes["time"]
+    n_grid = data.sizes[grid_dim]
+    if n_block is None:
+        n_block = n_grid
+    pieces = read_pieces(n_block, n_grid, n_days, n_time, time_first)
+    other = read_pieces(n_block, n_grid, n_days, n_time, not time_first)
+    if pieces < READ_PIECES_WARN_RATIO * other:
+        return None
+    return (
+        f"'{name}' on {data.dims}: one read ({n_days} of {n_time} days, "
+        f"{n_block} of {n_grid} {grid_dim}) takes {pieces} pieces of the "
+        f"file; on {data.dims[::-1]} it would take {other}."
+    )
+
+
+def warn_slow_order(notes: list[str]) -> None:
+    """ONE UserWarning for a build, naming every input slow_order_note
+    gave a line for. Nothing when there is none."""
+    if notes:
+        warnings.warn(
+            "Input(s) stored in the slower order of their dims for the "
+            "reads this model makes. The answers are the same in "
+            "either order; the reads take longer. See "
+            "machine_probes/README.md, 'The order of the dims decides "
+            "the read'.\n  " + "\n  ".join(notes),
+            UserWarning,
+        )
+
+
 class Input:
     """Time-varying input wrapper.
 
     Wraps a DataArray (from file or memory), advances through time steps,
     and exposes current_values for the current time step.
+
+    The data are on ("time", <grid>) or on (<grid>, "time"): the order
+    is taken from the dim names and the same values are served either
+    way. What each order costs to read from a file is in
+    machine_probes/README.md "The order of the dims decides the read".
     """
 
     def __init__(
@@ -57,13 +145,34 @@ class Input:
             self._input_file = data_or_file
         else:
             self.data = data_or_file
+        dims = self.data.dims
+        if len(dims) != 2 or dims.count("time") != 1:
+            if self._input_file is not None:
+                self.data.close()
+            raise ValueError(
+                f"Input {self.data.name!r} is on dims {dims}: expected "
+                "('time', <grid>) or (<grid>, 'time')."
+            )
+        # which axis is time, decided once from the dim names
+        self._time_first: bool = dims[0] == "time"
         if load:
             self.data = self.data.load()
-        if read_only:
+        # only an array in memory is flagged: on a file-backed one,
+        # `.values` would read the whole array and keep it
+        if read_only and self.data.variable._in_memory:
             self.data.values.flags.writeable = False
         self._current_index = np.int64(-1)
-        self._current_values = np.nan * self.data[0, :]
+        # float64 whatever the data hold: a float32 forcing file must
+        # not hand the kernels a float32 array (the per-step copy
+        # widens, exactly)
+        if self._time_first:
+            first = self.data[0, :]
+        else:
+            first = self.data[:, 0]
+        self._current_values = (np.nan * first).astype(np.float64, copy=False)
         self._closed = False
+        # (scale, offset) of a units conversion; see set_conversion
+        self._conversion: tuple[float, float] | None = None
         # the ndarrays behind the per-step copy (DEVELOPER.md "Per-step
         # data access"): a DataArray index + setitem cost ~100 us a step.
         # A lazy (file-backed, load=False) input keeps reading one slice
@@ -74,19 +183,43 @@ class Input:
         )
         self._current: np.ndarray = self._current_values.values
 
+    def set_conversion(self, scale: float, offset: float) -> None:
+        """Serve ``scale * data + offset`` (a units conversion,
+        control["units"] = "convert"). It is applied to the one-step
+        buffer in advance(), after the row is copied in and widened to
+        float64: the data themselves are never edited."""
+        self._conversion = (float(scale), float(offset))
+
     def advance(self) -> None:
         """Advance current_values to the next time step."""
         self._current_index += np.int64(1)
-        if self._in_memory:
-            self._current[:] = self._data_values[self._current_index]
-        else:
+        if self._data_values is not None:
+            if self._time_first:
+                self._current[:] = self._data_values[self._current_index]
+            else:
+                self._current[:] = self._data_values[:, self._current_index]
+        elif self._time_first:
             self._current[:] = self.data[self._current_index, :].values
+        else:
+            self._current[:] = self.data[:, self._current_index].values
+        if self._conversion is not None:
+            scale, offset = self._conversion
+            self._current *= scale
+            if offset != 0.0:
+                self._current += offset
 
     def set_index(self, index: int) -> None:
         """Fast-forward (restart): the NEXT advance() serves `index`.
         current_values is left untouched -- the run loop advances
         before any calculate reads it."""
         self._current_index = np.int64(index) - np.int64(1)
+
+    def reset(self) -> None:
+        """Back to construction (Model.reset): the NEXT advance()
+        serves index 0, and current_values is nan again, so a read
+        before that advance does not see the last run's final step."""
+        self._current_index = np.int64(-1)
+        self._current[:] = np.nan
 
     @property
     def current_values(self) -> xr.DataArray:
@@ -99,6 +232,74 @@ class Input:
             if self._input_file is not None:
                 self.data.close()
             self._closed = True
+
+
+class ResultCollector:
+    """Chosen variables kept in memory for the whole run, for a caller
+    that computes on them right after it (an objective function in a
+    calibration loop): ``values[name]`` is one (n_time, *variable
+    shape) array per name, allocated ONCE at the build and filled with
+    nan. Row ``tt`` is the variable after model time step ``tt``.
+
+    ``values[name]`` is the buffer itself, not a copy: the next run
+    overwrites it. Nothing blanks it between runs; ``n_collected`` is
+    the number of rows the current run has written (Model.reset()
+    sets it to 0), so rows at or past it hold nan or an earlier run.
+
+    Serial only, float variables only (an integer buffer has no nan),
+    full spatial extent, every time step. Peak memory = n_time x the
+    variable's size per name, by design: at 350,000 HRUs over 2 years
+    of daily steps that is 2 GB per variable.
+    """
+
+    def __init__(
+        self,
+        variable_names: List[str],
+        model_dict: Dict[str, Any],
+        n_time: int,
+    ) -> None:
+        """Args:
+            variable_names: the variables to keep (budget variables
+                allowed).
+            model_dict: Model.model_dict (key -> bound Process).
+            n_time: length of the model's time axis.
+
+        Raises:
+            ValueError: a name is no process's variable, or is not a
+                float variable.
+        """
+        self.values: Dict[str, np.ndarray] = {}
+        # the variables' own ndarrays (DEVELOPER.md "Per-step data
+        # access"): no Dataset lookup in collect()
+        self._refs: Dict[str, np.ndarray] = {}
+        self.n_collected = 0
+        for name in variable_names:
+            for proc in model_dict.values():
+                if name in proc.get_var_names(include_budget=True):
+                    ref = proc._refs[name]
+                    break
+            else:
+                raise ValueError(f"Variable '{name}' not found in any process")
+            if not np.issubdtype(ref.dtype, np.floating):
+                raise ValueError(
+                    f"Variable '{name}' has dtype {ref.dtype}: only "
+                    "float variables can be collected."
+                )
+            self._refs[name] = ref
+            self.values[name] = np.full(
+                (n_time,) + ref.shape, np.nan, dtype=ref.dtype
+            )
+
+    def collect(self, time_index: int) -> None:
+        """Copy each variable into its row `time_index`."""
+        for name, ref in self._refs.items():
+            self.values[name][time_index] = ref
+        self.n_collected = time_index + 1
+
+    def reset(self) -> None:
+        """A new run begins (Model.reset): no row of it is written
+        yet. The buffers are left as they are."""
+        self.n_collected = 0
 
 
 class Output:
@@ -261,7 +462,9 @@ class Output:
         n_written = self.current_time_step
         if n_written < len(self.time_values):
             group = zarr.open_group(self.output_store, mode="r+")
-            group["time"].resize((n_written,))
+            time_array = group["time"]
+            assert isinstance(time_array, zarr.Array)
+            time_array.resize((n_written,))
             for arr in self._arrays.values():
                 arr.resize((n_written,) + arr.shape[1:])
         self._finalized = True

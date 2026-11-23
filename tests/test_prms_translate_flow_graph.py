@@ -15,6 +15,8 @@ is half capacity here (the NOR-midpoint rule is caller data-prep; the
 structural checks hold for any valid value).
 """
 
+from typing import Any
+
 import numpy as np
 import pytest
 import xarray as xr
@@ -63,22 +65,25 @@ drb_skipif = pytest.mark.skipif(
 )
 
 
-def big_sandy_nodes() -> tuple[list[NewNode], NewNode]:
+def big_sandy_nodes(
+    starfit_class: type[Any] = StarfitFlowNode,
+) -> tuple[list[NewNode], NewNode]:
     """The Big Sandy chain (PT2 -> STARFIT -> PT3 above 44426, plus a
     lone PT1 above 44409) as NewNodes; returns (collated list, the
-    reservoir node)."""
+    reservoir node). `starfit_class` is the reservoir's node type
+    (tests/test_init_replay.py also passes StarfitDailyFlowNode)."""
     with xr.load_dataset(GRAND_PARAM_FILE) as ds:
         row = ds.where(ds.grand_id == BIG_SANDY_GRAND_ID, drop=True).isel(
             nreservoirs=0
         )
     params = {
         name: float(row[name])
-        for name, meta in StarfitFlowNode.fields.items()
+        for name, meta in starfit_class.fields.items()
         if meta.kind == "parameter"
     }
     pt3 = NewNode(PassThroughFlowNode, NHM_SEG_RESERVOIR_ABOVE, 9003)
     starfit = NewNode(
-        StarfitFlowNode,
+        starfit_class,
         pt3,
         RESERVOIR_ID,
         params,
@@ -105,6 +110,7 @@ def runs(tmp_path_factory):
         },
     )
     seg_dis = plain.discretizations["nsegment"].parameters
+    assert seg_dis is not None
     tosegment0 = seg_dis["tosegment"].values.astype(np.int64) - 1
     nhm_seg = seg_dis["nhm_seg"].values
 
@@ -160,11 +166,12 @@ class TestInsertFlowGraph:
             mm = graph.maps[name]
             assert mm.target_grid == "nnodes"
             assert mm.target_var == f"node_{mm.source_var}"
-            assert mm.weights.shape == (runs["n_seg"] + 4, n_hru)
+            padded = mm.weights.dense()
+            assert padded.shape == (runs["n_seg"] + 4, n_hru)
             np.testing.assert_array_equal(
-                mm.weights[: runs["n_seg"]], plain.maps[name].weights
+                padded[: runs["n_seg"]], plain.maps[name].weights.dense()
             )
-            assert (mm.weights[runs["n_seg"] :] == 0.0).all()
+            assert (padded[runs["n_seg"] :] == 0.0).all()
             assert "spliced" in mm.derivation
         # node ids label the grid
         np.testing.assert_array_equal(
@@ -250,7 +257,9 @@ def test_supplied_channel_state_carried_to_graph():
     graph's channel rows; the new nodes' rows are zero."""
     kit = assemble_from_control(UCB_CONTROL)
     channel = kit.process_dict["prms_channel"]
-    n_seg = kit.discretizations["nsegment"].parameters.sizes["nsegment"]
+    seg_dis = kit.discretizations["nsegment"].parameters
+    assert seg_dis is not None
+    n_seg = seg_dis.sizes["nsegment"]
     supplied = np.arange(1.0, n_seg + 1.0)
     channel["seg_inflow"] = xr.DataArray(supplied, dims="nsegment")
     nodes, starfit = big_sandy_nodes()

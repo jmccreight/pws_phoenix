@@ -16,6 +16,7 @@ import xarray as xr
 
 from conftest import PWS_TEST_DATA, PYWS_ROOT
 from pws_phoenix.prms_translate import (
+    assemble,
     assemble_from_control,
     from_control,
     load_cbh,
@@ -24,6 +25,7 @@ from pws_phoenix.prms_translate import (
     load_parameters,
     model_from_control,
     package_parameters,
+    prms_parameter_defaults,
     resolve_classes,
     volume_map_weights,
 )
@@ -54,7 +56,10 @@ NHM_MODULES = {
 
 _drb_needed = [
     DRB_DIR / "nhm_stream_temp.control",
+    DRB_DIR / "nhm_stream_temp_seg_humid_matrix.control",
+    DRB_DIR / "nhm_stream_temp_seg_humid_scalar.control",
     DRB_DIR / "myparam.param",
+    DRB_DIR / "myparam_seg_humid_matrix.param",
     DRB_DIR / "prcp.cbh",
     DRB_DIR / "rhavg.cbh",
     DRB_DIR / "parameters_PRMSGroundwater.nc",
@@ -295,7 +300,7 @@ def test_package_parameters():
     for ii in range(hru_segment.shape[0]):
         if hru_segment[ii] > 0:
             expected[hru_segment[ii] - 1, ii] = 1.0
-    np.testing.assert_array_equal(weights, expected)
+    np.testing.assert_array_equal(weights.dense(), expected)
 
 
 @drb_skipif
@@ -344,6 +349,34 @@ def test_assemble_no_stream_temp_kit():
     # the kit constructs (construction IS the assembly validation)
     model = kit.model()
     assert model.ntime == 731
+
+
+@drb_skipif
+@pytest.mark.parametrize("config", ["matrix", "scalar"])
+def test_assemble_seg_humidity_kits(config):
+    """strmtemp_humidity_flag=1: PRMSStreamTempSegHumidity computes
+    seg_humid from its seg_humidity parameter, so no humidity carrier
+    and no seg_humid Map. _scalar's myparam.param gives seg_humidity on
+    `one`: filled to (nmonth, nsegment)."""
+    kit = assemble_from_control(
+        DRB_DIR / f"nhm_stream_temp_seg_humid_{config}.control"
+    )
+    assert "humidity_carrier" not in kit.process_dict
+    assert "seg_humid" not in kit.maps
+    assert len(kit.maps) == 12  # 3 volumes + 9 aggregations
+    seg_humidity = kit.process_dict["prms_stream_temp"]["parameters"][
+        "seg_humidity"
+    ]
+    assert seg_humidity.dims == ("nmonth", "nsegment")
+    assert seg_humidity.shape == (12, 456)
+    if config == "scalar":
+        assert (seg_humidity.values == 0.62718494).all()
+    else:
+        # the matrix varies by segment
+        assert np.unique(seg_humidity.values).size > 1
+    # the kit constructs (construction IS the assembly validation)
+    with kit.model() as model:
+        assert model.ntime == 731
 
 
 @drb_skipif
@@ -419,16 +452,24 @@ def test_output_var_names_translation(tmp_path):
         assert ds_out.sizes["time"] == 2
 
 
-_seg_humid_control = DRB_DIR / "nhm_stream_temp_seg_humid_matrix.control"
+@drb_skipif
+def test_assemble_unwired_leaf_raises(monkeypatch):
+    """The constant-shade leaf resolves but its assembly is not wired.
+    No control file requests it, so swap it into the resolved
+    classes of nhm_stream_temp.control."""
+    from pws_phoenix.hydrology.prms_stream_temp import (
+        PRMSStreamTempConstantShade,
+    )
+    from pws_phoenix.prms_translate import assemble
 
+    def from_control_constant_shade(ctl, control_path):
+        cfg = from_control(ctl, control_path)
+        cfg.classes["prms_stream_temp"] = PRMSStreamTempConstantShade
+        return cfg
 
-@pytest.mark.skipif(
-    not _seg_humid_control.exists(),
-    reason="seg-humid control file not present",
-)
-def test_assemble_unwired_leaf_raises():
-    with pytest.raises(NotImplementedError, match="SegHumidity"):
-        assemble_from_control(_seg_humid_control)
+    monkeypatch.setattr(assemble, "from_control", from_control_constant_shade)
+    with pytest.raises(NotImplementedError, match="ConstantShade"):
+        assemble_from_control(DRB_DIR / "nhm_stream_temp.control")
 
 
 # ----------------------------------------------------------------------
@@ -531,9 +572,9 @@ def test_load_control_drops_unknown_entries(tmp_path, capsys):
     path.write_text(text)
     ctl = load_control(path)
     assert not ctl.exists("cbh_binary_flag")
-    assert np.datetime64(ctl.get("start_time").values, "D") == np.datetime64(
-        "1979-01-01"
-    )
+    start_time = ctl.get("start_time").values
+    assert isinstance(start_time, np.datetime64)
+    assert start_time.astype("datetime64[D]") == np.datetime64("1979-01-01")
     assert "['cbh_binary_flag']" in capsys.readouterr().out
 
 
@@ -561,3 +602,94 @@ def test_cbh_paths_override(tmp_path):
     assert len(consumers) == 1
     expected = load_cbh(DRB_DIR / "prcp.cbh", cfg.start_time, cfg.end_time)
     xr.testing.assert_identical(consumers[0]["prcp"], expected)
+
+
+# ----------------------------------------------------------------------
+# PRMS's rule for a parameter left "not specified"
+# ----------------------------------------------------------------------
+
+
+def _pref_flow_params(pref_flow_infil_frac=None) -> xr.Dataset:
+    """Five hrus: land, lake, swale, inactive, land."""
+    ds = xr.Dataset(
+        {
+            "hru_type": ("nhru", np.array([1, 2, 3, 0, 1])),
+            "pref_flow_den": (
+                "nhru",
+                np.array([0.1, 0.2, 0.3, 0.4, 0.5]),
+                {"units": "fraction"},
+            ),
+        }
+    )
+    if pref_flow_infil_frac is not None:
+        ds["pref_flow_infil_frac"] = (
+            "nhru",
+            np.array(pref_flow_infil_frac, dtype=np.float64),
+            {"units": "fraction", "description": "as supplied"},
+        )
+    return ds
+
+
+@pytest.mark.parametrize(
+    "supplied", [None, [-1.0] * 5, [-1.0, -2.0, -1.0, -1.0, -3.0]]
+)
+def test_pref_flow_infil_frac_not_specified(supplied):
+    """Absent, or negative on every hru: pref_flow_den, zero on lake,
+    swale and inactive hrus (what PRMS computes with). pref_flow_den
+    itself is not edited."""
+    params = _pref_flow_params(supplied)
+    found = prms_parameter_defaults(params)
+    np.testing.assert_array_equal(
+        found["pref_flow_infil_frac"].values, [0.1, 0.0, 0.0, 0.0, 0.5]
+    )
+    assert found["pref_flow_infil_frac"].dims == ("nhru",)
+    assert found["pref_flow_infil_frac"].attrs["units"] == "fraction"
+    np.testing.assert_array_equal(
+        params["pref_flow_den"].values, [0.1, 0.2, 0.3, 0.4, 0.5]
+    )
+    assert found["pref_flow_den"].values is params["pref_flow_den"].values
+    # the caller's dataset is not edited
+    if supplied is None:
+        assert "pref_flow_infil_frac" not in params
+    else:
+        np.testing.assert_array_equal(
+            params["pref_flow_infil_frac"].values, supplied
+        )
+
+
+def test_pref_flow_infil_frac_supplied_is_left_alone():
+    params = _pref_flow_params([0.0, 0.7, 0.7, 0.7, 1.0])
+    assert prms_parameter_defaults(params) is params
+
+
+def test_pref_flow_infil_frac_mixed_raises():
+    params = _pref_flow_params([-1.0, 0.2, 0.2, -1.0, 0.2])
+    with pytest.raises(ValueError, match="negative on 2 of 5 hrus"):
+        prms_parameter_defaults(params)
+
+
+@drb_skipif
+def test_pref_flow_infil_frac_not_specified_builds(monkeypatch):
+    """nhm.control with pref_flow_infil_frac at PRMS's default (-1):
+    assembly applies the rule and the Model builds (the soil zone
+    raises on a negative value)."""
+
+    def not_specified(paths):
+        params = load_parameters(paths)
+        return params.assign(
+            pref_flow_infil_frac=xr.full_like(
+                params["pref_flow_infil_frac"], -1.0
+            )
+        )
+
+    monkeypatch.setattr(assemble, "load_parameters", not_specified)
+    kit = assemble_from_control(DRB_DIR / "nhm.control")
+    soil = kit.process_dict["prms_soilzone"]["parameters"]
+    land = soil["hru_type"].values == 1
+    np.testing.assert_array_equal(
+        soil["pref_flow_infil_frac"].values[land],
+        soil["pref_flow_den"].values[land],
+    )
+    assert (soil["pref_flow_infil_frac"].values[~land] == 0.0).all()
+    with kit.model() as model:
+        assert model.ntime == 731

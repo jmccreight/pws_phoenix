@@ -1,3 +1,48 @@
+<!-- START doctoc generated TOC please keep comment here to allow auto update -->
+<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
+**Table of Contents**  *generated with [DocToc](https://github.com/thlorenz/doctoc)*
+
+- [Design descriptions](#design-descriptions)
+  - [Framework](#framework)
+    - [One shared dataset per grid, the same structure in serial and MPI](#one-shared-dataset-per-grid-the-same-structure-in-serial-and-mpi)
+    - [Variables classed by their relation to model time](#variables-classed-by-their-relation-to-model-time)
+    - [Global state split: `Time` passed down, options consumed at build](#global-state-split-time-passed-down-options-consumed-at-build)
+    - [Maps: a per-variable correspondence between grids, applied once per step](#maps-a-per-variable-correspondence-between-grids-applied-once-per-step)
+    - [MPI: one distributed grid, serial grids replicated on every rank](#mpi-one-distributed-grid-serial-grids-replicated-on-every-rank)
+    - [Memory: reference, do not copy; kernels write in place](#memory-reference-do-not-copy-kernels-write-in-place)
+    - [The input contract: `Model.input_spec` and three classes of parameter](#the-input-contract-modelinput_spec-and-three-classes-of-parameter)
+    - [Initial state: the restart variables, supplied under their own names](#initial-state-the-restart-variables-supplied-under-their-own-names)
+    - [Three init hooks: `allocate`, `init_from_params`, `init_state`](#three-init-hooks-allocate-init_from_params-init_state)
+    - [Reuse of a built model: `reset()`, `set_parameters()`, `ResultCollector`](#reuse-of-a-built-model-reset-set_parameters-resultcollector)
+    - [Restart: flagged prognostic state, one file format for serial and MPI](#restart-flagged-prognostic-state-one-file-format-for-serial-and-mpi)
+  - [Ports and variants](#ports-and-variants)
+    - [Port conventions: names verbatim, element-loop kernels, pywatershed's own tolerance](#port-conventions-names-verbatim-element-loop-kernels-pywatersheds-own-tolerance)
+    - [Variants by addition: a minimal base class that variants extend](#variants-by-addition-a-minimal-base-class-that-variants-extend)
+    - [Ag variants: extend on a superset interface, sibling otherwise](#ag-variants-extend-on-a-superset-interface-sibling-otherwise)
+  - [FlowGraph](#flowgraph)
+    - [FlowGraph: node types as data, one kernel calling each type's functions](#flowgraph-node-types-as-data-one-kernel-calling-each-types-functions)
+    - [STARFIT nodes: frozen parameters, unit factors, two time modes](#starfit-nodes-frozen-parameters-unit-factors-two-time-modes)
+  - [IO](#io)
+    - [Output backends differ on purpose: zarr in serial, NetCDF stream under MPI](#output-backends-differ-on-purpose-zarr-in-serial-netcdf-stream-under-mpi)
+    - [Serial output: a pre-sized zarr store written by region](#serial-output-a-pre-sized-zarr-store-written-by-region)
+    - [An input on either order of its two dims: taken from the dim names, one warning for the slower order](#an-input-on-either-order-of-its-two-dims-taken-from-the-dim-names-one-warning-for-the-slower-order)
+    - [MPI parameters from `process_dict`: each rank keeps its block, the input file holds only what is streamed](#mpi-parameters-from-process_dict-each-rank-keeps-its-block-the-input-file-holds-only-what-is-streamed)
+  - [Checks](#checks)
+    - [Budgets as data in the owning Process](#budgets-as-data-in-the-owning-process)
+    - [Units mode: closed vocabulary, two boundaries, kernel tests](#units-mode-closed-vocabulary-two-boundaries-kernel-tests)
+    - [Tests: no skips, pinned answer keys](#tests-no-skips-pinned-answer-keys)
+  - [Performance](#performance)
+    - [Benchmarks: ASV in the existing environment](#benchmarks-asv-in-the-existing-environment)
+    - [Per-step data access: hold the ndarray, not the Dataset lookup](#per-step-data-access-hold-the-ndarray-not-the-dataset-lookup)
+    - [Numba: cache on by default, threaded kernels held to 1 thread](#numba-cache-on-by-default-threaded-kernels-held-to-1-thread)
+    - [MPI window depth: one read and one write per window](#mpi-window-depth-one-read-and-one-write-per-window)
+  - [Translation and migration](#translation-and-migration)
+    - [PRMS translation: one way, pyPRMS only, outside the core](#prms-translation-one-way-pyprms-only-outside-the-core)
+    - [Pre-processing: derived inputs in a stamped file, verified at use](#pre-processing-derived-inputs-in-a-stamped-file-verified-at-use)
+    - [A domain translated ahead of time: files written once, options from the control copy](#a-domain-translated-ahead-of-time-files-written-once-options-from-the-control-copy)
+
+<!-- END doctoc generated TOC please keep comment here to allow auto update -->
+
 # Design descriptions
 
 One entry per completed design in pws_phoenix: what was decided and why.
@@ -48,14 +93,20 @@ Terms:
 | Memory: reference, do not copy; kernels write in place | built | Jul 2026 | Framework |
 | The input contract: `Model.input_spec` and three classes of parameter | built | Aug 2026 | Framework |
 | Initial state: the restart variables, supplied under their own names | built | Nov 2026 | Framework |
+| Three init hooks: `allocate`, `init_from_params`, `init_state` | built | Nov 2026 | Framework |
+| Reuse of a built model: `reset()`, `set_parameters()`, `ResultCollector` | built, serial only | Nov 2026 | Framework |
 | Restart: flagged prognostic state, one file format for serial and MPI | built | Aug 2026 | Framework |
 | Benchmarks: ASV in the existing environment | built; not in CI | Oct 2026 | Performance |
 | Per-step data access: hold the ndarray, not the Dataset lookup | built | Oct 2026 | Performance |
-| Numba switches: cache on by default, threading opt-in | built; threading not measured | Nov 2026 | Performance |
+| Numba: cache on by default, threaded kernels held to 1 thread | built; threads measured on CONUS, not on ucb_2yr | Nov 2026 | Performance |
+| MPI window depth: one read and one write per window | built; not timed on a large domain | Nov 2026 | Performance |
 | Output backends differ on purpose: zarr in serial, NetCDF stream under MPI | built | Jun 2026 | IO |
 | Serial output: a pre-sized zarr store written by region | built | Oct 2026 | IO |
+| An input on either order of its two dims: taken from the dim names, one warning for the slower order | built; read costs measured for the whole record only | Nov 2026 | IO |
+| MPI parameters from `process_dict`: each rank keeps its block, the input file holds only what is streamed | built; build cost not measured on a large domain | Nov 2026 | IO |
 | PRMS translation: one way, pyPRMS only, outside the core | built | Aug 2026 | Translation and migration |
 | Pre-processing: derived inputs in a stamped file, verified at use | built | Aug 2026 | Translation and migration |
+| A domain translated ahead of time: files written once, options from the control copy | built, serial and MPI run entries, a block of hrus alone (measured on CONUS) | Nov 2026 | Translation and migration |
 
 ## Framework
 
@@ -150,11 +201,15 @@ Terms:
 
 ### Maps: a per-variable correspondence between grids, applied once per step
 
-- **Status:** built July 2026; on develop.
+- **Status:** built July 2026; on develop. Weights held as their
+  nonzero entries since Nov 2026.
 - **Why:** pywatershed aggregates hru values to segments inside its
   channel and stream temperature processes, which makes them two-grid
   processes without saying so. Coupling grids needs one explicit
-  concept with one MPI treatment.
+  concept with one MPI treatment. A full weight matrix does not fit a
+  large domain: 58,489 segments x 114,958 hrus x 8 bytes is 54 GB,
+  for 114,958 entries that are not zero. The first serial run of that
+  domain peaked at 51.5 GB, nearly all of it this matrix.
 - **Decision:**
   - A Map carries one variable from a source grid to a target grid
     through static weights; a rename or a static factor is part of
@@ -174,14 +229,37 @@ Terms:
   - Fluxes are mapped separately and summed in the consumer's kernel.
   - Weights for a pywatershed aggregation are derived by probing its
     kernel with basis vectors.
+  - A Map holds only the nonzero entries of its weights
+    (`maps.SparseWeights`: row index, column index and value of each
+    entry, plus the shape). A full matrix is still accepted, and is
+    converted at construction and not kept. The entries are held
+    sorted by (row, column), the order the full matrix gives, so the
+    sums are the same bit for bit; a zero value is dropped and a
+    repeated (row, column) raises.
+  - One form in a file, for the pre-processing file and for a weights
+    file of the model yaml: three 1-D variables, `<name>_rows`,
+    `<name>_cols`, `<name>_vals`. Our own small class, not
+    `scipy.sparse`: `maps.py` imports only numpy, xarray and numba.
 - **For users:**
   - `Map(weights=..., grid={"hru": "segment"},
-    variable={"flow": "flow"})`. An unused Map or a weights shape
-    that does not fit the grids raises at build.
+    variable={"flow": "flow"})`, with `weights` a full
+    `(n_target, n_source)` array or a `SparseWeights(rows, cols,
+    vals, shape)`. An unused Map or a weights shape that does not fit
+    the grids raises at build.
+  - `mm.weights.dense()` builds the full matrix (a new array at every
+    call): for inspection and small domains.
+  - A map's `weights:` file in the model yaml holds the full matrix
+    as its one variable, or `weights_rows` / `weights_cols` /
+    `weights_vals` (`SparseWeights.to_dataset("weights")`).
 - **Where:** `CLAUDE.md` "Schedule and Maps";
   `pws_phoenix/maps.py` (docstring); `Model._resolve_maps`;
-  `docs/PORTS.md` "The stream-temperature chain".
+  `tests/test_maps.py`; `docs/PORTS.md` "The stream-temperature
+  chain".
 - **Left unfinished:**
+  - `derive_aggregation_weights` (stream temperature) still fills four
+    full matrices in memory before they are converted. It needs to
+    collect each probe's nonzero entries before a large domain can
+    run stream temperature.
   - No Map from a serial grid to the distributed grid.
   - One Map carrying several variables through the same weights (one
     batched product).
@@ -205,6 +283,12 @@ Terms:
     written by rank 0.
   - A raise is collective: the ranks agree first, then all raise. One
     rank raising alone hangs the others.
+  - A build that raises closes what it opened (the input file, the
+    NetCDF writer), in `ModelMPI.__init__` (Nov 19, 2026): a
+    constructor that raises returns no object, so neither
+    `finalize()` nor a `with` block can. The closes are collective,
+    which the rule above makes safe. The serial `Model.__init__` does
+    the same (Nov 19, 2026).
   - FlowGraph needs no MPI code: its grid sits where the segment grid
     sits.
   - This is interim; mpixarray's planned streaming DataTree is
@@ -220,8 +304,9 @@ Terms:
 - **Left unfinished:**
   - A derived buffer with a second dimension cannot be declared
     (mpixarray decomposes every dimension).
-  - The distributed grid's inputs are one combined file; structured
-    input is undecided.
+  - The distributed grid's STREAMED inputs are one file; its
+    parameters may come from `process_dict` (see "MPI parameters
+    from `process_dict`"). More than one streamed file is undecided.
 
 ### Memory: reference, do not copy; kernels write in place
 
@@ -301,8 +386,9 @@ Terms:
   should also be one path, not three.
 - **Decision:**
   - Starting state is the `restart=True` variables. One order in
-    serial and MPI: allocate, the init hook sets each one's default,
-    then supplied state or `control["restart_read"]` overrides it.
+    serial and MPI: allocate, `init_state(time)` sets each one's
+    default, then supplied state or `control["restart_read"]`
+    overrides it.
   - A process never reads state from a parameter. PRMS's
     `gwstor_init` and `segment_flow_init` are translated only in
     `prms_translate.prms_initial_state`.
@@ -318,8 +404,8 @@ Terms:
     `lake_storage_sub`); `check_initial_state()` reports bad starting
     state and the Model raises on every rank.
   - `state_groups` name restart variables that must be supplied
-    together, because the init hook computes some members from the
-    others' defaults.
+    together, because `init_state(time)` computes some members from
+    the others' defaults.
   - The `*_init_frac` parameters stay process parameters (Nov 12,
     2026): they are fractions of maxima that calibration changes, so
     an absolute supplied state would stop following a calibrated
@@ -344,10 +430,10 @@ Terms:
   `pws_phoenix/prms_translate/assemble.py` (`prms_initial_state`);
   `tests/test_restart*.py`, `tests/test_input_spec.py`.
 - **Left unfinished** (moved from memory Nov 12, 2026):
-  - First-step blocks that overwrite supplied state on a cold start:
-    the init-hook split on branch feat_spotpy closes all but
-    StarfitDailyFlowNode's first substep, which needs the first
-    substep's inflow.
+  - One first-step block still overwrites supplied state on a cold
+    start: StarfitDailyFlowNode's first substep, which needs the
+    first substep's inflow. The others were closed by the init hook
+    split ("Three init hooks").
   - Setting part of a state group (for example soil moisture alone,
     for data assimilation) needs derived state recomputed from
     whatever state is in place. `dprst_area_clos` is frozen at its
@@ -357,9 +443,289 @@ Terms:
     `docs/MAINTENANCE.md`).
   - JLM: the argument that took initial state out of the combined
     MPI file applies to parameters too; forcings, parameters and
-    initial state should be separate files.
+    initial state should be separate files. Done for parameters
+    Nov 20, 2026: see "MPI parameters from `process_dict`".
   - STARFIT's requirement is by class composition; the alternative
     is a check on reservoir rows only.
+
+### Three init hooks: `allocate`, `init_from_params`, `init_state`
+
+- **Status:** decided and built Nov 12-13, 2026 on branch
+  feat_spotpy, for every process and FlowGraph node type.
+  `Model.reset()` and `Model.set_parameters()`, which the split
+  prepares, are the next entry.
+- **Why:** calibration runs one built model hundreds of times with
+  changed parameters, and rebuilding the model for each run is the
+  larger cost. The single hook `initialize()` allocated private
+  arrays, derived parameters and set the starting state in one body,
+  so no part of it could be run again alone: a second call
+  reallocated, and a start that is a rule relative to a parameter
+  (`soil_moist_init_frac * soil_moist_max`) could not follow a
+  changed maximum. Separately, first-step blocks inside `calculate()`
+  overwrote supplied state on a cold start.
+- **Decision:**
+  - `allocate()` runs once per model: private arrays and tuples of
+    array references. It is the only hook that may allocate.
+  - `init_from_params()` computes everything that is a function of
+    the parameters: the `parameter_internal` fields, private derived
+    values, and the parameter checks that raise. It writes no
+    variable and may be run again.
+  - `init_state(time)` writes the cold-start default of every
+    variable and of private state, with the clock at index 0. It runs
+    after `parameter_internal` is frozen, so a write to one raises.
+    It may be run again.
+  - The Model's order: bind, `allocate`, `init_from_params`, freeze,
+    `init_state` and the budget accumulators, supplied state or a
+    restart, `check_initial_state`. Each hook runs over all processes
+    before the next. All three are local to a rank.
+  - The `*_init_frac` parameters stay parameters. Their rule sits in
+    `init_state`, so a later reset recomputes the start from the
+    maximum then in place.
+  - What `init_state` needs from the parameters it recomputes
+    (soilzone's `soil_rechr` seed, taken before the clamps) or
+    receives as a private array filled by `init_from_params` (stream
+    temperature's `_never_has_flow` mask).
+  - `init_state` reads no input: under MPI the inputs exist only
+    inside the time loop. A first-step block that reads an input
+    cannot move there. PRMSAtmosphere's transpiration block reads
+    none and moved; the Ag area blocks were removed by another route
+    ("Ag variants").
+  - A composed FlowGraph forwards to its node types: the required
+    `init_from_params_type` and the optional `allocate_type` and
+    `init_state_type`.
+- **For users:**
+  - Writing a process: put each line in the hook whose contract
+    covers it. A state default left in `init_from_params`, private
+    state with no default in `init_state`, or an array created
+    outside `allocate` are each caught by the two replays in
+    `tests/test_init_replay.py`.
+- **Where:** the hook docstrings in `pws_phoenix/process.py`;
+  `Model._run_initialize_hooks` in `pws_phoenix/model.py`;
+  `pws_phoenix/flow_graph.py`; `CLAUDE.md` "Parameters: owned by a
+  grid, or computed at init"; `tests/test_discretization.py`
+  (`TestInitHooks`), `tests/test_init_replay.py`.
+- **Left unfinished:**
+  - StarfitDailyFlowNode's first substep still overwrites supplied
+    state on a cold start.
+  - JLM's third phase, `init_diagnostic_state` (derived state
+    recomputed from whatever state is in place), is deferred.
+  - The toy processes of `tests/test_restart.py` still set state
+    defaults in `init_from_params`.
+
+### Reuse of a built model: `reset()`, `set_parameters()`, `ResultCollector`
+
+- **Status:** decided and built Nov 14, 2026 on branch feat_spotpy,
+  for the serial `Model`. `ModelMPI` raises for all three.
+- **Why:** calibration runs one model hundreds of times with changed
+  parameters; the target is calibration by HRU, up to 350,000 HRUs.
+  Measured on drb (Nov 2, 2026, warm): a run is 0.26 s of compute
+  against 1.07 s of build, 0.64 s of kernel cache load and 0.65 s of
+  imports. Per run that is 2.6 s in a fresh Python process, 1.3 s
+  with a rebuild in one session, and 0.26 s when the built model is
+  run again: 5 times faster than a rebuild per run. The three init
+  hooks made each part of the build repeatable; these three pieces
+  are the Model's use of them.
+- **Decision:**
+  - `reset()` -- what it does:
+    - It puts the model back to its state right after the build and
+      stores no copy of that state. A stored copy would double the
+      state in memory, and a start that is a rule relative to a
+      parameter has to be recomputed after `set_parameters()`
+      anyway.
+    - Its order: refill every variable (budget variables included)
+      with its allocation fill; rewind the inputs; zero the Map
+      target buffers; `init_state` and the budget accumulators over
+      all processes with the clock at index 0; the supplied state;
+      `check_initial_state`; the step cursor back to the start.
+    - The allocation fill comes first because some state relies on
+      it (a STARFIT row with no reservoir stays nan), and because a
+      default that only the build put in place then shows as a fill.
+    - The supplied state is read again from the caller's arrays, so
+      it can be edited between runs.
+    - The inputs' current values return to nan and Map target
+      buffers to 0.0, their values at construction. A correct model
+      rewrites both before it reads them. The refill makes every
+      array of a reset model equal a fresh build's, so the test
+      compares all of them with no exclusions, and a process that
+      wrongly reads an input before the first `advance()` gets nan,
+      not the last run's final step.
+    - Parameters and `parameter_internal` values are not touched.
+  - `reset()` -- what it refuses:
+    - A warm-started model (`control["restart_read"]`) raises: the
+      restart state is not kept after the build. A reused model that
+      needs a warmer start takes supplied state. The alternatives,
+      reading the restart files on every reset or keeping them in
+      memory, were left until a use appears.
+    - A model with a zarr `Output` raises: a second run would
+      overwrite the store, and every calibration run would pay for
+      writes that nobody reads. It also catches a calibration script
+      that left the zarr keys in its control.
+    - A finalized model raises.
+  - `set_parameters(values, grid=None)` -- what it does:
+    - It writes into the model's existing parameter arrays. None is
+      replaced, because every process and every kernel argument
+      tuple holds references to them.
+    - It then refills every `parameter_internal` with its allocation
+      fill and runs `init_from_params` over all processes, as the
+      build does, between an unfreeze and a refreeze. The fill makes
+      the rerun equal a fresh build even where a hook writes a
+      derived value only for some elements.
+    - `set_parameters({})` runs the hooks again with the values in
+      place; the parameter replay test is that call.
+    - Values are in the declared units; there is no units check.
+      They are broadcast to the parameter's shape (a scalar, or one
+      value per element into a `(month, space)` parameter).
+  - `set_parameters()` -- the guard:
+    - It raises unless the model was built with
+      `control["calibration_mode"] = True`, before any other check
+      (`set_parameters({})` included). Outside calibration nothing
+      should run `init_from_params` a second time or write the
+      caller's parameter arrays.
+    - A control key was chosen over an environment variable
+      (`PWS_CALIB_MODE` was the first idea): the control is the same
+      on every MPI rank, so all ranks raise together, where an
+      environment variable can differ between ranks; it is known at
+      the build; it marks the one model meant for calibration, not
+      every model in the session; and options are build-time
+      configuration in `control`, as `collect_var_names` is.
+    - `reset()` is not guarded: it does not run `init_from_params`,
+      and running a built model twice with the same parameters is
+      not specific to calibration.
+  - `set_parameters()` -- what it checks, all before anything is
+    written:
+    - The name is a supplied parameter. A `parameter_internal` name
+      raises (set what it is computed from). A name that is a
+      parameter on two grids needs `grid=`.
+    - A parameter owned by a `Discretization` raises: the grid's
+      topological order was built from it.
+    - The dtype is of the same kind: a float into an integer
+      parameter raises, where numpy would truncate silently.
+    - The shape broadcasts, and the array can be made writeable (a
+      view of a read-only array raises).
+    - The model is one `reset()` accepts. Otherwise the model would
+      be left needing a reset it can never get.
+  - `set_parameters()` -- what follows it:
+    - The state in place belongs to the old parameters, so `step()`
+      raises until `reset()` is called. `set_parameters()` does not
+      reset by itself: the reset stays visible in the caller's code,
+      and two calls do not reset twice.
+    - When a parameter check inside `init_from_params` raises, the
+      new values stay written, the `parameter_internal` arrays are
+      frozen again, and `reset()` and `step()` raise until a later
+      `set_parameters()` succeeds. Falling back to the old values
+      would need a copy of every parameter being set and would hide
+      the failure (JLM: a raise is better). A calibration driver
+      scores the sample as failed and sets the next one.
+  - `ResultCollector`:
+    - `control["collect_var_names"]` keeps the named variables in
+      memory for the whole run, as `model.results`: one
+      `(n_time, space)` array per name, allocated once at the build
+      and filled with nan. Row `tt` is the variable after step `tt`.
+    - It is a separate key and a separate class from the zarr
+      `Output` because it is not output: nothing is written, and the
+      caller computes on the arrays right after the run. "Memory"
+      was kept out of the names, since it also means prognostic
+      state here. One run may have both a zarr `Output` and a
+      collector, with different variables.
+    - A control key was chosen over an object attached after the
+      build: it reads like `output_var_names` and passes through
+      `model_from_control(..., control={...})`.
+    - The collector holds each variable's ndarray ("Per-step data
+      access"), so a step costs one row copy per name.
+    - The row is the model's time index, so there is no cursor to
+      rewind. `reset()` blanks nothing: blanking would write the
+      whole buffer on every calibration run. `n_collected` counts
+      the rows the current run has written and `reset()` sets it to
+      0; a run shorter than an earlier one leaves the earlier rows
+      past it.
+    - First cut: every time step, the full spatial extent, float
+      variables only (an integer buffer has no nan to mark an
+      unwritten row). The size is `n_time` times the variable's
+      size per name: 2 GB per variable at 350,000 HRUs over 2 years
+      of daily steps.
+- **For users:**
+  - The loop:
+
+    ```python
+    control = {
+        "calibration_mode": True,   # allows set_parameters()
+        "collect_var_names": ["seg_outflow"],
+    }
+    model = model_from_control(control_file, control=control)  # once
+    for values in samples:          # {parameter name: array}
+        model.set_parameters(values)
+        model.reset()
+        model.run(dt, n_steps)
+        score(model.results.values["seg_outflow"])
+    ```
+
+  - `model.results.values[name]` is the buffer itself, not a copy:
+    the next run overwrites it.
+  - `set_parameters()` writes the arrays the model was built from,
+    and those are the caller's ("Memory: reference, do not copy").
+    The caller's dataset changes, and so does any other model built
+    from it in the same session, without its `init_from_params`
+    being run.
+  - Only `init_from_params` is run again. What was derived from
+    parameters OUTSIDE the model is not: Map weights (in a translated
+    PRMS model, from `hru_segment` and `hru_area`), the solar tables
+    (from `hru_slope`, `hru_aspect`, `hru_lat`), supplied initial
+    state translated from a parameter. The Model does not detect a
+    change to one of these sources.
+  - The solar radiation parameters (`dday_slope`, `dday_intcp`,
+    `radmax`, `radadj_intcp`, `radadj_slope`, `ppt_rad_adj`,
+    `tmax_index`) are ordinary parameters and can be set. The solar
+    tables are parameters too: to change the topography behind them,
+    recompute them with `compute_soltabs` and pass them in the same
+    call.
+  - A reused model starts from the `init_state` defaults plus
+    supplied state. Some defaults follow the parameters and move with
+    `set_parameters()`: the soil zone's `*_init_frac` times the
+    maxima, runoff's `dprst_frac_init`, and the transpiration flag
+    from `transp_beg` / `transp_end` and the start date. The others
+    are fixed (groundwater's 2.0 inches; zeros for snow, canopy,
+    impervious storage and the channel; stream temperature's -99.9)
+    and take supplied state for any other start. STARFIT's
+    `lake_storage_sub` has no default.
+- **Where:** the docstrings of `Model.reset` and
+  `Model.set_parameters` in `pws_phoenix/model.py`; `Input.reset`
+  and `ResultCollector` in `pws_phoenix/data_io.py`. Tests, all bit
+  for bit, in `tests/test_init_replay.py`:
+  - run / reset / run: `test_state_replay` (toy),
+    `test_drb_stream_temp_kit_replays`,
+    `test_ucb_starfit_graph_replays`;
+  - set / reset / run against a fresh build holding the new values:
+    `test_set_parameters` (toy), `test_drb_set_parameters` (five
+    parameters, one of each kind of consequence);
+  - the refusals and the failed parameter check: `test_reset_raises`,
+    `test_set_parameters_raises`;
+  - the guard: `test_set_parameters_needs_calibration_mode`;
+  - the collector against the live variables, the zarr `Output` and
+    a repeated run: `test_result_collector` (toy),
+    `test_drb_result_collector`.
+- **Left unfinished:**
+  - MPI: the mpixarray stream owns the time loop, and rewinding it
+    (a new `as_iterable`) is undecided. `set_parameters()` and the
+    collector under MPI are not designed either. No test covers the
+    three `ModelMPI` raises.
+  - Collector subsets, if the objective functions need them: a
+    spin-up window, a spatial subset, float32, or an objective
+    accumulated step by step with no full buffer.
+  - `reset()` of a warm-started model (read the restart files again,
+    or keep them in memory) and of a model with a zarr `Output`
+    (rewind the writer).
+  - No test sets a name that is a parameter on two grids. The ucb
+    FlowGraph model is covered by the replay (`set_parameters({})`)
+    and run / reset / run, not by new values against a fresh build.
+  - A check that refuses, or recomputes, what is derived outside the
+    model. The `derivation=` strings on the declarations already name
+    the sources of the solar tables.
+  - One user-facing description of where each process's cold-start
+    state comes from.
+  - The evaluator that drives this loop for calibration by HRU, and
+    where it lives (pws_phoenix or the calibration repository).
+  - A timing of the loop itself: the 5 times figure is the Nov 2
+    measurement of a run against a build, not of these methods.
 
 ### Restart: flagged prognostic state, one file format for serial and MPI
 
@@ -534,6 +900,26 @@ Terms:
     the other runoff classes).
   - Upstream quirks are kept verbatim, including one Fortran bug
     pywatershed also keeps: the Fortran answers are the reference.
+  - A PRMS "dynamic parameter" is an input and is handled as one
+    (JLM, Nov 13, 2026). `ag_frac` is always `kind="input"`; whether
+    it is static or dynamic is settled outside the processes, where
+    a static field is repeated along time. The memory that costs is
+    accepted.
+  - The areas derived from `ag_frac` (`ag_area`, the pervious area
+    and its fraction) are results of the current step's input: no
+    restart flag, no first-step block, no state group. PRMSRunoffAg
+    computes them before its kernel. This departs from pywatershed,
+    which updates them after its kernel (`docs/MAINTENANCE.md`).
+  - The one area state is PRMSSoilzoneAg's `ag_frac_prev`: the
+    `ag_frac` its storages are distributed for. When the input
+    differs from it, water moves between the ag store and
+    `slow_stor`.
+  - Why the areas stopped being state: both Ag classes declare
+    `ag_area`, and one name on one grid is one array. In a live
+    chain runoff wrote the current step's value before the soil zone
+    read it as the previous step's, so the redistribution never ran
+    (0 hrus against 82 standalone on the one change date of
+    fgr_ag_2yr).
 - **For users:**
   - `ag_frac` is a time-varying input: a static field is still
     supplied along time.
@@ -555,6 +941,8 @@ Terms:
   `tests/test_prms_{runoff,soilzone}_ag{,_mpi}.py`,
   `tests/test_prms_soilzone_ag_obs_et.py`,
   `tests/test_prms_runoff_soilzone_ag.py`,
+  `tests/test_restart_processes_ag.py` (area timing, `ag_frac_prev`,
+  the chain under dynamic `ag_frac`),
   `tests/test_process_fields.py` (the redeclaration pins).
 - **Left unfinished** (moved from memory Nov 12, 2026):
   - PRMSSoilzoneNoDprstAg is not ported (pywatershed does not test
@@ -562,9 +950,17 @@ Terms:
   - `_pref_flow_flag` is `any()` over a rank's own rows; a domain
     with mixed `pref_flow_den` needs a reduction over all ranks,
     which the init hook's local-only contract does not allow.
-  - On a cold start PRMSSoilzoneAg's first-step area block
-    overwrites supplied state (`CLAUDE.md` "Initial state", known
-    gaps); closed by the init-hook split on branch feat_spotpy.
+  - PRMSRunoffAg's area timing is not checked against GSFLOW. The
+    fgr_ag_2yr answers cannot tell the two orders apart: on the one
+    change date (step 366, 2001-01-01) the 124 changed hrus have no
+    rain, melt, infiltration or runoff. The GSFLOW Fortran source
+    would settle it.
+  - No test compares the live chain (PRMSRunoffAg ->
+    PRMSSoilzoneAgObsET, dynamic `ag_frac`) with the GSFLOW answers;
+    parity is per process, and the chain test is self-consistent.
+  - `hru_frac_perv` has two writers on a shared grid, PRMSRunoffAg
+    and PRMSSoilzoneAg, with a different order of subtraction. Each
+    writes it before its own kernel; output shows the soil zone's.
   - The original larger Ag domains (`ucb_ag_*`, kept offline) were
     not used; they may return.
 
@@ -698,12 +1094,18 @@ Terms:
     shared writer.
   - The backend follows the grid's context: under MPI a serial
     (replicated) grid still writes zarr, from rank 0.
+  - Under MPI a store exists only when a name is routed to it
+    (Nov 20, 2026), for both backends. A run with no
+    `output_var_names` writes nothing, opens no NetCDF writer and
+    holds no output buffers: a timing of compute alone needs no
+    output file. Before this the NetCDF path and the names were
+    required and the writer was always opened.
 - **For users:**
   - The difference matters only when separating compute time from
     output time in a scaling study.
 - **Where:** `CLAUDE.md` "MPI path";
   `Output` in `pws_phoenix/data_io.py`; `ModelMPI` in
-  `pws_phoenix/model.py`.
+  `pws_phoenix/model.py`; `tests/test_no_output_mpi.py`.
 - **Left unfinished:**
   - `Output` handles variables with one spatial dimension only; it
     fails loudly on others.
@@ -731,6 +1133,130 @@ Terms:
 - **Left unfinished** (moved from memory Nov 12, 2026):
   - `Model.run()` after a restart: `Output` labels rows from
     `time_values[0]` whatever the start index.
+
+### An input on either order of its two dims: taken from the dim names, one warning for the slower order
+
+- **Status:** built Nov 20, 2026; serial and MPI. The read costs are
+  measured on Hovenweep for the whole record only.
+- **Why:** a variable is stored one element of its first dim after
+  another, so the order of the two dims decides how many separate
+  pieces of the file one read is. One day of all hrus (the serial
+  read, and an MPI rank at a window of 1) is one piece of a
+  `(time, hru)` file. Many days of a rank's block of hrus (an MPI
+  rank at a deep window) is one piece of a `(hru, time)` file and one
+  piece per day of the other. Measured for CONUS on Hovenweep (128
+  ranks, the whole record, cold, 8 stripes): 81 s from the
+  `(time, hru)` file, 8 s from the `(hru, time)` file. Neither order
+  is the better file, so the models read both.
+- **Decision:**
+  - The order is taken per input from its dim names: `("time", grid)`
+    or `(grid, "time")`. There is no control key.
+  - The values are never transposed or copied after the read. The
+    step that copies one day into the input's `(grid,)` buffer takes
+    a row or a column, by an explicit branch (`window[dd, :]` /
+    `window[:, dd]`) in `Input.advance` and in `ModelMPI.run`.
+  - The answers are the same in either order, bit for bit.
+  - A slow order does not raise: the answers are right, and the piece
+    count is only a stand-in for the cost. A build gives ONE
+    `UserWarning` (rank 0 only under MPI) naming every input, stored
+    without chunks, whose order takes at least 100 times the pieces
+    the other order would for the reads that model makes
+    (`data_io.read_pieces`, `data_io.slow_order_note`). Both orders
+    are judged by that one rule.
+  - `(time, hru)` stays what `translate_domain` and
+    `write_mpi_input_file` write. The other order is a copy of an
+    existing file (`utils.transpose_netcdf`), not a second parse of
+    the CBH text.
+- **For users:**
+  - `python -m pws_phoenix.utils.transpose_netcdf SOURCE PATH`;
+    `translate_domain(..., cbh_transpose=True)` (`--cbh-transpose`)
+    writes `cbh_transpose.nc` beside `cbh.nc`;
+    `write_mpi_input_file(..., transpose=True)`.
+  - Which file a run reads is the user's choice.
+    `model_from_translation` reads the yaml's `forcing_file`, the
+    `(time, hru)` one.
+  - The advice and the table of piece counts:
+    `machine_probes/README.md` "The order of the dims decides the
+    read".
+  - A chunked input and an input given in memory are never warned
+    about.
+  - The transposed copy holds one whole variable in memory while it
+    is written (7.9 GB for a CONUS forcing variable).
+- **Where:** `Input`, `read_pieces`, `slow_order_note`,
+  `warn_slow_order` in `pws_phoenix/data_io.py`;
+  `Model._add_process_fields`, `ModelMPI._build`, `ModelMPI.run`;
+  `pws_phoenix/utils/transpose_netcdf.py`; `machine_probes/`;
+  `tests/test_input.py`, `tests/test_dim_order.py`,
+  `tests/test_transpose_netcdf.py`,
+  `tests/test_transposed_stream_mpi.py` (what mpixarray does with a
+  `(hru, time)` file), `tests/test_window_depth_mpi.py`.
+- **Left unfinished:**
+  - No read is timed for the serial one-day read of a `(hru, time)`
+    or chunked file, nor for a window between 1 day and the whole
+    record.
+  - A run entry that picks the transposed forcing file of a
+    translated domain (`assemble_from_translation` always takes
+    `forcing_file`).
+  - A windowed serial read from disk (several days per read).
+  - Whether a file is stored without chunks is read from
+    `encoding["chunksizes"]`, which xarray's netCDF readers set. A
+    zarr-backed input is never judged.
+
+### MPI parameters from `process_dict`: each rank keeps its block, the input file holds only what is streamed
+
+- **Status:** built Nov 20, 2026. The cost of the build is not
+  measured on a large domain.
+- **Why:** a combined input file holds ONE parameter set beside the
+  forcings. A calibration changes the parameters at every run, and
+  for CONUS the three forcings are 23.7 GB: a file per parameter set
+  copies them each time. mpixarray needs one dataset only for what is
+  streamed. A translated domain already has the forcings alone in a
+  file and the parameters in another, and the serial Model already
+  takes parameters from `process_dict`.
+- **Decision:**
+  - A distributed-grid entry of `process_dict` may carry
+    `"parameters"`, an `xr.Dataset` at full extent, as a serial entry
+    does. A combined file still works. A parameter given in both
+    places raises.
+  - Each rank keeps a COPY of its block of a parameter on the grid
+    dim, and the model drops the supplied dataset. A view would keep
+    the full-extent array alive on every rank for the whole run.
+    This is a declared exception to "reference, do not copy": under
+    MPI the working buffer is the block. A parameter without the
+    grid dim is taken by reference.
+  - A dataset still on disk is read by block: only the rank's block
+    is loaded.
+  - A name supplied by two processes is one array, the first placed,
+    as in serial.
+  - JLM (Nov 20, 2026): this first. Reading only a rank's block of
+    the parameters from a file is wanted as well.
+- **For users:**
+  - `process_dict[name] = {"class": ..., "discretization": grid,
+    "parameters": dataset}` and `control["input_file"]` = the forcing
+    file.
+  - During the build every rank holds the full-extent parameters it
+    was handed, until the caller lets go of them. For CONUS the two
+    solar tables alone are 0.67 GB per rank.
+- **Where:** `ModelMPI._build` in `pws_phoenix/model.py` (the block
+  that places the parameters, and the one marked WORKAROUND);
+  `tests/test_parameters_in_process_dict_mpi.py`; `CLAUDE.md` "MPI
+  path" and "Known mpixarray limits".
+- **Left unfinished:**
+  - The first real domain run this way is drb_2yr through
+    `mpi_model_from_translation` (Nov 21, 2026,
+    `tests/test_mpi_model_from_translation_mpi.py`); CONUS has not
+    been run.
+  - Block reads in practice: `assemble_from_translation` loads the
+    parameter file whole, on every rank. The branch for a dataset
+    still on disk has no test.
+  - `control["units"] = "convert"` on a supplied parameter has no
+    test.
+  - The mpixarray workaround (a coordinate on the opened dataset for
+    each dim only the supplied parameters have) stays until mpixarray
+    ignores a dim its opened file lacks (reported upstream Nov 20,
+    2026).
+  - `"parameters"` given as a path raises; the serial Model takes
+    one.
 
 ## Checks
 
@@ -809,15 +1335,24 @@ Terms:
     words are translated to vocabulary keys, with a by-name table where
     PRMS is wrong or vague. A declared-vs-translated disagreement
     raises: it is a table or declaration bug, never data.
-  - Model boundary (`control["units"]`, build time only): `None`,
+  - Model boundary (`control["units"]`, judged at build): `None`,
     `"check"` or `"convert"`. A missing units attribute is an error;
-    `control["units_patch"]` is the escape hatch. Conversion is never a
-    per-step edit: a resident array is converted in place once, a
-    streamed input that would need converting raises.
-  - Supplied initial state and the declared variables of a restart file
-    are judged like parameters (a restart file is a netCDF file anyone
-    can write). They are copied into the model, so "convert" converts
-    the model's copy.
+    `control["units_patch"]` is the escape hatch.
+  - Where "convert" converts follows from who owns the array. A
+    parameter is the model's working buffer, so it is converted in
+    place once. Whatever the model copies is converted in the model's
+    copy and the supplied data are never edited: supplied initial
+    state, the declared variables of a restart file (a netCDF file
+    anyone can write), and every input.
+  - An input is converted in its one-step buffer after each refill, in
+    memory, file-backed and streamed alike (changed Nov 2026). Before,
+    an in-memory input was converted in place and a streamed one
+    raised ("conversion is never a per-step edit"). The model already
+    copies one row per step, so converting the copy costs one multiply
+    over the row; it lets forcing that never went through PRMS (mm,
+    degC) be used as it is; and it makes a float32 file give the same
+    answers file-backed and loaded, because the row is widened to
+    float64 before it is converted.
   - Kernels: a test runs the kernel's undecorated body on pint Quantity
     arrays built from the declarations and compares magnitudes bit for
     bit with the compiled run. pint alone misses a compatible unit at
@@ -832,8 +1367,8 @@ Terms:
   - Under `"check"` every supplied array needs `attrs["units"]` naming
     a vocabulary key. A bare ndarray of initial state raises; name its
     units in `control["units_patch"]`.
-  - `"convert"` does not convert streamed forcing files; pre-process
-    them.
+  - `"convert"` never edits a supplied input, state array or forcing
+    file; it edits a supplied parameter array in place.
   - A PRMS file with metric precipitation raises: the kernels are
     imperial.
   - MPI restart files written before Nov 12, 2026 carry no units and
@@ -964,10 +1499,11 @@ Terms:
   - `Output` still makes one DataArray call per output variable per
     step.
 
-### Numba switches: cache on by default, threading opt-in
+### Numba: cache on by default, threaded kernels held to 1 thread
 
 - **Status:** cache built Oct 28, 2026; threading Oct 30 - Nov 2,
-  2026; on develop.
+  2026; on develop. The thread count moved to the control Nov 19,
+  2026.
 - **Why:** the first step of a run was about 4 s of compilation. And
   the hru loop of every hru-grid kernel is independent per element.
 - **Decision:**
@@ -975,23 +1511,93 @@ Terms:
     opts in only when every jitted function and constant it uses is
     in its own file, because numba's cache does not see a change in
     another file.
-  - `PWS_NUMBA_PARALLEL`, default off: `prange` on the one
-    per-element loop of each hru-grid kernel. Off, `prange` is plain
-    `range`, so the default path is unchanged; on, results are bit
-    for bit the same, because nothing crosses elements.
+  - Threading: `prange` on the one per-element loop of each hru-grid
+    kernel, ALWAYS compiled threaded (`parallel=True`); the Model
+    holds numba at `control["numba_n_threads"]` threads, default 1.
+    Results are bit for bit the same at any count, because nothing
+    crosses elements.
+  - Changed Nov 19, 2026 from a switch read at import
+    (`PWS_NUMBA_PARALLEL`, default off, which chose between two
+    kernels): numba's cache does not tell a threaded kernel from an
+    unthreaded one, so a threaded run loaded the unthreaded kernels
+    an earlier run had saved. One kind of kernel removes the case,
+    and a threaded kernel held to 1 thread measured no slower. The
+    cost is a compile about twice as long.
+  - The count is a control key because every run has a control, and
+    `numba.set_num_threads` must be called after numba is imported:
+    the `NUMBA_NUM_THREADS` environment variable is read at numba's
+    import, before any control exists, and is only the maximum.
+  - No warning on the default of 1 (every build would warn). The
+    build warns only when `NUMBA_NUM_THREADS` is set above 1 and the
+    control key is absent: the one case where the user asked for
+    threads and does not get them.
   - Not threaded: light helper loops (a thread launch costs more),
     loops that carry a counter, the segment and FlowGraph kernels
     (sequential order), budget sums (float order).
 - **For users:**
-  - Both are environment variables read at import.
-  - Under `mpirun` every rank starts its own thread pool, by default
-    one thread per core: set `NUMBA_NUM_THREADS` so ranks x threads
-    fit the machine.
+  - `PWS_NUMBA_CACHE` is an environment variable read at import;
+    the thread count is `control["numba_n_threads"]`.
+  - Under `mpirun` the count is per rank: ranks x threads must fit
+    the machine.
+  - A count above numba's maximum for the process raises at build
+    (collectively under MPI).
 - **Where:** `DEVELOPER.md` "Numba cache" and "Numba threading";
   `README.md` "Run-time switches".
 - **Left unfinished** (moved from memory Nov 12, 2026):
   - The threading payoff is an estimate (break-even at 100-500 hrus);
     the ucb_2yr sweep has not been run.
+
+### MPI window depth: one read and one write per window
+
+- **Status:** built Nov 19, 2026. Checked on drb_2yr against depth 1;
+  not timed on a large domain.
+- **Why:** the goal is CONUS under MPI without output, as a
+  calibration run needs it. With a window of one step, every day
+  costs a file read on every rank (17,167 reads for the CONUS
+  record). Without any read in the time loop, 64 independent
+  processes measured 0.96 ms per CONUS step (no channel). A window
+  over the whole record takes the file out of the time loop and
+  keeps `ModelMPI`: the decomposition, the parallel read and the
+  output writer. The alternative considered, one serial `Model` per
+  rank, would have been a second MPI path.
+- **Decision:**
+  - `control["mpi_window_steps"]` is the depth of mpixarray's time
+    window (`as_iterable(chunk_size=)`): default 1, `None` for the
+    whole stream.
+  - `ModelMPI.run` reads each streamed input once per window, runs
+    the window's steps in an inner loop that copies one row per step
+    into the input's `(grid,)` buffer, and writes the streamed
+    outputs once per window.
+  - mpixarray has one window, so the read and the write have the
+    same depth: a streamed output variable holds one window of rows
+    in memory until the write.
+  - The answers do not depend on the depth, bit for bit.
+- **For users:**
+  - `control["mpi_window_steps"]`: 1 (default), an integer up to the
+    number of streamed steps, or `None` for all of them. Anything
+    else raises at build.
+  - Memory per rank: depth x the rank's block, for every streamed
+    input (the file's dtype) and every streamed output (float64). A
+    run without streamed output can take the whole record; a run
+    with it wants a smaller depth (for CONUS one output variable
+    over the whole record is 15.8 GB summed over the ranks).
+  - The progress bar counts windows.
+- **Where:** `ModelMPI._build` and `ModelMPI.run` in
+  `pws_phoenix/model.py`; `CLAUDE.md` "MPI path";
+  `tests/test_window_depth_mpi.py` (depths 7 and the whole record
+  against depth 1, and the three raises).
+- **Left unfinished:**
+  - No timing of a whole run on a large domain. The whole-record
+    read is measured (`machine_probes/`): from the unchunked
+    `(time, nhru)` CONUS forcing file a rank's block is 17,167
+    separate pieces per variable, and `ModelMPI` now also reads a
+    `(nhru, time)` file, where it is one (the entry "An input on
+    either order of its two dims", under IO).
+  - At a depth between 1 and the whole stream, each window's read
+    allocates a new array. A reused buffer needs a read into a
+    preallocated array, which `.values` does not offer.
+  - `ModelMPI.reset()`: with the whole record in one window, a reset
+    could restart the inner loop without reading again. Not built.
 
 ## Translation and migration
 
@@ -1058,9 +1664,211 @@ Terms:
   - `verify_preprocessed` checks the digests at use. A stale or
     edited variable raises, naming the variable, the input and the
     remedy.
+  - A weight matrix is stored as its nonzero entries (Nov 2026; see
+    "Maps"): three variables, each with the stamp. A file from before
+    that, with a full matrix, raises on read and is written again.
+  - `derive_preprocessed(params, stream_temp)` does the deriving, from
+    parameters already in memory; `write_preprocessed` and
+    `translate_domain` both call it.
 - **For users:**
   - `model_from_control(control_file, preprocessed=path)`.
   - Rewrite the file after changing any parameter a derivation reads.
+  - A domain translated ahead of time gets this file from
+    `translate_domain` (the next entry). A build of one block of its
+    hrus does not verify the file; `verify_translation` does, once.
 - **Where:** `pws_phoenix/prms_translate/preprocess.py`;
   `examples/02_preprocessing.py`; `tests/test_preprocess.py`.
 - **Left unfinished** (moved from memory Nov 12, 2026): none.
+
+### A domain translated ahead of time: files written once, options from the control copy
+
+- **Status:** built Nov 2026; the serial and the MPI run entry, and
+  the serial build of a block of hrus alone.
+- **Why:** `model_from_control` parses the CBH text and the parameter
+  file at every start, and under MPI every rank does. At NHM scale
+  (114,958 hrus, 47 years) one CBH file is 9.87 GB of text and takes
+  6 to 7 minutes and about 100 GB of memory to parse. The files do
+  not change between runs.
+- **Decision:**
+  - `translate_domain(control_file, out_dir)` writes the files a
+    control names ONCE, into a flat domain directory: one combined
+    forcing netCDF (`cbh.nc`: the whole record, float32 where that is
+    exact, no compression, no chunking, a `time` coordinate and an
+    `nhru` coordinate of positions), `<stem>_parameters.nc`,
+    `<stem>_preprocessed.nc`, a byte copy of the control file, and
+    `<stem>_translation.yaml`.
+  - `<stem>_preprocessed.nc` (the previous entry's file) is derived
+    from `<stem>_parameters.nc`, not from the parameter text: a run
+    verifies its stamps against that file's arrays. It is written
+    again whenever the parameter file is written. A run whose yaml
+    names none derives at build, as `model_from_control` does.
+  - The yaml records FILES only: the products relative to its own
+    directory, the files that were read as absolute paths, and a
+    sha256 of the control file. OPTIONS (classes, the simulation
+    window, output names) are read from the control copy at every
+    run, so an option supported later needs no new translation. The
+    copy's own file entries are never resolved: they are relative to
+    the original's directory.
+  - An existing product is reused when it was written from the files
+    the control names, and raises when it was written from others.
+    Controls that name the same CBH files share one forcing file.
+  - `cbh_transpose=True` (`--cbh-transpose`) also writes
+    `cbh_transpose.nc`, a copy of the forcing file on `(nhru, time)`,
+    listed in the yaml as `forcing_file_transpose` (the entry "An
+    input on either order of its two dims", under IO). A `force` that
+    rewrites the forcing file raises rather than leave an older copy
+    behind.
+  - A run takes one argument, the yaml:
+    `model_from_translation(yaml)`, over the kit from
+    `assemble_from_translation(yaml)`. Both share
+    `assemble_from_control`'s assembly; only where the parameters and
+    the forcings are read from differs. PRMS logic and pyPRMS still
+    run at every start (the control file is parsed).
+  - The forcing file belongs to the CBH files, not to one control, so
+    it holds the whole record. The core gained two things for that,
+    both also needed by a native model yaml:
+    `control["start_time"]` / `control["end_time"]`, and an input
+    given as the path of a file that holds several inputs.
+  - `ModelMPI` takes the two dates too (Nov 20, 2026), the same way:
+    the opened input file is sliced to them before it is decomposed
+    and streamed, nothing is read, and the model's time axis is the
+    slice. Step 0 is `start_time` in both models, so the restart
+    index and the outputs are on the window, and a restart whose
+    state time is outside it raises. The answers are bit for bit
+    those of a file that holds only the window
+    (`tests/test_time_window_mpi.py`).
+  - The MPI run takes the yaml too (Nov 21, 2026):
+    `mpi_model_from_translation(yaml, control, transposed=False)`,
+    on every rank. There is no combined input file to prepare: the
+    stream is the forcing file itself, and the hru parameters stay in
+    `process_dict` ("MPI parameters from `process_dict`"). The answers
+    are bit for bit those of `mpi_model_from_control` on a combined
+    file (`tests/test_mpi_model_from_translation_mpi.py`).
+  - Which forcing file is streamed is the CALLER's choice:
+    `transposed=True` opens `cbh_transpose.nc`. No code picks the
+    file. The build's one warning (an order that takes 100 times the
+    pieces of the other, "An input on either order of its two dims")
+    tells the caller when the other file is the faster one. Picking
+    in the entry would repeat what `ModelMPI` works out later: the
+    window depth, the time window and the restart index.
+  - The coordinate `ModelMPI` needs on the distributed grid is in the
+    forcing FILE (`write_cbh_netcdf`), not added by the model after
+    the file is opened. An input file without it raises at build:
+    mpixarray would otherwise make a coordinate on each rank after
+    the split, and the streamed output file would carry it.
+  - A file-backed input stays on disk, one time row read per step,
+    and its per-step buffer is float64 whatever the file holds.
+    Before this, a read-only file-backed input was read whole at
+    build, by the line that set its read-only flag.
+  - A subset of the control file's processes (Nov 21, 2026):
+    `processes=` on the four assembly entries (`assemble_from_control`
+    and `model_from_control` too) names the `process_dict` slots to
+    keep. A grid left without a process is not built, and the Maps
+    are built only when both of their grids are. It is a general
+    choice made at the build, not a "no channel" switch: what the
+    kept processes then lack raises as for any model. The kit's
+    `config` stays the control file's record. The six hru processes
+    alone give the hru variables of the whole model bit for bit over
+    drb_2yr's two years: nothing on the hru grid reads the channel.
+  - A block of hrus alone (Nov 21, 2026):
+    `assemble_from_translation(yaml, processes=..., hru_block=(start,
+    stop))` reads and builds the hrus `[start, stop)` only. The use
+    is a calibration by hru: the hru grid run as independent serial
+    models, one process each, with no message between them. On CONUS
+    (114,958 hrus, Hovenweep) 64 such processes took 0.96 ms per
+    step against 50.6 ms for one. Each built the whole kit and cut
+    it, a peak of 7.6 GiB per process, which is what limits a 512 GB
+    node to 64 of them. Read by block, a process holds its block and
+    nothing else on `nhru`. The blocks of drb_2yr, run apart, give
+    the whole model's hru variables bit for bit, and the reuse loop
+    (`set_parameters` -> `reset` -> `run`) works on a block as on any
+    serial model. Measured on CONUS the same day (Hovenweep, the
+    whole record of 17,167 days, the `(nhru, time)` file): a block
+    builds in 1 to 2 s and its process peaks at 0.5 to 1.0 GiB, so a
+    node takes 128 processes; 128 blocks ran at 0.62 ms per step,
+    and 256 blocks on two nodes at 0.39 ms. From the `(time, nhru)`
+    file the same build took 118 s.
+  - The block's forcing is held in memory, read once at the build, as
+    the file stores it (float32, the file's dim order): a calibration
+    runs the same record thousands of times, and N processes reading
+    one file every step is what the block avoids. The caller chooses
+    the file here too: on `(nhru, time)` a block's whole record is
+    stored together, on `(time, nhru)` it is one piece per day.
+  - What a block cannot check is checked once, for the whole domain:
+    `verify_translation(yaml)`. The preprocessed file's stamps are
+    digests of whole arrays, and a block reads part of each. A
+    forcing file with more hrus than the parameter file would give a
+    block the wrong hrus without an error. PRMS's rule for
+    `pref_flow_infil_frac` (negative on EVERY hru means "not
+    specified") is a property of the domain: both the check and each
+    block build judge it on the whole domain, so every block applies
+    it or none does.
+  - The split with the caller: this package builds the serial model
+    of a block and knows nothing of ranks, of calibration or of where
+    results go. Which block a process takes (from `SLURM_PROCID`, for
+    one) is the caller's.
+- **For users:**
+  - `python -m pws_phoenix.prms_translate.translate_domain
+    CONTROL_FILE --out DOMAIN_DIR`, then
+    `model_from_translation(DOMAIN_DIR / "<stem>_translation.yaml",
+    control={...})`.
+  - A `start_time` / `end_time` in the caller's control takes
+    precedence over the control file's.
+  - `control["load_all"] = True` reads the forcing into memory at
+    build. With a window it still reads the whole file.
+  - `control["units"] = "convert"` converts a forcing file in other
+    units as it is read, file-backed or loaded.
+  - A control with dynamic-parameter files raises. An edited control
+    copy raises: translate the domain again.
+  - Under `mpirun`:
+    `mpi_model_from_translation(yaml, control={...})`. With no
+    output store in `control` the run writes nothing.
+    `control["input_file"]` raises; `transposed=True` needs a domain
+    translated with `--cbh-transpose`.
+  - A forcing file written before Nov 21, 2026 has no `nhru`
+    coordinate and raises under MPI: translate the forcing again, or
+    append the coordinate to the file.
+  - `--only parameters --force` rewrites the parameter file and
+    leaves the preprocessed file as it was. The next run then raises
+    "STALE": run `--only preprocessed --force`.
+  - The hru processes without the channel:
+    `model_from_translation(yaml, processes=[...])`, the slot names
+    of `prms_translate.parameters.SLOT_GRIDS` on `"nhru"`.
+  - Independent blocks: `verify_translation(yaml)` once, in one
+    process. Then in each process `model_from_translation(yaml,
+    control, processes=[...], hru_block=(start, stop),
+    transposed=True)`, with `control["calibration_mode"] = True` and
+    `control["collect_var_names"]` for the reuse loop.
+  - A block's memory for forcing is 4 bytes x days x hrus of the
+    block per forcing (three forcings, 17,167 days, 1,796 hrus, a
+    64th of CONUS: 370 MB).
+- **Where:** `pws_phoenix/prms_translate/translate_domain.py` (module
+  docstring), `cbh.write_cbh_netcdf`,
+  `preprocess.derive_preprocessed`,
+  `assemble.assemble_from_translation`,
+  `assemble.verify_translation`,
+  `assemble_mpi.mpi_model_from_translation`; `Model._time_window`;
+  `tests/test_translate_domain.py`, `tests/test_cbh_netcdf.py`,
+  `tests/test_model_from_translation.py`,
+  `tests/test_hru_block_from_translation.py`,
+  `tests/test_mpi_model_from_translation_mpi.py`,
+  `tests/test_time_window.py`, `tests/test_input.py`.
+- **Left unfinished:**
+  - `translate_domain` does not verify an existing preprocessed file
+    against the parameter file (the run does).
+  - For a control with stream temperature the preprocessed step
+    builds four full weight matrices in memory (see "Maps", left
+    unfinished): not possible at NHM scale.
+  - Under MPI an input held in memory raises (a static parameter
+    served as a time-constant input, `ag_frac`): only the forcing
+    file is streamed.
+  - Under MPI every rank loads the whole parameter file and derives
+    or loads the map weights during the build.
+  - Reads of several days at a time, and the chunk shape of the
+    forcing file.
+  - Translation that writes a native model yaml, so that a run needs
+    no PRMS logic.
+  - A block build still parses the control copy, and reads whole the
+    parameters that are not on `nhru` (the segment parameters).
+  - `mpi_model_from_translation` takes no `processes`: an hru-only
+    model under MPI has no public entry.

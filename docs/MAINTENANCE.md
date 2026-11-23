@@ -1,3 +1,21 @@
+<!-- START doctoc generated TOC please keep comment here to allow auto update -->
+<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
+**Table of Contents**  *generated with [DocToc](https://github.com/thlorenz/doctoc)*
+
+- [Maintenance ledger](#maintenance-ledger)
+  - [PRMSSnow: `calc_snowevap` hands mass to `pkwater_equiv` but not to `pk_ice` / `freeh2o`](#prmssnow-calc_snowevap-hands-mass-to-pkwater_equiv-but-not-to-pk_ice--freeh2o)
+  - [PRMSCanopy: bare-soil / lake HRUs drop stored water outside the budget](#prmscanopy-bare-soil--lake-hrus-drop-stored-water-outside-the-budget)
+  - [PRMSSoilzone: `compute_interflow` silently gives zero interflow from an inconsistent start state](#prmssoilzone-compute_interflow-silently-gives-zero-interflow-from-an-inconsistent-start-state)
+  - [PRMSRunoffAg: areas from the current step's `ag_frac`, before the kernel (departure #3)](#prmsrunoffag-areas-from-the-current-steps-ag_frac-before-the-kernel-departure-3)
+  - [Report upstream (pywatershed): SourceSinkFlowNode harvests the last substep's outflow](#report-upstream-pywatershed-sourcesinkflownode-harvests-the-last-substeps-outflow)
+  - [Report upstream (pywatershed): `segment_flow_init` is ASSIGNED, not summed, at confluences](#report-upstream-pywatershed-segment_flow_init-is-assigned-not-summed-at-confluences)
+  - [Report upstream (pywatershed): a supplied `pref_flow_infil_frac` is not zeroed on inactive, lake and swale HRUs](#report-upstream-pywatershed-a-supplied-pref_flow_infil_frac-is-not-zeroed-on-inactive-lake-and-swale-hrus)
+  - [Report upstream (mpixarray): the NetCDF writer re-emits a `_FillValue` inherited on a coordinate](#report-upstream-mpixarray-the-netcdf-writer-re-emits-a-_fillvalue-inherited-on-a-coordinate)
+  - [A Model that raises during construction leaves its input files open](#a-model-that-raises-during-construction-leaves-its-input-files-open)
+  - [Idea (later): one-off unit check of a whole configuration with `pint`](#idea-later-one-off-unit-check-of-a-whole-configuration-with-pint)
+
+<!-- END doctoc generated TOC please keep comment here to allow auto update -->
+
 # Maintenance ledger
 
 Things to watch for and potentially fix later: known hazards kept
@@ -92,7 +110,7 @@ stays closed (the storage keeps the water).
 - **Reachable only if** a step starts with `slow_stor >
   pref_flow_thrsh` (slow path: `ssresin = pref_flow_thrsh -
   slow_stor`) or `pref_flow_stor > pref_flow_max` (fast path).
-  `initialize()` never produces that state and each step preserves
+  `init_state()` never produces that state and each step preserves
   it, so the one way in is a supplied state (restart, or an initial
   state given under its own name). The Ag family shares the helper.
 - **Detector:** none yet. Planned: warn ONCE at run start where
@@ -100,6 +118,32 @@ stays closed (the storage keeps the water).
   arc), not a per-step check -- the state cannot arise mid-run.
 - **Not changed** in the kernel: verbatim lines; a raise or warning
   inside njit code is not possible (warn) or a departure (raise).
+
+## PRMSRunoffAg: areas from the current step's `ag_frac`, before the kernel (departure #3)
+
+pywatershed's PRMSRunoffAg updates `ag_area`, `hru_perv` and
+`hru_frac_perv` AFTER its kernel, so on a step where `ag_frac`
+changes its kernel still sees the previous step's areas. Here the
+kernel `_areas` computes them from the current step's `ag_frac`
+BEFORE the main kernel (`PRMSRunoffAg` docstring in
+`pws_phoenix/hydrology/prms_runoff.py`). Reason: a PRMS dynamic
+parameter is an input, and a result of an input belongs to the step
+that input is for; and with the areas held over from the previous
+step, a live RunoffAg -> SoilzoneAg chain never redistributed ag
+storage (`docs/design_description.md` "Ag variants").
+
+- **Bites only if** `ag_frac` differs from the previous step's AND
+  the changed hrus have rain, melt, infiltration or runoff on that
+  step. Otherwise the two orders give the same numbers.
+- **Not settled:** which order GSFLOW uses. The fgr_ag_2yr answers
+  cannot tell: on the one change date (step 366, 2001-01-01) the 124
+  changed hrus are dry. JLM suspects pywatershed's order is the wrong
+  one. The GSFLOW Fortran source (where it reads a dynamic parameter
+  relative to that step's runoff computation) would settle it.
+- **Detector:** `test_runoff_ag_supplied_state` in
+  `tests/test_restart_processes_ag.py` pins the order chosen here (it
+  fails with pywatershed's order). Nothing compares it with GSFLOW.
+- **Status:** not yet reported to pywatershed.
 
 ## Report upstream (pywatershed): SourceSinkFlowNode harvests the last substep's outflow
 
@@ -152,6 +196,39 @@ of the LAST one in index order, not their sum.
 - **Not fixed** because pywatershed's answers carry it; `+=` is the
   one-character fix once upstream agrees.
 - **Status:** not yet reported.
+
+## Report upstream (pywatershed): a supplied `pref_flow_infil_frac` is not zeroed on inactive, lake and swale HRUs
+
+PRMS 5.2.1.1, `soilzone.f90`, in the init HRU loop:
+
+```fortran
+        IF ( Hru_type(i)==INACTIVE .OR. Hru_type(i)==LAKE .OR. Hru_type(i)==SWALE) THEN
+          Pref_flow_den(i) = 0.0
+          Pref_flow_infil_frac(i) = 0.0
+        ENDIF
+```
+
+pywatershed's `PRMSSoilzone` zeroes its copy of `pref_flow_den` where
+the HRU is not land and leaves `pref_flow_infil_frac` as supplied;
+`pws_phoenix/hydrology/prms_soilzone.py` carries that verbatim, and
+its kernel reads `pref_flow_infil_frac` on every HRU.
+
+- **Reachable only if** a parameter file supplies a nonzero
+  `pref_flow_infil_frac` on an inactive, lake or swale HRU. The
+  effect on such an HRU has not been analyzed.
+- **Not reachable** when the file leaves the parameter "not
+  specified" (negative on every HRU):
+  `prms_translate.prms_parameter_defaults` then builds it from
+  `pref_flow_den` WITH PRMS's zeroing.
+- **Also wrong upstream:** pywatershed's `PRMSSoilzone` docstring
+  says zeros for all HRUs equal "not supplying the parameter to
+  PRMS". PRMS uses `pref_flow_den` in that case (`IF (
+  Pref_flow_infil_frac(1)<0.0 ) Pref_flow_infil_frac =
+  Pref_flow_den`); the two agree only where `pref_flow_den` is zero.
+- **Detector:** none.
+- **Not fixed** because pywatershed's answers carry it.
+- **Status:** found Nov 18, 2026 (the CONUS NHM parameter file leaves
+  the parameter at -1); not yet reported.
 
 ## Report upstream (mpixarray): the NetCDF writer re-emits a `_FillValue` inherited on a coordinate
 

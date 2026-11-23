@@ -18,14 +18,24 @@ its processes' field specs and binds the process instances to it); there is no
 separate process-agnostic orchestrator layer.
 """
 
+import os
 import pathlib as pl
 import warnings
+from collections.abc import Mapping
 from typing import Any, Dict, List, Literal, Union
 
+import numba
 import numpy as np
 import xarray as xr
 
-from pws_phoenix.data_io import Input, Output, open_xr
+from pws_phoenix.data_io import (
+    Input,
+    Output,
+    ResultCollector,
+    open_xr,
+    slow_order_note,
+    warn_slow_order,
+)
 from pws_phoenix.discretization import Discretization
 from pws_phoenix.clock import Time
 from pws_phoenix import units as units_mod
@@ -45,6 +55,16 @@ class Model:
     writes output via the Output collector (one zarr store) when the control
     dict requests it.
 
+    Time: the model runs over its inputs' time axis.
+    ``control["start_time"]`` / ``control["end_time"]`` (each optional,
+    both included) restrict it: every input is sliced to them, and a
+    bound that is not a time in an input raises. Inputs: a (time,
+    grid) DataArray, the path of a file that holds it, or the path of
+    ONE file that holds several inputs (each is the variable of its
+    own name; the file is opened once). A file-backed input stays on
+    disk and one time row is read per step, unless
+    ``control["load_all"]`` is set.
+
     Restart: ``model.write_restart(dir)`` after a run saves the
     prognostic state (the ``DataArrayMeta(restart=True)`` variables +
     any ``get_restart_state()`` hook state) to self-locating per-grid
@@ -56,6 +76,19 @@ class Model:
     stream (MPI), so no restart-specific input preparation is ever
     needed. Restart files are format-identical across serial and MPI:
     either can warm-start from the other's.
+
+    Reuse: ``model.reset()`` puts a built model back to its state
+    right after the build, so it can be run again without a rebuild;
+    ``model.set_parameters(values)`` before it gives the next run new
+    parameter values (cold starts without a zarr Output only; see
+    both methods). set_parameters() raises unless the model was built
+    with ``control["calibration_mode"] = True``.
+    ``control["collect_var_names"]`` keeps the named
+    variables in memory for the whole run, as
+    ``model.results.values[name]`` (data_io.ResultCollector).
+
+    Threads: ``control["numba_n_threads"]`` (default 1) is the number
+    of numba threads the hru kernels run on (see _set_numba_threads).
 
     Usage:
         with Model(process_dict, control) as model:
@@ -101,16 +134,18 @@ class Model:
             gg: provided.get(gg) or Discretization([gg]) for gg in grids
         }
         self._opened_files: List[Union[xr.DataArray, xr.Dataset]] = []
+        # lines of the build's one warning about inputs stored in the
+        # slower order of their dims (data_io.slow_order_note)
+        self._slow_order_notes: List[str] = []
         self._finalized = False
-
-        if load_all is None:
-            self._load_all = control.get("load_all", False)
-        else:
-            self._load_all = load_all
-        self._set_budget_options(control)
-        self._warm_start = control.get("restart_read") is not None
-
-        self._load_paths_to_data()
+        # the guard on set_parameters(): it raises unless this is True
+        self._calibration_mode = bool(control.get("calibration_mode", False))
+        # set_parameters() -> True: the state in place belongs to the
+        # old parameters, and step() raises until reset()
+        self._needs_reset = False
+        # True while a set_parameters() has written values but not
+        # finished init_from_params() (one raised): reset() raises
+        self._parameters_incomplete = False
 
         self.model_dict: Dict[str, Any] = {}
         self.inputs_dict: Dict[str, Input] = {}
@@ -122,58 +157,98 @@ class Model:
         self._supplied_state_affine: Dict[
             tuple[str, str], tuple[float, float]
         ] = {}
-        self._initialize_inputs_and_proceses()
-        del self._process_dict
+        # set below once built; None until then (and when not requested)
+        self.output: Union[Output, None] = None
+        self.results: Union[ResultCollector, None] = None
 
-        self._set_time()
-
-        # Warm start (construction-time option): restore the flagged
-        # prognostic state written by write_restart() and resume AFTER
-        # the file's state time. Cold start: _start_index = 0; the state
-        # is initialize()'s defaults overridden by any supplied state.
-        self._start_index = 0
-        restart_read = control.get("restart_read")
-        if restart_read is not None:
-            self._raise_if_supplied_state_with_restart()
-            self._read_restart(pl.Path(restart_read))
-        self._check_initial_state()
-
-        # the step cursor: step()/run() continue from here
-        self._next_index = self._start_index
-        self.current_time_index = np.array([self._start_index], dtype=np.int32)
-        self.current_time = np.array(
-            [self.times[self._start_index].values], dtype="datetime64[D]"
-        )
-
-        # Optional output collector (serial path). Created when the control
-        # dict requests output. The MPI path streams output via mpixarray and
-        # overrides __init__, so it never reaches this block.
-        self.output = None
-        if "output_var_names" in control or "output_serial_zarr" in control:
-            if (
-                "output_var_names" not in control
-                or "output_serial_zarr" not in control
-            ):
-                raise ValueError(
-                    "output_var_names and output_serial_zarr must both be "
-                    "specified in the control dict."
-                )
-            if "time_chunk_size" in control:
-                time_chunk_size = control["time_chunk_size"]
+        try:
+            if load_all is None:
+                self._load_all = control.get("load_all", False)
             else:
-                time_chunk_size = 365
-                warnings.warn(
-                    "time_chunk_size not specified in control dict, using "
-                    "default value of 365.",
-                    UserWarning,
-                )
-            self.output = Output(
-                time_chunk_size=time_chunk_size,
-                variable_names=control["output_var_names"],
-                output_store=pl.Path(control["output_serial_zarr"]),
-                time_values=self.times.values,
+                self._load_all = load_all
+            self._set_numba_threads(control)
+            self._set_budget_options(control)
+            self._set_time_bounds(control)
+            self._warm_start = control.get("restart_read") is not None
+
+            self._load_paths_to_data()
+
+            self._initialize_inputs_and_proceses()
+            del self._process_dict
+
+            # Warm start (construction-time option): restore the
+            # flagged prognostic state written by write_restart() and
+            # resume AFTER the file's state time. Cold start:
+            # _start_index = 0; the state is the init hooks' defaults
+            # overridden by any supplied state.
+            self._start_index = 0
+            restart_read = control.get("restart_read")
+            if restart_read is not None:
+                self._raise_if_supplied_state_with_restart()
+                self._read_restart(pl.Path(restart_read))
+            self._check_initial_state()
+
+            # the step cursor: step()/run() continue from here
+            self._next_index = self._start_index
+            self.current_time_index = np.array(
+                [self._start_index], dtype=np.int32
             )
-            self.output.initialize_variable_tracking(self.model_dict)
+            self.current_time = np.array(
+                [self.times[self._start_index].values], dtype="datetime64[D]"
+            )
+
+            # Optional output collector (serial path). Created when the
+            # control dict requests output. The MPI path streams output
+            # via mpixarray and overrides __init__, so it never reaches
+            # this block.
+            if (
+                "output_var_names" in control
+                or "output_serial_zarr" in control
+            ):
+                if (
+                    "output_var_names" not in control
+                    or "output_serial_zarr" not in control
+                ):
+                    raise ValueError(
+                        "output_var_names and output_serial_zarr must "
+                        "both be specified in the control dict."
+                    )
+                if "time_chunk_size" in control:
+                    time_chunk_size = control["time_chunk_size"]
+                else:
+                    time_chunk_size = 365
+                    warnings.warn(
+                        "time_chunk_size not specified in control dict, "
+                        "using default value of 365.",
+                        UserWarning,
+                    )
+                output = Output(
+                    time_chunk_size=time_chunk_size,
+                    variable_names=control["output_var_names"],
+                    output_store=pl.Path(control["output_serial_zarr"]),
+                    time_values=self.times.values,
+                )
+                # assigned only once its store exists: _release()
+                # finalizes self.output, and a store never created
+                # cannot be finalized
+                output.initialize_variable_tracking(self.model_dict)
+                self.output = output
+
+            # Optional collector of results in memory (serial path):
+            # one (n_time, space) array per named variable, allocated
+            # here.
+            if "collect_var_names" in control:
+                self.results = ResultCollector(
+                    list(control["collect_var_names"]),
+                    self.model_dict,
+                    self.ntime,
+                )
+        except BaseException:
+            # A constructor that raises never reaches __exit__, so
+            # what it opened is released here (as in ModelMPI).
+            self._release()
+            self._finalized = True
+            raise
 
     def _load_paths_to_data(self) -> None:
         """Convert file paths in process_dict to xarray objects."""
@@ -244,7 +319,7 @@ class Model:
           dataset) is not resolved here: that is a data-preparation
           decision, and assembly accepts either. Note PRMS
           initial-condition parameters (`*_init*` by its own naming
-          convention, consumed by initialize()) are in this list --
+          convention, consumed by init_from_params()) are in this list --
           they are ordinary supplied parameters.
         - "derivable_parameters": {name: {"processes",
           "derivation"}} -- REQUIRED at assembly exactly like
@@ -252,7 +327,7 @@ class Model:
           factory/formula over other supplied quantities; by
           convention the string NAMES ITS INPUTS). PATENTLY DISTINCT
           from ``kind="parameter_internal"``: internal parameters are
-          computed by initialize() and NEVER supplied (reported under
+          computed by init_from_params() and NEVER supplied (reported under
           optional "internal_parameters"); derivable parameters ARE
           supplied -- you may just generate them instead of authoring
           them. (Under future compute-if-absent semantics this
@@ -261,11 +336,11 @@ class Model:
           state: every ``restart=True`` variable is a settable initial
           condition, supplied EITHER per variable under its own name in
           the process's process_dict entry (optional; otherwise
-          initialize() sets it), OR all at once via
+          init_from_params() sets it), OR all at once via
           ``control["restart_read"]`` (see ``write_restart``) -- never
           both. Optional supply, but part of the contract's surface.
         - "required_initial_state": {process: [variables]} -- the
-          subset of "initial_state" with NO initialize() default
+          subset of "initial_state" with NO init_from_params() default
           (``Process.required_initial_state``): supply it per variable, or
           warm-start; the Model raises otherwise.
 
@@ -287,7 +362,7 @@ class Model:
           process's variable or derived parameter, including
           prior-step back-edges; or a same-named supplied parameter).
         - "internal_parameters": {name: [processes]} -- computed by
-          initialize(); never supplied.
+          init_from_params(); never supplied.
         - "map_fed_inputs": {name: {"map", "source_grid",
           "source_var", "consumers"}} -- satisfied by a Map's target
           buffer.
@@ -451,10 +526,58 @@ class Model:
         for kk in self._process_dict:
             grid_ds = self.discretizations[self._proc_grid[kk]].dataset
             self.model_dict[kk] = self._process_dict[kk]["class"](grid_ds)
+        self._variable_fills = self._collect_variable_fills()
+        self._collect_parameter_arrays()
 
+        # the clock exists before the init hooks: init_state(time)
+        # receives it at index 0
+        self._set_time()
         self._run_initialize_hooks()
         self._apply_supplied_state()
         self._resolve_maps()
+        warn_slow_order(self._slow_order_notes)
+
+    def _set_numba_threads(self, control: Dict[str, Any]) -> None:
+        """control["numba_n_threads"] (default 1): the number of numba
+        threads the hru kernels run on. The kernels are always compiled
+        threaded (parallel=True); this holds numba at the count with
+        numba.set_num_threads, here at build and again at the top of
+        run(). The setting belongs to the calling thread of this
+        process and is NOT restored: other numba code run afterwards
+        gets the same count. The maximum is numba's thread pool,
+        numba.config.NUMBA_NUM_THREADS, fixed when numba was imported
+        (the NUMBA_NUM_THREADS environment variable, else the cores
+        the process may use): a count above it raises."""
+        n_threads = int(control.get("numba_n_threads", 1))
+        # numba sets the attribute when it is imported: mypy cannot
+        # see it
+        n_max = int(numba.config.NUMBA_NUM_THREADS)  # type: ignore[attr-defined]
+        self._raise_if_bad_numba_threads(n_threads, n_max)
+        if "numba_n_threads" not in control:
+            self._warn_if_numba_threads_ignored(n_max)
+        self._numba_n_threads = n_threads
+        numba.set_num_threads(n_threads)
+
+    def _raise_if_bad_numba_threads(self, n_threads: int, n_max: int) -> None:
+        if not 1 <= n_threads <= n_max:
+            raise ValueError(
+                f"control['numba_n_threads'] = {n_threads}: must be "
+                f"between 1 and numba's maximum for this process, "
+                f"{n_max} (the NUMBA_NUM_THREADS environment variable "
+                f"when set, else the cores granted to the process)."
+            )
+
+    def _warn_if_numba_threads_ignored(self, n_max: int) -> None:
+        """The user set NUMBA_NUM_THREADS above 1 and gave no
+        control["numba_n_threads"]: say that the run uses 1 thread."""
+        if "NUMBA_NUM_THREADS" in os.environ and n_max > 1:
+            warnings.warn(
+                f"NUMBA_NUM_THREADS={n_max} is set but "
+                f"control['numba_n_threads'] is not: the kernels run "
+                f"on 1 thread. Set control['numba_n_threads'] (up to "
+                f"{n_max}) to use more.",
+                UserWarning,
+            )
 
     def _set_budget_options(self, control: Dict[str, Any]) -> None:
         """control["budget"]: None (default; budgets are still computed
@@ -481,16 +604,18 @@ class Model:
         """control["units"]: None (default; nothing checked, pint never
         imported), "check" (every supplied parameter/input's units must
         name the declared quantity; Map source/target declarations must
-        agree), or "convert" (as check, but a RESIDENT array in
-        compatible units is converted in place at build; a streamed/lazy
-        one raises). Supplied initial state and the declared variables
-        of a restart_read file are judged the same way; they are copied
-        into the model's buffers, so "convert" converts the model's copy
-        and never the supplied array. control["units_patch"] = {name:
-        vocabulary key} overrides a supplied array's attrs["units"] (a
-        file without the attribute, or with a spelling outside the
-        vocabulary). Build-time only: no per-step cost. See
-        pws_phoenix/units.py."""
+        agree), or "convert" (as check, but data in compatible units
+        are converted). A parameter is the model's working buffer: it
+        is converted in place at build. Whatever the model copies is
+        converted in the model's copy, and the supplied data are never
+        edited: supplied initial state, the declared variables of a
+        restart_read file, and every input (in memory, file-backed or
+        streamed), whose one-step buffer is converted after each
+        refill -- one multiply over the row per converted input per
+        step, nothing when the units agree. control["units_patch"] =
+        {name: vocabulary key} overrides a supplied array's
+        attrs["units"] (a file without the attribute, or with a
+        spelling outside the vocabulary). See pws_phoenix/units.py."""
         mode = control.get("units")
         if mode not in units_mod.MODES:
             raise ValueError(
@@ -501,6 +626,9 @@ class Model:
         self._units_patch: Dict[str, str] = dict(
             control.get("units_patch") or {}
         )
+        # input name -> (first consumer, the units it declares); see
+        # _input_conversion
+        self._input_units: Dict[str, tuple[str, str]] = {}
         if mode is not None:
             units_mod.registry()  # import pint now: fail at build, not later
 
@@ -510,6 +638,58 @@ class Model:
         """units_mod.reconcile with this model's mode + patch."""
         units_mod.reconcile(
             name, da, declared, self._units_mode, self._units_patch, **kw
+        )
+
+    def _input_units_settled(
+        self, name: str, declared: Union[str, None], *, context: str
+    ) -> bool:
+        """Has an earlier consumer of the external input `name` already
+        settled its units (see _input_conversion)? One buffer serves
+        every consumer, so this consumer must declare the same unit:
+        raises when it does not. False when control["units"] is off,
+        the declaration is unit-less, or no consumer came before."""
+        if self._units_mode is None or declared is None:
+            return False
+        first = self._input_units.get(name)
+        if first is None:
+            return False
+        first_proc, first_declared = first
+        if not units_mod.same(first_declared, declared):
+            raise ValueError(
+                f"{context}: '{name}' is declared {declared!r} here and "
+                f"{first_declared!r} by process '{first_proc}': one "
+                "input buffer cannot serve both."
+            )
+        return True
+
+    def _input_conversion(
+        self,
+        proc_name: str,
+        name: str,
+        attrs: Any,
+        declared: Union[str, None],
+        *,
+        context: str,
+    ) -> Union[tuple[float, float], None]:
+        """control["units"] for an external input, at one of its
+        consumers. The FIRST consumer's declaration judges the supplied
+        units (units_mod.conversion): the result is None, or under
+        "convert" the (scale, offset) to apply to the input's one-step
+        buffer. For a later consumer the result is None (nothing more
+        to apply; _input_units_settled raises if it declares another
+        unit)."""
+        if self._units_mode is None or declared is None:
+            return None
+        if self._input_units_settled(name, declared, context=context):
+            return None
+        self._input_units[name] = (proc_name, declared)
+        return units_mod.conversion(
+            name,
+            attrs,
+            declared,
+            self._units_mode,
+            self._units_patch,
+            context=context,
         )
 
     def _check_budgets(self, proc: Any) -> None:
@@ -540,21 +720,69 @@ class Model:
             )
 
     def _run_initialize_hooks(self) -> None:
-        """Call each process's initialize() (author order), then freeze
-        derived parameters -- read-only once ALL hooks have run (a shared
-        derived name is written by its owner before the freeze). Budget
-        accumulators are zeroed here too (before any restart restore)."""
-        for kk in self.model_dict:
-            self.model_dict[kk].initialize()
-            self.model_dict[kk].initialize_budgets()
+        """The three init hooks (Process docstrings), each over ALL
+        processes in author order before the next: allocate() ->
+        init_from_params() -> freeze derived parameters (read-only once
+        ALL hooks have run: a shared derived name is written by its
+        owner before the freeze) -> init_state(time) with the clock at
+        index 0. Budget accumulators are zeroed with the state (before
+        any supplied state or restart restore)."""
+        for proc in self.model_dict.values():
+            proc.allocate()
+        for proc in self.model_dict.values():
+            proc.init_from_params()
         for kk, proc in self.model_dict.items():
             grid_ds = self.discretizations[self._proc_grid[kk]].dataset
             for name in proc.get_parameters_internal():
                 grid_ds[name].values.flags.writeable = False
+        self._init_state_all()
+
+    def _init_state_all(self) -> None:
+        """init_state(time) and initialize_budgets() over all
+        processes in author order, with the clock at index 0: the
+        build's last hook, and what reset() runs again."""
+        self.time.set_index(0)
+        for proc in self.model_dict.values():
+            proc.init_state(self.time)
+            proc.initialize_budgets()
+
+    def _collect_variable_fills(self) -> List[tuple[np.ndarray, Any]]:
+        """(array, allocation fill) for every variable, budget
+        variables included; a name shared by two processes of a grid
+        is ONE array and one entry. Built once after binding; reset()
+        refills from it."""
+        fills: Dict[tuple[str, str], tuple[np.ndarray, Any]] = {}
+        for kk, proc in self.model_dict.items():
+            grid = self._proc_grid[kk]
+            variables = proc.get_variables(include_budget=True)
+            for name, meta in variables.items():
+                fills.setdefault(
+                    (grid, name), (proc._refs[name], _FILL_VALUE[meta.dtype])
+                )
+        return list(fills.values())
+
+    def _collect_parameter_arrays(self) -> None:
+        """(grid, name) -> array for every supplied parameter, and
+        (grid, name) -> (array, allocation fill) for every
+        parameter_internal. Built once after binding;
+        set_parameters() writes through them."""
+        self._parameter_arrays: Dict[tuple[str, str], np.ndarray] = {}
+        self._parameter_internal_fills: Dict[
+            tuple[str, str], tuple[np.ndarray, Any]
+        ] = {}
+        for kk, proc in self.model_dict.items():
+            grid = self._proc_grid[kk]
+            for name in proc.get_parameters():
+                self._parameter_arrays[(grid, name)] = proc._refs[name]
+            for name, meta in proc.get_parameters_internal().items():
+                self._parameter_internal_fills[(grid, name)] = (
+                    proc._refs[name],
+                    _FILL_VALUE[meta.dtype],
+                )
 
     def _apply_supplied_state(self) -> None:
         """Write the supplied initial state (restart variables given in
-        process_dict under their own names) over initialize()'s
+        process_dict under their own names) over init_from_params()'s
         defaults. FULL-extent arrays; _restore_grid_var writes this
         rank's block (the restart restore path)."""
         for key, values in self._supplied_state.items():
@@ -602,7 +830,7 @@ class Model:
         proc_name: str, cls: Any, entry: Dict[str, Any]
     ) -> None:
         """A process's state group (Process.state_groups) is supplied
-        whole or not at all: its initialize() computes some members
+        whole or not at all: its init_from_params() computes some members
         from the defaults of others, and supplied state lands after
         that hook."""
         for group in cls.state_groups:
@@ -613,7 +841,7 @@ class Model:
                     f"process '{proc_name}' ({cls.__name__}): initial "
                     f"state {given} is supplied without {missing}. "
                     f"{list(group)} must be supplied together: "
-                    f"{cls.__name__}.initialize() computes some of them "
+                    f"{cls.__name__}.init_from_params() computes some of them "
                     "from the others."
                 )
 
@@ -621,7 +849,7 @@ class Model:
         self, proc_name: str, cls: Any, entry: Dict[str, Any]
     ) -> None:
         """A process's required state (Process.required_initial_state) has no
-        initialize() default: it is supplied, or comes from a restart."""
+        init_from_params() default: it is supplied, or comes from a restart."""
         if self._warm_start:
             return
         missing = [nn for nn in cls.required_initial_state if nn not in entry]
@@ -722,7 +950,6 @@ class Model:
                 pp,
                 source[pp],
                 _resolved_fields(cls)[pp].units,
-                convertible=True,
                 context=f"process '{proc_name}' parameter",
             )
             grid_ds[pp] = source[pp]
@@ -733,24 +960,62 @@ class Model:
         inputs_req = cls.get_inputs()
         for ii in inputs_req + cls.get_mutable_inputs():
             if ii in grid_ds:
-                continue  # produced/added on this grid -> structural share
+                # produced/added on this grid -> structural share. A
+                # later consumer of an external input must declare the
+                # first consumer's units (one buffer serves both).
+                self._input_units_settled(
+                    ii,
+                    _resolved_fields(cls)[ii].units,
+                    context=f"process '{proc_name}' input",
+                )
+                continue
             if ii in init_dict:
                 if ii not in self.inputs_dict:
+                    data = init_dict[ii]
+                    if isinstance(data, xr.Dataset):
+                        # a combined file (or dataset) of several
+                        # inputs: this input is its variable of the
+                        # same name
+                        if ii not in data:
+                            raise KeyError(
+                                f"process '{proc_name}': input '{ii}' "
+                                "was given a dataset with no variable "
+                                f"of that name (it has "
+                                f"{sorted(map(str, data.data_vars))})."
+                            )
+                        data = data[ii]
+                    stored = data
+                    # judged before Input, which may load it
+                    on_disk = not stored.variable._in_memory
+                    data = self._time_window(ii, stored)
                     self.inputs_dict[ii] = Input(
-                        init_dict[ii],
+                        data,
                         read_only=(ii in inputs_req),
                         load=self._load_all,
                     )
+                    if on_disk:
+                        # read from its file: one day of the whole
+                        # grid per step, or the whole window once
+                        # (load_all)
+                        note = slow_order_note(
+                            ii,
+                            stored,
+                            n_days=data.sizes["time"] if self._load_all else 1,
+                        )
+                        if note is not None:
+                            self._slow_order_notes.append(note)
                 inp = self.inputs_dict[ii]
-                # a lazy (file-backed, load=False) input reads one slice
-                # per step: checkable, not convertible
-                self._reconcile_units(
+                # control["units"] = "convert": the one-step buffer is
+                # converted, never the supplied data
+                conversion = self._input_conversion(
+                    proc_name,
                     ii,
-                    inp.data,
+                    inp.data.attrs,
                     _resolved_fields(cls)[ii].units,
-                    convertible=inp.data.variable._in_memory,
                     context=f"process '{proc_name}' input",
                 )
+                if conversion is not None:
+                    inp.set_conversion(*conversion)
                 current = inp.current_values
                 if current.dims != (real_dim,):
                     # A wrong-named spatial dim would silently ride along
@@ -773,7 +1038,7 @@ class Model:
 
         # -- state variables + derived parameters: allocated (fill +
         # optional initial), once. Derived parameters are computed by the
-        # process's initialize() hook and frozen after all hooks run.
+        # process's init_from_params() hook and frozen after all hooks run.
         # A process declares its spatial dim as the placeholder "space"; bind
         # it to this grid's real dim (the grid key; `real_dim` above).
         # Params/inputs already arrive on the real dim (inputs validated
@@ -797,8 +1062,8 @@ class Model:
             )
             # supplied initial state: a restart variable given in the
             # process_dict entry under its OWN name (optional). Recorded
-            # here, written AFTER initialize() (_apply_supplied_state)
-            # so it overrides initialize()'s defaults, as a restart does.
+            # here, written AFTER init_from_params() (_apply_supplied_state)
+            # so it overrides init_from_params()'s defaults, as a restart does.
             if meta.restart and name in init_dict:
                 self._record_supplied_state(
                     proc_name, cls, grid, name, init_dict[name]
@@ -928,6 +1193,49 @@ class Model:
                 )
             self._proc_maps[first_consumer].append(mm)
 
+    def _set_time_bounds(self, control: Dict[str, Any]) -> None:
+        """control["start_time"] / control["end_time"]: the first and
+        the last model time step, both included (a date string or a
+        datetime64). One that is absent leaves that end at the inputs'
+        own."""
+        start = control.get("start_time")
+        end = control.get("end_time")
+        self._start_time = None if start is None else np.datetime64(start, "D")
+        self._end_time = None if end is None else np.datetime64(end, "D")
+        if (
+            self._start_time is not None
+            and self._end_time is not None
+            and self._start_time > self._end_time
+        ):
+            raise ValueError(
+                f"control['start_time'] ({self._start_time}) is after "
+                f"control['end_time'] ({self._end_time})."
+            )
+
+    def _time_window[TT: (xr.DataArray, xr.Dataset)](
+        self, name: str, data: TT
+    ) -> TT:
+        """The input `data` (one input, or a dataset of inputs: the
+        file ModelMPI streams) between control's start_time and
+        end_time (see _set_time_bounds); `data` itself when the
+        control gives neither. No copy: the slice of an in-memory
+        array is a view of it, and a file-backed array stays on
+        disk."""
+        if self._start_time is None and self._end_time is None:
+            return data
+        times = data["time"].values
+        for key, bound in (
+            ("start_time", self._start_time),
+            ("end_time", self._end_time),
+        ):
+            if bound is not None and not (times == bound).any():
+                raise ValueError(
+                    f"control[{key!r}] = {bound}: input {name!r} has no "
+                    f"such time (its {times.size} times run from "
+                    f"{times[0]} to {times[-1]})."
+                )
+        return data.sel(time=slice(self._start_time, self._end_time))
+
     def _set_time(self) -> None:
         """Set time dimensions from the first input's `time` dim-coordinate."""
         if not self.inputs_dict:
@@ -966,6 +1274,12 @@ class Model:
         start and run() is a loop of these."""
         if self._finalized:
             raise RuntimeError("Cannot step a finalized Model.")
+        if self._needs_reset:
+            raise RuntimeError(
+                "Parameters were set: call reset() before step() or "
+                "run() (the state in place belongs to the old "
+                "parameters)."
+            )
         tt = self._next_index
         if tt >= self.ntime:
             raise ValueError(
@@ -979,14 +1293,228 @@ class Model:
         self.calculate(dt=dt)
         if self.output is not None:
             self.output.collect_current_timestep(tt)
+        if self.results is not None:
+            self.results.collect(tt)
         self._next_index = tt + 1
 
     def run(self, dt: np.float64, n_steps: np.int32) -> None:
         """Run n_steps timesteps, continuing from the last step taken
         (the restart resume point when warm-started; time zero
         otherwise)."""
+        # this model's thread count: another Model built in this
+        # process since may have set a different one
+        numba.set_num_threads(self._numba_n_threads)
         for _ in range(int(n_steps)):
             self.step(dt)
+
+    def reset(self) -> None:
+        """Put a built model back to its state right after the build,
+        so it can be run again without a rebuild (the calibration
+        reuse loop). In order: every variable is refilled with its
+        allocation fill; the inputs are rewound and their current
+        values set to nan; Map target buffers are zeroed; then what
+        the build does after the freeze -- init_state(time) and
+        initialize_budgets() per process with the clock at index 0,
+        the supplied initial state, the initial-state check; last,
+        the step cursor returns to the start. A ResultCollector
+        (control["collect_var_names"]) keeps its buffers; only its
+        count of rows written returns to 0.
+
+        No copy of the starting state is stored: the defaults are
+        recomputed, and the supplied state is read again from the
+        caller's arrays (which may therefore be edited between runs).
+        Parameters and parameter_internal values are not touched.
+
+        Raises on a warm-started model (control["restart_read"]: the
+        restart state is not kept after the build -- supply the state
+        in process_dict instead) and on a model with a zarr Output
+        (a second run would overwrite the store)."""
+        self._raise_if_not_reusable("reset()")
+        if self._parameters_incomplete:
+            raise RuntimeError(
+                "The last set_parameters() raised inside "
+                "init_from_params(): the parameter_internal values are "
+                "incomplete. Call set_parameters() with valid values "
+                "before reset()."
+            )
+        for array, fill in self._variable_fills:
+            array[...] = fill
+        for inp in self.inputs_dict.values():
+            inp.reset()
+        for mm in self.maps.values():
+            mm.target_values.values[...] = 0.0
+        self._init_state_all()
+        self._apply_supplied_state()
+        self._check_initial_state()
+        self._next_index = self._start_index
+        self.current_time_index[0] = self._start_index
+        self.current_time[0] = self.time.current
+        if self.results is not None:
+            self.results.reset()
+        self._needs_reset = False
+
+    def _raise_if_not_reusable(self, what: str) -> None:
+        """The models reset() and set_parameters() refuse."""
+        if self._finalized:
+            raise RuntimeError(
+                f"{what} cannot be called on a finalized Model."
+            )
+        if self._warm_start:
+            raise NotImplementedError(
+                f"{what} of a model built with control['restart_read'] "
+                "is not implemented: the restart state is not kept "
+                "after the build. Supply the starting state in "
+                "process_dict instead."
+            )
+        if self.output is not None:
+            raise NotImplementedError(
+                f"{what} of a model with a zarr Output "
+                "(control['output_serial_zarr']) is not implemented: a "
+                "second run would overwrite the store."
+            )
+
+    def set_parameters(
+        self, values: Mapping[str, Any], grid: str | None = None
+    ) -> None:
+        """Write new values into the model's parameter arrays and
+        recompute what the model derives from parameters, so that the
+        built model can be run with them: set_parameters() -> reset()
+        -> run() (the calibration reuse loop).
+
+        `values` maps a parameter name to its new values, in the
+        parameter's DECLARED units (there is no units check). The
+        values are broadcast to the parameter's shape (a scalar; or
+        one value per element into a (month, space) parameter); a
+        float into an integer parameter raises. `grid` is needed only
+        for a name that is a parameter on two grids. Every name and
+        value is checked before anything is written.
+
+        Then every parameter_internal is refilled with its allocation
+        fill and init_from_params() runs over all processes, as at the
+        build. The state in place belongs to the old parameters, so
+        step() raises until reset() is called. If an
+        init_from_params() raises (a parameter check), the new values
+        STAY written, and reset() and step() raise until a later
+        set_parameters() succeeds.
+
+        Know before use:
+
+        - The arrays written are the caller's own (the model never
+          copied them): the dataset the model was built from changes,
+          and so does any other model built from it in this session
+          -- without its init_from_params() being run.
+        - Only init_from_params() is run again. What was derived from
+          parameters OUTSIDE the model is not: Map weights (in a
+          translated PRMS model, from hru_segment and hru_area), the
+          solar tables (from hru_slope, hru_aspect, hru_lat), supplied
+          initial state translated from a parameter. Recompute those
+          yourself; where the result is a parameter (the solar
+          tables), pass it in the same call.
+        - A parameter owned by a Discretization (tosegment, ...)
+          raises: the grid's topological order was built from it.
+
+        Raises unless the model was built with
+        control["calibration_mode"] = True (before any other check),
+        and where reset() does (a warm start, a zarr Output)."""
+        if not self._calibration_mode:
+            raise RuntimeError(
+                "set_parameters() is for calibration: build the model "
+                "with control['calibration_mode'] = True to allow it."
+            )
+        self._raise_if_not_reusable("set_parameters()")
+        targets = []
+        for name, value in values.items():
+            array = self._settable_parameter_array(name, grid)
+            targets.append((array, self._assignable(name, value, array)))
+
+        self._needs_reset = True
+        self._parameters_incomplete = True
+        for array, new in targets:
+            array.flags.writeable = True
+            array[...] = new
+            array.flags.writeable = False
+        internal = self._parameter_internal_fills.values()
+        for array, fill in internal:
+            array.flags.writeable = True
+            array[...] = fill
+        try:
+            for proc in self.model_dict.values():
+                proc.init_from_params()
+        finally:
+            for array, _ in internal:
+                array.flags.writeable = False
+        self._parameters_incomplete = False
+
+    def _settable_parameter_array(
+        self, name: str, grid: str | None
+    ) -> np.ndarray:
+        """The model's array of parameter `name`; raises when the name
+        is not a supplied parameter, is one on two grids and `grid`
+        does not choose, is owned by a Discretization, or cannot be
+        made writeable."""
+        where = "" if grid is None else f" on grid '{grid}'"
+        grids = [
+            gg
+            for gg, nn in self._parameter_arrays
+            if nn == name and grid in (None, gg)
+        ]
+        if not grids:
+            if any(
+                nn == name and grid in (None, gg)
+                for gg, nn in self._parameter_internal_fills
+            ):
+                raise ValueError(
+                    f"'{name}' is computed by init_from_params() "
+                    "(parameter_internal): set the parameters it is "
+                    "computed from."
+                )
+            raise ValueError(
+                f"'{name}' is not a parameter of this model{where}."
+            )
+        if len(grids) > 1:
+            raise ValueError(
+                f"'{name}' is a parameter on grids {grids}: pass grid=."
+            )
+        dis_params = self.discretizations[grids[0]].parameters
+        if dis_params is not None and name in dis_params:
+            raise ValueError(
+                f"'{name}' is owned by the Discretization of grid "
+                f"'{grids[0]}' and cannot be set: grid structure (its "
+                "topological order) was built from the grid's "
+                "parameters."
+            )
+        array = self._parameter_arrays[(grids[0], name)]
+        try:
+            array.flags.writeable = True
+        except ValueError:
+            raise ValueError(
+                f"parameter '{name}' cannot be set: the array the model "
+                "was built with is a view of a read-only array."
+            ) from None
+        array.flags.writeable = False
+        return array
+
+    @staticmethod
+    def _assignable(name: str, value: Any, array: np.ndarray) -> np.ndarray:
+        """`value` as an array that can be written into `array`; raises
+        on a dtype of another kind (a float into an integer
+        parameter) or a shape that does not broadcast."""
+        # no copy of an ndarray or a DataArray; a list or a scalar
+        # becomes a temporary of the caller's making
+        new = np.asarray(value)
+        if not np.can_cast(new.dtype, array.dtype, casting="same_kind"):
+            raise TypeError(
+                f"parameter '{name}': dtype {new.dtype} cannot be written "
+                f"into its {array.dtype} array."
+            )
+        try:
+            np.broadcast_to(new, array.shape)
+        except ValueError:
+            raise ValueError(
+                f"parameter '{name}': shape {new.shape} does not fit "
+                f"its shape {array.shape}."
+            ) from None
+        return new
 
     # -- restart ---------------------------------------------------------
 
@@ -1136,16 +1664,24 @@ class Model:
         if affine is not None:
             units_mod.apply_affine(buffer, *affine, where=f"state '{name}'")
 
+    def _release(self) -> None:
+        """Close what the build opened: the inputs, the files opened
+        from paths, and the zarr Output. Called by finalize(), and by
+        __init__ when the build raises (each is empty or None until
+        it exists). After a raise the zarr store is left with no time
+        steps."""
+        for inp in self.inputs_dict.values():
+            inp.close()
+        for ff in self._opened_files:
+            ff.close()
+        if self.output is not None:
+            self.output.finalize()
+
     def finalize(self) -> None:
         """Close all file handles opened during initialization."""
         if self._finalized:
             return
-        for inp in self.inputs_dict.values():
-            inp.close()
-        for f in self._opened_files:
-            f.close()
-        if self.output is not None:
-            self.output.finalize()
+        self._release()
         self._finalized = True
 
     def __enter__(self) -> "Model":
@@ -1185,24 +1721,54 @@ class ModelMPI(Model):
     expected to absorb it.
 
     control dict:
-        input_file        single combined input source for the DISTRIBUTED
-                          grid (forcings + time-varying params as
-                          (time, mpi_grid); static params + ICs as
-                          (mpi_grid,))
-        output_parallel_netcdf
-                          the parallel-NetCDF file streamed by the
-                          mpixarray writer (distributed grid)
+        input_file        the DISTRIBUTED grid's input file: its streamed
+                          inputs, on (time, mpi_grid) or
+                          (mpi_grid, time), and any of its parameters
+                          not supplied in process_dict (see below).
+                          It must hold a coordinate for mpi_grid and
+                          one for time; without the first the build
+                          raises
         output_var_names  state vars to write, routed by OWNING grid:
                           distributed-grid vars stream to
                           output_parallel_netcdf (see note below);
                           serial-grid vars are collected by a rank-0 zarr
-                          Output (everyone computes, one writes)
+                          Output (everyone computes, one writes).
+                          Optional: absent or empty = the run writes
+                          nothing, opens no writer and holds no output
+                          buffers. A store given without this key
+                          raises.
+        output_parallel_netcdf
+                          the parallel-NetCDF file streamed by the
+                          mpixarray writer (distributed grid); required
+                          iff distributed-grid output vars are
+                          requested, and created only then
         output_serial_zarr
                           the serial zarr store path itself (".zarr"
                           suffix, used verbatim); required iff serial-grid
-                          output vars are requested
+                          output vars are requested, and created only
+                          then
         time_chunk_size   serial-grid Output time chunking (default 365)
         mpi_grid          name of the distributed grid/dim (default "space")
+        mpi_window_steps  depth of the time window in steps (default 1;
+                          None = the whole stream). The streamed inputs
+                          are read once per window and the streamed
+                          outputs written once per window, so each rank
+                          holds depth x its block of every streamed
+                          input and output. The answers do not depend
+                          on it.
+        numba_n_threads   numba threads PER RANK for the hru kernels
+                          (default 1; see Model._set_numba_threads).
+                          ranks x threads must fit the cores.
+        start_time, end_time
+                          the first and the last model time step, both
+                          included and each optional, as in Model:
+                          input_file and every serial-grid input are
+                          sliced to them (nothing is read; a bound
+                          that is not a time in one of them raises).
+                          The model's time axis is the window: step 0
+                          is start_time, and the outputs hold the
+                          window's steps only. With restart_read the
+                          restart's state time must be in the window.
         restart_read      directory of write_restart() files to warm-start
                           from: saved state restores over the cold init
                           and the stream is time-sliced to BEGIN at the
@@ -1213,8 +1779,12 @@ class ModelMPI(Model):
                           docstring).
 
     process_dict is as in Model (order = schedule; serial-grid entries carry
-    "discretization" + their data); distributed-grid entries need only
-    {"class": ...} -- their data come from input_file.
+    "discretization" + their data). A distributed-grid entry needs only
+    {"class": ...} when input_file holds its parameters. It may instead
+    carry "parameters", an xr.Dataset at FULL extent as in serial: each
+    rank keeps a copy of its block (a dataset still on disk is read by
+    block). A parameter given in both places raises. Initial state is
+    supplied as in Model, never in input_file.
 
     Any number of distributed-grid variables may stream to disk. (The
     pre-1.0.0 "one ``to_file=True`` var" deepcopy limit, and its 1.0.0
@@ -1260,18 +1830,53 @@ class ModelMPI(Model):
             tuple[str, str], tuple[float, float]
         ] = {}
         self._opened_files: List[Union[xr.DataArray, xr.Dataset]] = []
+        # lines of the build's one warning (see Model.__init__)
+        self._slow_order_notes: List[str] = []
         self._load_all = True  # serial-grid data are small; keep in memory
+        # the rank-0 zarr Output, set in _build() once its store exists
+        self.output: Union[Output, None] = None
         self._set_budget_options(control)
-        self._build()
+        self._set_time_bounds(control)
+        try:
+            self._build()
+        except BaseException:
+            # A constructor that raises never reaches __exit__, so
+            # what _build() opened is released here. The closes are
+            # collective, and safe: every rank raises together (the
+            # rule for a raise under MPI).
+            self._release()
+            self._finalized = True
+            raise
 
     # -- construction ---------------------------------------------------
 
     def _build(self) -> None:
         f64 = np.float64
         control = self._control
+        if "collect_var_names" in control:
+            # the same control on every rank: all ranks raise
+            raise NotImplementedError(
+                "control['collect_var_names'] (the in-memory "
+                "ResultCollector) is not implemented under MPI."
+            )
         input_file = str(control["input_file"])
-        output_parallel_netcdf = str(control["output_parallel_netcdf"])
-        out_var_names = list(control["output_var_names"])
+        # Output is optional: no names (the key absent, or an empty
+        # list) = nothing is written. A store given without the key
+        # is a mistake, as in the serial Model.
+        if "output_var_names" not in control:
+            stores = [
+                kk
+                for kk in ("output_parallel_netcdf", "output_serial_zarr")
+                if kk in control
+            ]
+            if stores:
+                # the same control on every rank: all ranks raise
+                raise ValueError(
+                    f"control gives {stores} and no output_var_names: "
+                    "name the variables to write, or drop "
+                    f"{' and '.join(stores)} for a run with no output."
+                )
+        out_var_names = list(control.get("output_var_names", ()))
         mpi_grid = control.get("mpi_grid", "space")
         # rank-0 progress bar over the streamed time loop (mpixarray's)
         self._progress = bool(control.get("progress", False))
@@ -1323,13 +1928,32 @@ class ModelMPI(Model):
             ) from err
         comm = mpix.world_comm()
         ds_input = mpi_open_dataset(input_file, comm=comm)
+        # the opened file: what _release() closes
         self._ds_input = ds_input
-        n_time = int(ds_input.sizes["time"])
+        if mpi_grid in ds_input.dims and mpi_grid not in ds_input.coords:
+            # without one, mpixarray makes a coordinate on each rank
+            # after the split, and that is what the streamed output
+            # file would get. The same file on every rank: all raise.
+            raise ValueError(
+                f"input_file {input_file!r} has no coordinate for the "
+                f"distributed grid '{mpi_grid}': write one, the "
+                f"positions 0 to {int(ds_input.sizes[mpi_grid]) - 1} "
+                "(write_mpi_input_file and write_cbh_netcdf do)."
+            )
+        # control["start_time"] / control["end_time"]: the model's
+        # time axis is the window, as in serial (index 0 = the first
+        # step of the window). A lazy slice of the opened dataset, no
+        # read; the stream, the clock, the restart index and the
+        # outputs below are all built from it. A bound that is not a
+        # time of the file raises: the same control and file on
+        # every rank, so all ranks raise.
+        ds_window = self._time_window(input_file, ds_input)
+        n_time = int(ds_window.sizes["time"])
         self._ntime = n_time
-        self.time = Time(ds_input["time"])
-        # restart machinery (shared with the serial base): the full
-        # time axis + the last-computed-step tracker
-        self.times = ds_input["time"]
+        self.time = Time(ds_window["time"])
+        # restart machinery (shared with the serial base): the
+        # model's time axis + the last-computed-step tracker
+        self.times = ds_window["time"]
         self.ntime = n_time
         self.current_time_index = np.zeros(1, dtype=np.int64)
 
@@ -1349,9 +1973,29 @@ class ModelMPI(Model):
                 pl.Path(restart_read)
             )
         if self._start_index:
-            ds_source = ds_input.isel(time=slice(self._start_index, None))
+            ds_source = ds_window.isel(time=slice(self._start_index, None))
         else:
-            ds_source = ds_input
+            ds_source = ds_window
+
+        # WORKAROUND for an mpixarray limit (reported upstream Nov 20,
+        # 2026): at every window mpixarray slices the opened
+        # dataset by EVERY dim of the stream dataset (MPI_Object.src),
+        # so a dim that only a parameter supplied in process_dict has
+        # (month, ...) must exist on the opened dataset too. It is
+        # given a coordinate of that length here: no parameter data.
+        # Remove when MPI_Object.src ignores a dim its parent lacks.
+        extra_dims: Dict[str, int] = {}
+        for kk in mpi_classes:
+            supplied = self._process_dict[kk].get("parameters")
+            # anything but a Dataset raises below, where it is placed
+            if isinstance(supplied, xr.Dataset):
+                for dd, size in supplied.sizes.items():
+                    if dd != mpi_grid and dd not in ds_source.dims:
+                        extra_dims[str(dd)] = int(size)
+        if extra_dims:
+            ds_source = ds_source.assign_coords(
+                {dd: np.arange(nn) for dd, nn in extra_dims.items()}
+            )
 
         self.discretizations = {
             mpi_grid: Discretization([mpi_grid], comm=comm)
@@ -1359,14 +2003,41 @@ class ModelMPI(Model):
         ds_mpi = self.discretizations[mpi_grid].decompose(ds_source)
         comm = self.discretizations[mpi_grid].comm  # parallelize may refine
         self._comm = comm
+        # here, not in __init__: the check agrees across ranks first
+        self._set_numba_threads(control)
 
         # ---- Stream over time. as_iterable windows the time-dimensioned
-        #      input vars to one step (they stay on the dataset, lazy; the
+        #      input vars to control["mpi_window_steps"] steps (default 1;
+        #      None = the whole stream, which begins at the resume index
+        #      on a warm start). They stay on the dataset, lazy; the
         #      (hru,) input buffers declared below shadow them and are
-        #      refilled per step from step.mpi.src) and leaves the space-only
-        #      static params + ICs whole on ds_mpi_stream. Every step lands
-        #      on disk (no values_on_disk subset). ----
-        ds_mpi_stream = ds_mpi.mpi.as_iterable("time", chunk_size=1, comm=comm)
+        #      refilled per step in run(), from ONE read of step.mpi.src
+        #      per window. mpixarray has one window: the streamed output
+        #      buffers declared below have the same depth and are
+        #      written once per window. The space-only static params
+        #      stay whole on ds_mpi_stream. Every step lands on disk (no
+        #      values_on_disk subset). ----
+        n_stream = n_time - self._start_index
+        window_steps = control.get("mpi_window_steps", 1)
+        if window_steps is None:
+            window_steps = n_stream
+        # the same control and input file on every rank: all ranks raise
+        if (
+            not isinstance(window_steps, (int, np.integer))
+            or not 1 <= window_steps <= n_stream
+        ):
+            raise ValueError(
+                f"control['mpi_window_steps'] = {window_steps!r}: give an "
+                f"integer from 1 to the number of streamed steps "
+                f"({n_stream}), or None for all of them."
+            )
+        self._window_steps = int(window_steps)
+        ds_mpi_stream = ds_mpi.mpi.as_iterable(
+            "time", chunk_size=self._window_steps, comm=comm
+        )
+        # here, before the writer is opened on it: a build that raises
+        # further down closes the writer through this (_release)
+        self._ds_mpi_stream = ds_mpi_stream
 
         # Realize the static (space-only) vars -- params + ICs -- in memory.
         # Otherwise they stay lazy file-backed and each `.values` re-reads, so
@@ -1375,6 +2046,64 @@ class ModelMPI(Model):
         for name in list(ds_mpi_stream.data_vars):
             if "time" not in ds_mpi_stream[name].dims:
                 ds_mpi_stream[name] = ds_mpi_stream[name].load()
+
+        # The decomposed extent: an allgather of local sizes (scheme
+        # "single" = contiguous rank-ordered blocks). This rank's block
+        # of the global extent is the arithmetic for the parameters
+        # supplied in process_dict (just below), for supplied state,
+        # restarts, and the Maps' parallel boundary.
+        local_n = int(ds_mpi_stream.sizes[mpi_grid])
+        sizes = comm.allgather(local_n)
+        start = int(sum(sizes[: comm.rank]))
+        n_global = int(sum(sizes))
+        self._decomp_slice = (start, start + local_n)
+
+        # Parameters supplied in process_dict, at FULL extent as in
+        # serial: each rank keeps its block. The same process_dict and
+        # input file on every rank: all ranks raise together.
+        for kk, cls in mpi_classes.items():
+            # popped: the model's copy of the entry must not keep the
+            # full-extent dataset alive
+            supplied = self._process_dict[kk].pop("parameters", None)
+            if supplied is None:
+                continue
+            if not isinstance(supplied, xr.Dataset):
+                raise TypeError(
+                    f"process '{kk}': 'parameters' on the distributed "
+                    f"grid '{mpi_grid}' must be an xr.Dataset, got "
+                    f"{type(supplied).__name__}."
+                )
+            for pp in cls.get_parameters():
+                if pp not in supplied:
+                    continue
+                if pp in ds_input.data_vars:
+                    raise ValueError(
+                        f"process '{kk}': parameter '{pp}' is given in "
+                        "process_dict and is also in input_file "
+                        f"{input_file!r}: give it once."
+                    )
+                if pp in ds_mpi_stream:
+                    # placed by an earlier process: one array per name,
+                    # as in serial (_add_process_fields)
+                    continue
+                da = supplied[pp]
+                if mpi_grid in da.dims:
+                    if da.sizes[mpi_grid] != n_global:
+                        raise ValueError(
+                            f"process '{kk}': parameter '{pp}' has "
+                            f"{da.sizes[mpi_grid]} along '{mpi_grid}', "
+                            f"the distributed grid has {n_global}: "
+                            "supply it at full extent."
+                        )
+                    in_memory = da.variable._in_memory
+                    da = da.isel({mpi_grid: slice(start, start + local_n)})
+                    # In memory: a COPY of the block, because a view
+                    # would keep the full-extent array alive on every
+                    # rank. On disk: load() reads the block only.
+                    da = da.copy() if in_memory else da.load()
+                # the Variable, not the DataArray: no alignment with
+                # the block's coordinate
+                ds_mpi_stream[pp] = da.variable
 
         # File-backed inputs: shadowed below by (hru,) buffers, refilled
         # from src each step.
@@ -1408,24 +2137,35 @@ class ModelMPI(Model):
         # only, so an input on another spatial dim (e.g. pywatershed's
         # "nhm_id" vs "nhru") stays FULL extent and broadcast-errors on
         # the first src refill, mid-collective.
+        # Either order of the two dims is taken, per input: mpixarray
+        # hands each window back in the file's order, and run() takes
+        # a day out of it by that order.
         bad_dims = {
             name: ds_input[name].dims
             for name in file_input_names
-            if ds_input[name].dims != ("time", mpi_grid)
+            if ds_input[name].dims
+            not in (("time", mpi_grid), (mpi_grid, "time"))
         }
         if bad_dims:
             raise ValueError(
                 f"input_file streamed input(s) must have dims "
-                f"('time', '{mpi_grid}'); got {bad_dims}. Rename the "
-                "offending dim(s) to the distributed grid dim when "
-                "assembling the input file."
+                f"('time', '{mpi_grid}') or ('{mpi_grid}', 'time'); got "
+                f"{bad_dims}. Rename the offending dim(s) to the "
+                "distributed grid dim when assembling the input file."
             )
+        # name -> True when the file holds it on ("time", mpi_grid)
+        self._stream_time_first: Dict[str, bool] = {
+            name: ds_input[name].dims[0] == "time" for name in file_input_names
+        }
 
         # Units at the distributed grid's boundary (control["units"]):
-        # static params/ICs are resident (loaded above) -> check or
-        # convert in place, rank-locally (identical metadata on every
-        # rank, so every rank takes the same branch -- no collective
-        # needed and none hidden); streamed inputs are check-only.
+        # identical metadata on every rank, so every rank takes the
+        # same branch -- no collective needed and none hidden. Static
+        # parameters are resident (loaded above): checked, or converted
+        # in place. A streamed input is checked, or its conversion is
+        # kept for run(), which applies it to the one-step buffer
+        # after each refill.
+        self._stream_conversions: Dict[str, tuple[float, float]] = {}
         if self._units_mode is not None:
             for proc_name, cls in mpi_classes.items():
                 fields = _resolved_fields(cls)
@@ -1435,18 +2175,19 @@ class ModelMPI(Model):
                             pp,
                             ds_mpi_stream[pp],
                             fields[pp].units,
-                            convertible=True,
                             context=f"process '{proc_name}' parameter",
                         )
                 for ii in file_input_names:
                     if ii in fields:
-                        self._reconcile_units(
+                        conversion = self._input_conversion(
+                            proc_name,
                             ii,
-                            ds_input[ii],
+                            ds_input[ii].attrs,
                             fields[ii].units,
-                            convertible=False,
                             context=f"process '{proc_name}' streamed input",
                         )
+                        if conversion is not None:
+                            self._stream_conversions[ii] = conversion
 
         # Split requested outputs by OWNING grid (the process declaring the
         # var as a state variable): distributed-grid vars stream via the
@@ -1479,8 +2220,21 @@ class ModelMPI(Model):
             nn for nn in out_var_names if nn in serial_var_grid
         ]
 
-        # ---- Open writer ----
-        ds_mpi_stream.mpi.open_writer(output_parallel_netcdf, comm=comm)
+        # ---- Open writer: only when a distributed-grid variable is
+        #      streamed. A store exists when a name is routed to it
+        #      (the rank-0 zarr below follows the same rule). ----
+        if stream_out_names:
+            if "output_parallel_netcdf" not in control:
+                # the same control on every rank: all ranks raise
+                raise ValueError(
+                    f"output_var_names {stream_out_names} live on the "
+                    f"distributed grid '{mpi_grid}': "
+                    "control['output_parallel_netcdf'] (a NetCDF path) "
+                    "is required for the streamed output."
+                )
+            ds_mpi_stream.mpi.open_writer(
+                str(control["output_parallel_netcdf"]), comm=comm
+            )
 
         # ---- Declare buffers: to_file=False first, to_file=True last, then
         #      create(). (1.0.0 authors a to_file var into the open writer at
@@ -1502,7 +2256,7 @@ class ModelMPI(Model):
                 if name not in declared:
                     _declare(name, (mpi_grid,), np.nan, False)
                     declared.add(name)
-        # (a2) derived parameters -- computed by initialize() pre-loop.
+        # (a2) derived parameters -- computed by init_from_params() pre-loop.
         # Dims resolve like the serial path: "space" -> the distributed
         # grid dim; other declared dims (e.g. PRMSSnow's "nmonth") pass
         # through -- they exist on ds_mpi_stream via the static params
@@ -1538,20 +2292,26 @@ class ModelMPI(Model):
             output_map[name] = buf
         self._output_map = output_map
 
-        ds_mpi_stream.mpi.create(verbose=False)
+        # create() writes the open writer's file (attrs, coords) and
+        # raises without one; with no streamed output there is no
+        # file, and iterate() and finalize() need none.
+        if stream_out_names:
+            ds_mpi_stream.mpi.create(verbose=False)
 
-        self._ds_mpi_stream = ds_mpi_stream
         self.discretizations[mpi_grid].dataset = ds_mpi_stream
 
-        # The decomposed extent: an allgather of local sizes (scheme
-        # "single" = contiguous rank-ordered blocks). This rank's block
-        # of the global extent is the restore arithmetic for supplied
-        # state (below), restarts, and the Maps' parallel boundary.
-        local_n = int(ds_mpi_stream.sizes[mpi_grid])
-        sizes = comm.allgather(local_n)
-        start = int(sum(sizes[: comm.rank]))
-        n_global = int(sum(sizes))
-        self._decomp_slice = (start, start + local_n)
+        # A streamed input stored in the slower order of its dims for
+        # this window depth: a line of the build's one warning, raised
+        # below on rank 0 (its block stands for every rank's).
+        for name in file_input_names:
+            note = slow_order_note(
+                name,
+                ds_input[name],
+                n_days=self._window_steps,
+                n_block=local_n,
+            )
+            if note is not None:
+                self._slow_order_notes.append(note)
 
         # ---- Serial grids (Step B): replicated on every rank. Assembled
         #      by the serial machinery, identically on each rank (from
@@ -1571,6 +2331,9 @@ class ModelMPI(Model):
             for kk in proc_names:
                 self._add_process_fields(kk, grid, grid_ds)
             self.discretizations[grid].dataset = grid_ds
+        # one warning for the run, not one per rank
+        if comm.rank == 0:
+            warn_slow_order(self._slow_order_notes)
 
         # ---- Supplied initial state (distributed grid): a restart
         #      variable given in its process_dict entry under its OWN
@@ -1624,7 +2387,6 @@ class ModelMPI(Model):
         #      replicated grids mean everyone computes, one writes. The
         #      rank branch is safe by construction: Output holds NO
         #      collectives (local buffering + disk IO only).
-        self.output = None
         if serial_out_names:
             if "output_serial_zarr" not in control:
                 raise ValueError(
@@ -1633,26 +2395,28 @@ class ModelMPI(Model):
                     "is required for the rank-0 zarr Output."
                 )
             if comm.rank == 0:
-                self.output = Output(
+                output = Output(
                     time_chunk_size=control.get("time_chunk_size", 365),
                     variable_names=serial_out_names,
                     output_store=pl.Path(control["output_serial_zarr"]),
-                    time_values=ds_input["time"].values,
+                    time_values=ds_window["time"].values,
                 )
                 # Track serial-grid processes only: their _obj is
                 # persistent. (Distributed-grid procs are rebound to each
                 # step, so refs captured here would go stale.)
-                self.output.initialize_variable_tracking(
+                output.initialize_variable_tracking(
                     {
                         kk: proc
                         for kk, proc in self.model_dict.items()
                         if self._proc_grid[kk] != mpi_grid
                     }
                 )
+                # assigned only once its store exists (see Model)
+                self.output = output
 
         # ---- Restart (warm start), part 2 of 2: full validation +
         #      the state restore, AFTER the init hooks so the saved
-        #      state overwrites initialize()'s cold state. EVERY rank
+        #      state overwrites init_from_params()'s cold state. EVERY rank
         #      reads the full-extent files and restores its own block
         #      (SPMD-uniform, no collectives). Recomputes the same
         #      start index located by part 1. ----
@@ -1671,15 +2435,37 @@ class ModelMPI(Model):
             "mpixarray; use run()."
         )
 
+    def reset(self) -> None:
+        """Not implemented under MPI: the mpixarray stream owns the
+        time loop, and rewinding it is undecided."""
+        raise NotImplementedError(
+            "ModelMPI.reset() is not implemented: rewinding the "
+            "mpixarray time stream is undecided."
+        )
+
+    def set_parameters(
+        self, values: Mapping[str, Any], grid: str | None = None
+    ) -> None:
+        """Not implemented under MPI (it needs reset())."""
+        raise NotImplementedError(
+            "ModelMPI.set_parameters() is not implemented: it needs "
+            "ModelMPI.reset()."
+        )
+
     def run(self, dt: np.float64, n_steps: np.int32 | None = None) -> None:
         """Stream the time loop via iterate(); n_steps is ignored (the
-        streaming source defines the count). Serial-grid inputs advance in
+        streaming source defines the count). iterate() yields one window
+        of control["mpi_window_steps"] steps at a time: the streamed
+        inputs are read once per window, the steps of the window run in
+        an inner loop, and the streamed outputs are written once per
+        window. Serial-grid inputs advance in
         lockstep with the stream; a Map is applied exactly once per step,
         immediately before its first consumer (see Model._resolve_maps).
         The loop is SPMD-uniform: every rank executes the same statements
         every step (no rank branches -- serial grids are replicated)."""
         if self._finalized:
             raise RuntimeError("Cannot run a finalized Model.")
+        numba.set_num_threads(self._numba_n_threads)
         ds_mpi_stream = self._ds_mpi_stream
         mpi_grid = self._mpi_grid
         mpi_procs = [
@@ -1688,46 +2474,99 @@ class ModelMPI(Model):
             if self._proc_grid[kk] == mpi_grid
         ]
         # warm start: the stream was time-sliced at build to BEGIN at
-        # the resume index, so `tt` here is stream-local; model time
-        # stays GLOBALLY indexed via the offset (istep0-gated blocks
-        # must not re-fire at the resume step).
-        start = self._start_index
-        for tt, step in enumerate(
-            ds_mpi_stream.mpi.iterate(comm=self._comm, progress=self._progress)
+        # the resume index; model time stays GLOBALLY indexed, so
+        # `gtt` starts there (istep0-gated blocks must not re-fire at
+        # the resume step).
+        gtt = self._start_index
+        for step in ds_mpi_stream.mpi.iterate(
+            comm=self._comm, progress=self._progress
         ):
-            gtt = tt + start
-            self.current_time_index[0] = gtt
-            self.time.set_index(gtt)
             src = step.mpi.src
-            # Refill this step's input buffers from the source slab.
-            for name in self._file_input_names:
-                step[name].values[:] = src[name].values[0, :]
-            # Serial-grid inputs advance in lockstep with the stream.
-            for inp in self.inputs_dict.values():
-                inp.advance()
+            # ONE read per window and input: this window's depth by
+            # this rank's block, in the file's order of the two dims
+            # and in the file's dtype. The read allocates the array,
+            # so it is new each window (one array for the run when the
+            # window is the whole stream). Each entry: the input's
+            # (grid,) float64 buffer, its window, whether the window
+            # is (depth, block) or (block, depth), its
+            # control["units"] = "convert" conversion or None.
+            windows = [
+                (
+                    step[name].values,
+                    src[name].values,
+                    self._stream_time_first[name],
+                    self._stream_conversions.get(name),
+                )
+                for name in self._file_input_names
+            ]
+            # Each entry: a streamed output buffer (depth, grid) and
+            # the (grid,) state it records.
+            out_rows = [
+                (step[buf].values, step[src_name].values)
+                for src_name, buf in self._output_map.items()
+            ]
             # Rebind distributed-grid processes (and their disc's dataset)
-            # to the current step -- shares the persistent state buffers,
-            # so the Markov chain carries across steps. Serial-grid
-            # processes stay bound to their persistent grid dataset.
+            # to the current window -- shares the persistent state
+            # buffers, so the Markov chain carries across windows.
+            # Serial-grid processes stay bound to their persistent grid
+            # dataset.
             self.discretizations[mpi_grid].dataset = step
             for proc in mpi_procs:
                 proc._obj = step
-            for proc in self.model_dict.values():
-                proc.advance()
-            for proc_name, proc in self.model_dict.items():
-                for mm in self._proc_maps[proc_name]:
-                    mm.apply()
-                proc.calculate(dt, self.time)
-                self._check_budgets(proc)
-            # Record state into the streaming output slab(s) and write.
-            # Every step lands on disk (no values_on_disk subset at
-            # as_iterable), so no output-step gate.
-            for src_name, buf in self._output_map.items():
-                step[buf].values[0, :] = step[src_name].values[:]
+            # The last window is shallower when the depth does not
+            # divide the stream: the day count is this window's.
+            for dd in range(step.sizes["time"]):
+                self.current_time_index[0] = gtt
+                self.time.set_index(gtt)
+                # Refill this step's input buffers from the window;
+                # the conversion follows the refill.
+                for values, window, time_first, conversion in windows:
+                    if time_first:
+                        values[:] = window[dd, :]
+                    else:
+                        values[:] = window[:, dd]
+                    if conversion is not None:
+                        values *= conversion[0]
+                        if conversion[1] != 0.0:
+                            values += conversion[1]
+                # Serial-grid inputs advance in lockstep with the stream.
+                for inp in self.inputs_dict.values():
+                    inp.advance()
+                for proc in self.model_dict.values():
+                    proc.advance()
+                for proc_name, proc in self.model_dict.items():
+                    for mm in self._proc_maps[proc_name]:
+                        mm.apply()
+                    proc.calculate(dt, self.time)
+                    self._check_budgets(proc)
+                # Record state into this step's row of the streamed
+                # output buffer(s).
+                for out, state in out_rows:
+                    out[dd, :] = state
+                # Serial-grid output: rank 0 only (collective-free branch).
+                if self.output is not None:
+                    self.output.collect_current_timestep(gtt)
+                gtt += 1
+            # One write per window: all of its rows, at the window's
+            # position in the file. Every step lands on disk (no
+            # values_on_disk subset at as_iterable).
+            for buf in self._output_map.values():
                 step[buf].mpi.write()
-            # Serial-grid output: rank 0 only (collective-free branch).
-            if self.output is not None:
-                self.output.collect_current_timestep(gtt)
+
+    def _raise_if_bad_numba_threads(self, n_threads: int, n_max: int) -> None:
+        """Agree across ranks before raising: numba's maximum can
+        differ by rank (the cores each rank was granted), so the
+        count is judged against the smallest one (one Allreduce(MIN))
+        and every rank raises together."""
+        from mpi4py import MPI
+
+        n_max = self._comm.allreduce(int(n_max), op=MPI.MIN)
+        super()._raise_if_bad_numba_threads(n_threads, n_max)
+
+    def _warn_if_numba_threads_ignored(self, n_max: int) -> None:
+        """Rank 0 only: one warning for the run, not one per rank."""
+        if self._comm.rank == 0:
+            super()._warn_if_numba_threads_ignored(n_max)
 
     def _raise_if_imbalanced(self, n_bad: int, proc: Any) -> None:
         """Agree across ranks before raising: one scalar Allreduce(MAX) of
@@ -1876,15 +2715,21 @@ class ModelMPI(Model):
 
     # -- finalize -------------------------------------------------------
 
+    def _release(self) -> None:
+        """Close what the build opened: what Model._release() closes
+        (the serial-grid inputs and files, the rank-0 zarr Output),
+        then the stream (with its NetCDF writer) and the input
+        dataset. Called by finalize(), and by __init__ when _build()
+        raises: a build can stop before the last two exist, so each
+        is looked up with a default."""
+        super()._release()
+        for attr in ("_ds_mpi_stream", "_ds_input"):
+            dataset = getattr(self, attr, None)
+            if dataset is not None:
+                dataset.mpi.finalize()
+
     def finalize(self) -> None:
         if self._finalized:
             return
-        for inp in self.inputs_dict.values():
-            inp.close()
-        for ff in self._opened_files:
-            ff.close()
-        if self.output is not None:
-            self.output.finalize()
-        self._ds_mpi_stream.mpi.finalize()
-        self._ds_input.mpi.finalize()
+        self._release()
         self._finalized = True

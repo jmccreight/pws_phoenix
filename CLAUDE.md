@@ -7,21 +7,20 @@
 - [python assumptions/conventions](#python-assumptionsconventions)
 - [Prime directive: memory](#prime-directive-memory)
 - [pws_phoenix package design notes](#pws_phoenix-package-design-notes)
-  - [Core decision: discretization = the unit of decomposition](#core-decision-discretization--the-unit-of-decomposition)
-  - [Variable taxonomy: parameters vs inputs (by relationship to model time)](#variable-taxonomy-parameters-vs-inputs-by-relationship-to-model-time)
-  - [Serial path (`Model` in `model.py`)](#serial-path-model-in-modelpy)
-  - [MPI path (`ModelMPI` in `model.py`) — single-decomposition streaming](#mpi-path-modelmpi-in-modelpy--single-decomposition-streaming)
-  - [Known mpixarray limits (Phase 1)](#known-mpixarray-limits-phase-1)
-  - [IO is intentionally NOT apples-to-apples](#io-is-intentionally-not-apples-to-apples)
-  - [Global state: `Time` + `Options` (the "Global" split)](#global-state-time--options-the-global-split)
-  - [Units mode (Nov 2026; stages 1 + 2 built, stage 3 piloted)](#units-mode-nov-2026-stages-1--2-built-stage-3-piloted)
-  - [Phase 2 backlog (separable, layered on top)](#phase-2-backlog-separable-layered-on-top)
-  - [Porting pywatershed processes (goal 4; started July 2026)](#porting-pywatershed-processes-goal-4-started-july-2026)
-  - [FlowGraph port: agreed design (July 2026; Stage 1 BUILT + green)](#flowgraph-port-agreed-design-july-2026-stage-1-built--green)
-  - [Container-model unification (implemented)](#container-model-unification-implemented)
-  - [Object model & serial vs MPI](#object-model--serial-vs-mpi)
-  - [Forward design (June 2026 discussion): structure, schedule, open topics](#forward-design-june-2026-discussion-structure-schedule-open-topics)
-  - [Build plan: multi-grid, incremental (June 2026)](#build-plan-multi-grid-incremental-june-2026)
+  - [Object model](#object-model)
+  - [Variable taxonomy: parameters vs inputs](#variable-taxonomy-parameters-vs-inputs)
+  - [Serial path (`Model`)](#serial-path-model)
+  - [MPI path (`ModelMPI`)](#mpi-path-modelmpi)
+  - [Global state: `Time` and options](#global-state-time-and-options)
+  - [Units mode](#units-mode)
+  - [Budgets](#budgets)
+  - [Parameters: owned by a grid, or computed at init](#parameters-owned-by-a-grid-or-computed-at-init)
+  - [Initial state](#initial-state)
+  - [Backlog](#backlog)
+  - [Porting pywatershed processes](#porting-pywatershed-processes)
+  - [FlowGraph](#flowgraph)
+  - [Schedule and Maps](#schedule-and-maps)
+  - [Open design topics](#open-design-topics)
   - [Input structuring: serial vs MPI, multi-file / datatree (June 2026)](#input-structuring-serial-vs-mpi-multi-file--datatree-june-2026)
   - [Prior art: xarray-simlab & Landlab (from the retired xr design summary, Apr 2026)](#prior-art-xarray-simlab--landlab-from-the-retired-xr-design-summary-apr-2026)
 
@@ -90,19 +89,21 @@ If additional context arises about this project which is useful to add, please l
 
 # Environment (tests and tooling)
 
-The env of record is **`pwpx`**, built from `pws_phoenix/environment.yaml`
-(July 2026; previously the meta-repo `mpix` env was used by habit). ONE
-parallel env: the MPI + parallel-IO stack rides in the yaml's marked
-`BEGIN/END parallel-io` block (delete the block = the serial derivation;
-CI's Windows job does this). The mpixarray ecosystem is pip-installed
-into it in dependency order (see README Installation) -- **mpixarray
+Two envs (Nov 17, 2026): **`pwpx`** (serial, the default) from
+`pws_phoenix/environment.yaml`, and **`pwpx_mpi`** from
+`pws_phoenix/environment_mpi.yaml` = the same file plus the MPI +
+parallel-IO stack in its marked `BEGIN/END parallel-io` block
+(`tests/test_environment_files.py` checks they agree outside it: edit
+both together). The full sweep (`tests/run_tests.sh`) needs
+`pwpx_mpi`. The mpixarray ecosystem is pip-installed into `pwpx_mpi`
+in dependency order (see README Installation) -- **mpixarray
 branch `1.0.0`, mpix `main`** (Oct 2026; the old `pws` branch API is
-gone). `pwpx` has
-everything: pytest (+-mpi), mypy, ruff, and the pywatershed import-chain
+gone). Both envs have pytest, mypy, ruff, and the pywatershed import-chain
 deps for the parity tests (pywatershed itself is used from the mpix-root
-clone via sys.path). Test data = the pywatershed clone's `test_data/`,
-populated + derived from the pws-prms-oracle by pywatershed's
-`oracle_populate.py` (Oct 2026); `PWS_TEST_DATA` overrides the root
+clone via sys.path). Test data = this repo's `test_data/` (gitignored
+except `generate/`), populated + derived from the pws-prms-oracle by
+`test_data/generate/oracle_populate.py`, STARFIT data by
+`starfit_fetch.py` (Nov 2026); `PWS_TEST_DATA` overrides the root
 (`tests/conftest.py`); answer keys are PINNED in
 `tests/prms_oracle.toml` (macos-arm64 only so far) and checked at
 session start -- a regenerated oracle = a reviewed key bump, never a
@@ -293,6 +294,62 @@ Rules:
 - An unresolved process input raises at assembly
   (`Model._validate_inputs_resolved`). Execution order is the order
   of `process_dict`.
+- A time-varying input is given as a `(time, grid)` DataArray, the
+  path of a file that holds it, or the path of ONE file that holds
+  several inputs (each is the variable of its own name; the file is
+  opened once). A file-backed input stays on disk and one time row is
+  read per step, unless `control["load_all"]` is set. The per-step
+  buffer is float64 whatever the data hold.
+- An input is on `("time", grid)` or `(grid, "time")`, in serial and
+  under MPI: the order is taken from the dim names, per input, and
+  the answers are the same bit for bit. Rules:
+  - Never transpose or copy what was read. The step takes a row or a
+    column by an explicit branch (`Input.advance`, `ModelMPI.run`).
+  - A slow order warns, it does not raise: ONE `UserWarning` per
+    build (rank 0 under MPI) for inputs stored without chunks whose
+    order takes at least 100 times the pieces of the other
+    (`data_io.slow_order_note`).
+  - `(time, grid)` is what the translation writes. The other order is
+    a copy: `utils.transpose_netcdf`,
+    `translate_domain(cbh_transpose=True)`,
+    `write_mpi_input_file(transpose=True)`.
+  - Reasons: `docs/design_description.md` "An input on either order
+    of its two dims"; the read costs: `machine_probes/README.md`.
+- `control["start_time"]` / `control["end_time"]` (each optional,
+  both included) restrict the run: every input is sliced to them (a
+  view, not a copy), and a bound that is not a time in an input
+  raises. Without them the run covers the inputs' whole time axis.
+  `ModelMPI` takes the same two keys (see "MPI path").
+- A domain translated ahead of time builds through
+  `prms_translate.assemble_from_translation(yaml, control,
+  processes=None, hru_block=None, transposed=False)`
+  (`model_from_translation` is the one-liner). Rules:
+  - `processes=` names the control file's `process_dict` slots to
+    KEEP (`assemble_from_control` takes it too). A grid left without
+    a process is not built, and the Maps are built only when both of
+    their grids are. It is a general choice: no argument is specific
+    to the channel.
+  - `hru_block=(start, stop)` builds the hrus `[start, stop)` alone
+    and reads only those. Every kept process must be on `nhru`. The
+    forcing is in memory over the run's window, in the file's dtype
+    and dim order.
+  - In that path nothing on `nhru` is held at the domain's extent
+    after the build: a new read there is a read of the block, and an
+    array read whole for a check is not cached
+    (`xr.open_dataset(..., cache=False)`; a cached one makes the
+    block's cut a view of it).
+  - A block build checks nothing that needs the whole domain. Those
+    checks (the preprocessed file's stamps, the forcing files'
+    extent) are made ONCE by `prms_translate.verify_translation(yaml)`,
+    in one process, before the runs that read blocks.
+    `prms_parameter_defaults` is judged on the whole domain in both.
+  - `transposed=True` reads the `(nhru, time)` forcing file. The
+    caller chooses the file; no code picks it.
+  - The package knows nothing of ranks or of calibration: the caller
+    picks each process's block
+    (`tests/test_hru_block_from_translation.py`). Reasons:
+    `docs/design_description.md` "A domain translated ahead of
+    time".
 - `Process._registry` (filled by `__init_subclass__`) resolves a
   process class named as a string; `config.load_model_yaml` uses it
   (import the defining module first).
@@ -321,24 +378,76 @@ would build a prng and write `seed.json` on rank 0):
   then `Allreduce(SUM)`. A Map from a serial grid to the distributed
   grid is not implemented.
 - Processes bind directly (`cls(ds_mpi)`) and are rebound to each
-  `step` in the loop.
-- Inputs: a time-dimensioned file variable is windowed to one step by
-  `as_iterable` and shadowed by a `(grid,)` buffer refilled each step
-  from `step.mpi.src`. Static parameters stay whole on `ds_mpi`,
-  loaded into memory so their buffers are shared by reference.
+  window the loop yields.
+- `control["start_time"]` / `control["end_time"]` work as in serial:
+  the opened input file is sliced to them BEFORE `decompose` (a lazy
+  slice, nothing is read), and so is every serial-grid input. The
+  model's time axis is that slice: step 0 is `start_time`, and the
+  clock, the restart index and both outputs are on it. A restart's
+  state time outside it raises. `_release()` closes the opened file,
+  not the slice (`tests/test_time_window_mpi.py`).
+- `control["mpi_window_steps"]` (default 1; `None` = the whole
+  stream) is the depth of the time window, passed to `as_iterable`
+  as `chunk_size`. mpixarray has ONE window: it is the depth of the
+  read AND of the write. `run` reads each streamed input once per
+  window, runs the window's steps in an inner loop, and writes the
+  streamed outputs once per window. Each rank holds depth x its
+  block of every streamed input (the file's dtype) and of every
+  streamed output (float64). The answers are bit for bit the same at
+  any depth (`tests/test_window_depth_mpi.py`).
+- Inputs: a time-dimensioned file variable is windowed by
+  `as_iterable` and shadowed by a `(grid,)` buffer, refilled each
+  step with one day of the window read from `step.mpi.src`.
+  mpixarray hands the window back in the FILE's order, `(depth,
+  block)` or `(block, depth)` (`tests/test_transposed_stream_mpi.py`).
+  Static parameters stay whole on `ds_mpi`, loaded into memory so
+  their buffers are shared by reference.
+- A distributed-grid parameter comes from `input_file` or from the
+  process's `process_dict` entry (`"parameters"`, an `xr.Dataset` at
+  full extent, as in serial); given in both, it raises. From
+  `process_dict` each rank keeps a COPY of its block (a view would
+  keep the full-extent array alive on every rank); a dataset still on
+  disk is read by block. `input_file` then holds only the streamed
+  inputs (`tests/test_parameters_in_process_dict_mpi.py`).
+- `input_file` must hold a coordinate for the distributed grid
+  (`write_mpi_input_file` and `write_cbh_netcdf` write the positions,
+  `np.arange`). A file without one raises at build; the model never
+  adds it.
+- A domain translated ahead of time runs through
+  `prms_translate.mpi_model_from_translation(yaml, control,
+  transposed=False)`: the stream is the translation's forcing file
+  (`transposed=True` = its `(nhru, time)` copy), the hru parameters
+  come from `process_dict`. The caller chooses the file; no code
+  picks it (`tests/test_mpi_model_from_translation_mpi.py`).
 - Initial state is NOT in the input file (see "Initial state").
 - Output is routed by OWNING grid. Distributed-grid variables stream
   through the mpixarray NetCDF writer
   (`control["output_parallel_netcdf"]`); serial-grid variables go to
   a rank-0 zarr `Output` (`control["output_serial_zarr"]`). The
   rank-0 branch holds no collectives, so it cannot hang.
+- Output is optional, and a store exists only when a name is routed
+  to it. No `control["output_var_names"]` (or an empty list): nothing
+  is written, no writer is opened and no `(depth, block)` output
+  buffer is declared. Names on one grid only: only that grid's store
+  is created. A name without its grid's store raises; a store without
+  the `output_var_names` key raises. mpixarray's `create()` is called
+  only with an open writer (it raises without one)
+  (`tests/test_no_output_mpi.py`).
 - Do NOT unify the serial zarr writer and the MPI NetCDF stream
   behind one writer: the difference is intended.
 - A raise must be collective: the ranks agree first (Allreduce), then
   all raise. One rank raising alone hangs the others at the next
   collective.
+- A build that raises closes what it opened: `ModelMPI.__init__`
+  calls `_release()` (the input file, the NetCDF writer, the rank-0
+  zarr `Output`), the same method `finalize()` calls. A new resource
+  opened in `_build` is closed THERE, reached through an attribute
+  set before anything after it can raise
+  (`tests/test_bad_build_mpi.py`). The serial `Model.__init__` does
+  the same (`Model._release()`, `tests/test_bad_build.py`). Both
+  assign `self.output` only once its zarr store exists.
 - `control["progress"]` (default False) turns on mpixarray's rank-0
-  progress bar.
+  progress bar. It counts windows, not steps.
 
 Known mpixarray limits:
 
@@ -350,12 +459,22 @@ Known mpixarray limits:
 - A non-`time` extra dim on a resident variable (a `(month, space)`
   parameter) survives `as_iterable` untouched and stays
   space-decomposed.
-- More than one streamed `(time, grid)` output variable works only
-  with a fix to `MPI_Dataset.__setitem__` (without it a second
-  declaration replaces the `time` coordinate with a copy lacking
-  `__mpi_parent`). The fix is a patch in the local mpixarray clone;
-  it is reported upstream and not yet released (Nov 2026).
-  `tests/test_prms_groundwater_mpi.py` streams two.
+- More than one streamed `(time, grid)` output variable needs the
+  `MPI_Dataset.__setitem__` fix, which is upstream (merged into the
+  local clone Nov 20, 2026). `tests/test_prms_groundwater_mpi.py`
+  streams two.
+- At every window mpixarray slices the opened file (the "parent") by
+  EVERY dim of the stream dataset (`MPI_Object.src`:
+  `parent.isel(outer_slice_dict)`). A variable put on the stream
+  dataset from memory, on a dim the file lacks, makes `iterate` raise
+  `Dimensions {...} do not exist`: a `(nmonth, nhru)` parameter from
+  `process_dict` with a file of `time` and `nhru` only. WORKAROUND in
+  `ModelMPI._build`: before `decompose`, the opened dataset gets a
+  coordinate (`np.arange(size)`) for each dim that only the supplied
+  parameters have. It holds no parameter data. Reported upstream
+  Nov 20, 2026; the fix asked for there is
+  `isel(..., missing_dims="ignore")`. Remove the workaround when
+  mpixarray has it.
 - Uneven decomposition works (765 hrus over 4 ranks).
 
 ## Global state: `Time` and options
@@ -377,6 +496,15 @@ Known mpixarray limits:
   plays this role; there is no `Options` class yet.
   `config.load_model_yaml` is a first probe of reading it from a
   file.
+- Threads: the main kernel of every hru-grid process is ALWAYS
+  compiled `parallel=True` (one kind of kernel, so the numba cache
+  cannot serve the other kind). `control["numba_n_threads"]` (default
+  1; per rank under MPI) is the count: the Model calls
+  `numba.set_num_threads` at build and at the top of `run()`, and
+  does not restore it. The `NUMBA_NUM_THREADS` environment variable
+  is only the maximum; a count above it raises (collectively under
+  MPI). A kernel called without a Model runs on whatever was last
+  set. Rules and numbers: `DEVELOPER.md` "Numba threading".
 
 ## Units mode
 
@@ -410,15 +538,24 @@ Two boundaries, deliberately separate:
   declaration and the translation disagree: a table or declaration
   bug, never data. Metric precipitation raises (the kernels are
   imperial).
-- Model boundary (`control["units"]`, build time only): `None`
+- Model boundary (`control["units"]`, judged at build): `None`
   (default; pint is never imported) | `"check"` | `"convert"`.
-  "convert" converts a RESIDENT array in place at build. A streamed
-  or lazy input that would need converting RAISES: pre-process the
-  file. `control["units_patch"] = {name: key}` overrides a supplied
+  `control["units_patch"] = {name: key}` overrides a supplied
   array's attrs.
-- Supplied initial state and restart files are judged the same way,
-  but converted in the MODEL's copy. Restart state held in python
-  attributes is not checked.
+- What "convert" converts, and where:
+  - A PARAMETER is the model's working buffer: converted in place,
+    once, at build (`units.reconcile`).
+  - Anything the model COPIES is converted in the model's copy, and
+    the supplied data are never edited (`units.conversion`): supplied
+    initial state, restart files, and every INPUT (in memory,
+    file-backed, or streamed under MPI).
+  - An input's one-step buffer is converted after each refill
+    (`Input.advance`, `ModelMPI.run`): the row is widened to float64
+    first, then one multiply (and one add for a temperature) per
+    converted input per step. Nothing runs when the units agree.
+  - One buffer serves every consumer of an input: consumers that
+    declare different units for it raise at build.
+- Restart state held in python attributes is not checked.
 - Budget units are compared as strings, which is exact with a closed
   vocabulary.
 
@@ -478,16 +615,28 @@ data in the owning Process". Which process declares what:
   parameters (`hru_area`, `tosegment`, ...). Assembly takes a
   declared parameter from the grid first, then from the process's
   `parameters`. A process still DECLARES every grid parameter it
-  reads. Under MPI the distributed grid's parameters ride in the
-  input file.
+  reads. Under MPI the distributed grid's parameters come from the
+  input file or from `process_dict` (see "MPI path"); a
+  `Discretization` with parameters is for serial grids only.
 - `Discretization.topological_order` replicates pywatershed's
   construction EXACTLY (networkx): a different valid order changes
   float accumulation downstream.
-- `Process.initialize()` is called once, after binding and before the
-  run loop. It is LOCAL (no collectives) and takes no `Time`. It
-  computes the `kind="parameter_internal"` fields, which are
-  allocated like variables and frozen read-only after ALL hooks have
-  run.
+- Three init hooks, each run over ALL processes before the next,
+  after binding and before the run loop; all LOCAL (no collectives).
+  Reasons: `docs/design_description.md` "Three init hooks".
+  - `allocate()`: once per model. Private arrays and tuples of array
+    references. The ONLY hook that may allocate.
+  - `init_from_params()`: the `kind="parameter_internal"` fields
+    (allocated like variables, frozen read-only after ALL processes'
+    hooks have run), private parameter-derived values, parameter
+    checks that raise. Writes NO variable, takes no `Time`. Safe to
+    run again.
+  - `init_state(time)`: the cold-start default of every variable and
+    of private state, clock at index 0. Runs after the freeze: a
+    write to a `parameter_internal` raises. Reads no input (under
+    MPI inputs exist only inside the time loop). Safe to run again.
+  - `tests/test_init_replay.py` checks a process against these
+    contracts (state replay, parameter replay).
 - pywatershed's channel init edits `seg_slope` in place. That is not
   replicated (grid parameters are read-only); see `prms_channel.py`.
 
@@ -497,7 +646,7 @@ Reasons: `docs/design_description.md` "Initial state: the restart
 variables, supplied under their own names".
 
 - Starting state = the `restart=True` variables. The order in both
-  paths: allocate -> `initialize()` sets each default -> supplied
+  paths: allocate -> `init_state(time)` sets each default -> supplied
   state (an array in the process's `process_dict` entry under the
   variable's OWN name) or `control["restart_read"]` overrides it.
   Both together raise.
@@ -515,10 +664,9 @@ variables, supplied under their own names".
   no reservoir rows supplies an all-nan array.
 - Still fed from parameters, by decision: the `*_init_frac`
   parameters (soil zone and ag) and runoff's `dprst_frac_init`.
-- KNOWN GAPS: three first-step blocks overwrite supplied state on a
-  cold start (a restart resumes past them): PRMSAtmosphere
-  `_transp_tindex`, PRMSSoilzoneAg `_istep0_areas`,
-  StarfitDailyFlowNode's first substep.
+- KNOWN GAP: one first-step block overwrites supplied state on a
+  cold start (a restart resumes past it): StarfitDailyFlowNode's
+  first substep.
 - Under MPI the initial state is NOT in the input file: it is
   supplied at full extent and each rank writes its own block.
 
@@ -562,8 +710,12 @@ Rules:
   parameter, prove the edit a no-op and comment it, or guard with
   `NotImplementedError`.
 - Upstream quirks are preserved and commented, not fixed. A
-  deliberate departure is logged in `docs/MAINTENANCE.md` (two so
-  far: snow `freeh2o`, SourceSinkFlowNode's harvested outflow).
+  deliberate departure is logged in `docs/MAINTENANCE.md` (three so
+  far: snow `freeh2o`, SourceSinkFlowNode's harvested outflow,
+  PRMSRunoffAg's areas from the current step's `ag_frac`).
+- A PRMS "dynamic parameter" is an INPUT and is handled as one
+  (`ag_frac`): what a process derives from it is a result of the
+  current step, not state.
 - Tolerance: pywatershed's OWN autotest standard for that process
   (1e-13 groundwater to 1e-3 snow). Do not chase tighter than the
   process's precision floor. Tests downstream of snow use an
@@ -653,6 +805,17 @@ correspondence between grids, applied once per step".
   declared writer on the source grid (a `mutable_input` declarer
   included) precedes the first consumer. There is no run-time
   tracking.
+- A Map HOLDS only the nonzero entries of its weights:
+  `maps.SparseWeights(rows, cols, vals, shape)`, the row index,
+  column index and value of each entry. `weights=` takes that or a
+  full `(n_target, n_source)` array, which is converted at
+  construction and not kept. Never build the full matrix for a real
+  domain (54 GB for the NHM): `mm.weights.dense()` is for tests and
+  small domains.
+- Weights in a file are three 1-D variables, `<name>_rows` /
+  `<name>_cols` / `<name>_vals` (`SparseWeights.to_dataset`): in the
+  pre-processing file, and accepted beside a full matrix by the
+  model yaml's `weights:`.
 - `_resolve_maps` also raises on a weights shape that does not fit
   the grid sizes, an unknown grid, a missing source variable, and an
   unused Map.
@@ -661,7 +824,8 @@ correspondence between grids, applied once per step".
 - A mapped flux has a NEW name on the target grid (`seg_sroff_vol`).
   Fluxes are mapped separately and summed in the consumer's kernel.
 - Weights for a pywatershed aggregation are derived by probing its
-  kernel with basis vectors (`derive_aggregation_weights`).
+  kernel with basis vectors (`derive_aggregation_weights`). It still
+  fills full matrices: not usable on a large domain yet.
 
 ## Open design topics
 

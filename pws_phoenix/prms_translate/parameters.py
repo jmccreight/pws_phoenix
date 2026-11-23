@@ -15,12 +15,15 @@ separate_nhm_params role, contract-driven).
 - Dim conventions fall out of ONE rule: source dims are renamed
   POSITIONALLY onto the declaration's dims, with ``"space"`` resolved
   to the process grid (PRMS ``one -> scalar`` and
-  ``nmonths -> nmonth`` need no special cases).
+  ``nmonths -> nmonth`` need no special cases). The one exception: a
+  parameter given on ``one`` but declared on other dims is filled to
+  the declared shape, as PRMS fills it.
 """
 
 import numpy as np
 import xarray as xr
 
+from pws_phoenix.maps import SparseWeights
 from pws_phoenix.prms_translate import prms_units
 from pws_phoenix.process import _dict_of_kind
 
@@ -33,6 +36,9 @@ INCHES_PER_FOOT = 12.0
 COMPUTED_PARAMETERS = ("soltab_potsw", "soltab_horad_potsw")
 # owned by the Discretization (topo_order derivation), never packaged
 DIS_OWNED_PARAMETERS = ("segment_order",)
+# declared dim -> the PRMS dim of the same extent, where the names
+# differ (sizes for filling a parameter given on `one`)
+_PRMS_DIM_NAMES = {"nmonth": "nmonths"}
 
 # process_dict slot -> grid, for the slots control.resolve_classes
 # emits (the NHM two-grid layout)
@@ -131,6 +137,20 @@ def package_parameters(
                     vals.flat[:1].copy(), dims=("scalar",), attrs=src.attrs
                 )
                 continue
+            if tuple(src.dims) == ("one",) and declared != ("scalar",):
+                # PRMS fills an array parameter from a single value
+                # (drb myparam.param: seg_humidity on `one`, declared
+                # (nmonth, space))
+                shape = tuple(
+                    params.sizes[_PRMS_DIM_NAMES.get(dd, dd)]
+                    for dd in declared
+                )
+                das[name] = xr.DataArray(
+                    np.full(shape, src.values[0]),
+                    dims=declared,
+                    attrs=src.attrs,
+                )
+                continue
             if len(src.dims) != len(declared):
                 raise ValueError(
                     f"parameter {name!r} (process {slot!r}): source "
@@ -145,13 +165,16 @@ def package_parameters(
     return out
 
 
-def volume_map_weights(params: xr.Dataset) -> np.ndarray:
+def volume_map_weights(params: xr.Dataset) -> SparseWeights:
     """The 0/1 hru->segment weights for the three lateral-volume Maps
-    (from ``hru_segment``; hru_segment == 0 -> no segment)."""
+    (from ``hru_segment``; hru_segment == 0 -> no segment): one entry
+    of 1.0 per hru that has a segment. The dense ``(nsegment, nhru)``
+    matrix is never built (54 GB for the conterminous United States)."""
     hru_segment = params["hru_segment"].values
-    n_seg = params.sizes["nsegment"]
-    weights = np.zeros((n_seg, hru_segment.shape[0]))
-    for ii in range(hru_segment.shape[0]):
-        if hru_segment[ii] > 0:
-            weights[hru_segment[ii] - 1, ii] = 1.0
-    return weights
+    cols = np.nonzero(hru_segment > 0)[0]
+    return SparseWeights(
+        rows=hru_segment[cols] - 1,
+        cols=cols,
+        vals=np.ones(cols.shape[0]),
+        shape=(params.sizes["nsegment"], hru_segment.shape[0]),
+    )
