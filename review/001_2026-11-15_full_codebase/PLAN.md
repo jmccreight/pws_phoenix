@@ -100,7 +100,7 @@ All use checklist T.
 | 19 | 19_tests_ports_a.md | test_prms_{groundwater,canopy,channel,hydraulic_geometry,atmosphere,solar_geometry,snow}*.py | 2,873 | 7, 11, 12 | reviewed |
 | 20 | 20_tests_ports_b.md | test_prms_{runoff,no_dprst,soilzone}*.py | 3,023 | 7-10 | reviewed |
 | 21 | 21_tests_stream_temp.md | test_prms_stream_*.py | 2,309 | 13 | reviewed |
-| 22 | 22_tests_translate.md | test_preprocess.py, test_prms_translate*.py, test_prms_units.py | 1,807 | 14 | todo |
+| 22 | 22_tests_translate.md | test_preprocess.py, test_prms_translate*.py, test_prms_units.py | 1,807 | 14 | reviewed |
 
 MPI test files are read with their serial counterparts.
 
