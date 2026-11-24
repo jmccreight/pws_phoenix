@@ -313,10 +313,15 @@
   `init_from_params()`), `:555-588`; the claim at `:71-76`. The path
   that takes a saved `segment_order` is now at
   `pws_phoenix/prms_translate/assemble.py:369`, after
-  `verify_preprocessed` at `:324`. Not re-checked here: whether the
-  build of a domain translated ahead of time (new since the merge,
-  `verify_preprocessed` at `assemble.py:833`) is a second such path;
-  that is for slice 14
+  `verify_preprocessed` at `:324`. Answered with slice 14: the
+  build of a domain translated ahead of time
+  (`assemble_from_translation`, `assemble.py:712-719`) goes through
+  the same `_assemble` with the path of the preprocessed file, so it
+  is the same path, not a second one. With `hru_block=` the
+  artifacts are used without `verify_preprocessed` (`:318-319`), but
+  only the three on `nhru` are read (`:723`, `:780`) and no process
+  off `nhru` is kept, so no `segment_order` is taken there
+  (`assemble.py:833` is `verify_translation`; see 14.8)
 
 ### 7.6 Nothing stops PRMSChannel on the distributed grid
 

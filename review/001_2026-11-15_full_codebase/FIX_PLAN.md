@@ -102,6 +102,16 @@ Done:
   the variable, but only `init_state` reads it; 13.8: the artifact
   file stores sparse weights, 176480b; 13.13: two cleanup items,
   02f71db), none fixed.
+- `14_prms_translate.md`: 11 still present as written, 3 with a
+  part fixed or changed (14.10: `volume_map_weights` and the
+  preprocessed file are sparse, 176480b; 14.11: `seg_humidity` is
+  now packaged and judged, f00c409; 14.12: the MPI rule for output
+  names, 265927d), none fixed. The path for a domain translated
+  ahead of time does not have 14.2. Two files are new since the
+  review and were read by no slice:
+  `prms_translate/translate_domain.py` and
+  `utils/transpose_netcdf.py`. 7.5's open question is answered
+  under 7.5.
 
 A finding's `Outcome:` line is left as it was; the re-check does
 not close a finding.

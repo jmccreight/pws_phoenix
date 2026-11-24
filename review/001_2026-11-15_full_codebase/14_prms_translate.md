@@ -63,6 +63,42 @@
   says what PRMS does, it says so from memory, and the fix phase must
   read the source.
 - Nothing was run. Every consequence below is from reading.
+- Re-checked 2026-11-23 against 055b38c (step 0a of `FIX_PLAN.md`):
+  the `At 055b38c:` line under each finding gives the result and the
+  line numbers in the merged code. Every other line number in this
+  file is from before the merge. What develop changed:
+  - Unchanged, so their line numbers hold: `control.py`,
+    `dyn_param.py`, `prms_units.py`, `readers.py`,
+    `utils/addtl_domain_files.py`.
+  - `assemble.py` (646 changed lines): the body of
+    `assemble_from_control` is now `_assemble` (`:295-553`), shared
+    with a second entry for a domain translated ahead of time,
+    `assemble_from_translation` (`:622-719`), with
+    `_assemble_hru_block` (`:732-800`), `verify_translation`
+    (`:803-865`) and `prms_parameter_defaults` (`:190-230`);
+    `processes=` keeps a subset of the processes (023239d, 176480b,
+    8b524a3, e8dbd75, ddcc104, b0a10e2).
+  - `assemble_mpi.py`: `_mpi_model_from_kit` (`:123-181`) and
+    `mpi_model_from_translation` (`:205-279`) (8dc6768, 265927d).
+  - `cbh.py`: `load_cbh` is unchanged and 6 lines lower in the file;
+    `write_cbh_netcdf` is new (2125f78).
+  - `parameters.py`: `volume_map_weights` returns `SparseWeights`
+    (176480b); a parameter given on `one` and declared on other dims
+    is filled to the declared shape (`:140-153`).
+  - `preprocess.py`: `derive_preprocessed` split out; weights are
+    stored as their nonzero entries (176480b).
+  - New files that no slice of this review read:
+    `prms_translate/translate_domain.py` (346 lines),
+    `utils/transpose_netcdf.py` (174 lines).
+  Two statements of the checklist section no longer hold: "the layer
+  fills no parameter from another" (`prms_parameter_defaults` fills
+  `pref_flow_infil_frac` from `pref_flow_den`, 8b524a3) and "a PRMS
+  parameter given with fewer dimensions than its declaration raises"
+  (not for one given on `one`). Result: 11 still present as written,
+  3 still present with a part fixed or changed (14.10, 14.11,
+  14.12), none fixed. Each finding was re-checked for
+  `assemble_from_control`; where the translated-domain path differs,
+  the line says so.
 
 ## Findings
 
@@ -114,6 +150,11 @@
   passing them to `load_cbh`, would make all three cases explicit.
 - Source: checklist D
 - Outcome: open
+- At 055b38c: still present at `cbh.py:71-74`; `readers.py:468-478`
+  and `prms_units.py:36-39`, `:127-131`, `:140-151` hold. The raise
+  in `package_parameters` is at `parameters.py:112-119`. The
+  translated-domain path has the same stamp: `write_cbh_netcdf`
+  writes what `load_cbh` returns (`cbh.py:135`).
 
 ### 14.2 No forcing is checked against the control's time window; the Model then reads every input by position
 
@@ -153,6 +194,18 @@
   with nan on the missing days instead of shifted. Not run.
 - Source: /code-review, extended by the read
 - Outcome: open
+- At 055b38c: still present for `assemble_from_control`:
+  `cbh.py:68-69`; the `load_cbh` call at `assemble.py:286-288`,
+  served at `:509`; `times` at `:481-485`; the kit's control gets no
+  `start_time` / `end_time` (`:535`). The Model side is 3.2
+  (`model.py:1246-1249`); a row is served at `data_io.py:198`.
+  `merged[key] = val` is at `assemble_mpi.py:101-102`. New since the
+  merge, the translated-domain path does not have this:
+  `write_cbh_netcdf` raises when two CBH files differ in their time
+  axis (`cbh.py:156-163`), `assemble_from_translation` puts the
+  control file's `start_time` and `end_time` in the kit's control
+  (`assemble.py:698-701`), and `verify_translation` raises when the
+  forcing file lacks either (`:854-865`).
 
 ### 14.3 Control entries that pyPRMS's metadata does not know are removed before the `dyn_*_flag` guard runs, and a known entry with trailing whitespace on its name line is removed with them
 
@@ -200,6 +253,8 @@
     caller cannot test for it.
 - Source: /code-review (two candidates, merged)
 - Outcome: open
+- At 055b38c: still present at `readers.py:317-321`, `:346-354`;
+  `control.py:271-280`, `:163-174` (both files unchanged).
 
 ### 14.4 `from_control` reads nine named flags and the `dyn_*_flag` family; every other control entry that selects physics is ignored, against the module's first promise
 
@@ -255,6 +310,9 @@
   hold.
 - Source: /code-review, extended by the read
 - Outcome: open
+- At 055b38c: still present at `control.py:10-12`, `:91-101`, `:73`,
+  `:243-244`, `:223-228`; `readers.py:199-208` (both files
+  unchanged).
 
 ### 14.5 A parameter in the file that no selected class declares is dropped with no report, and only two of PRMS's initial-condition parameters are translated
 
@@ -296,6 +354,16 @@
   a bare `KeyError`.
 - Source: checklist D
 - Outcome: open
+- At 055b38c: still present at `parameters.py:94-106`, `:163-165`;
+  `prms_initial_state` at `assemble.py:164-182`, still two entries
+  (`:176`, `:178`); the `KeyError` at `parameters.py:102-106`;
+  `params["seg_close"]` at `assemble.py:454`. New since the merge:
+  the layer now reads one parameter's values and fills it from
+  another (`prms_parameter_defaults`, `assemble.py:190-230`:
+  `pref_flow_infil_frac` absent or negative on every HRU takes
+  `pref_flow_den`; 8b524a3). The cases the finding lists
+  (`hru_type` 0 and 2, `seg_close`, `hru_deplcrv`) are still not
+  looked at.
 
 ### 14.6 `forward_fill` serves the first file row on model days before the first file date, and trusts the file dates to be sorted
 
@@ -329,6 +397,10 @@
     and nothing consumes it.
 - Source: /code-review, extended by the read
 - Outcome: open
+- At 055b38c: still present at `dyn_param.py:70-77` (file
+  unchanged); `assemble.py:486-493`; `control.py:192` holds. The
+  translated-domain path raises on any dynamic-parameter file
+  (`assemble.py:606-611`).
 
 ### 14.7 The header rule of the dynamic-parameter reader takes a line of ids that starts with a 4-digit number for the first data row
 
@@ -356,6 +428,8 @@
   `####`, so the rule itself has no test.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `dyn_param.py:37-45` (file
+  unchanged).
 
 ### 14.8 `verify_preprocessed` accepts an artifact that carries no stamps
 
@@ -389,6 +463,17 @@
   the same inputs verifies.
 - Source: /code-review; slice 7 note
 - Outcome: open
+- At 055b38c: still present at `preprocess.py:205-237` (the two
+  tests are unchanged). In `assemble.py` the call is at `:321-324`
+  and the artifacts are read at `:357-358`, `:368-369`, `:419`,
+  `:441`, `:473-474`. A weights matrix is now three variables
+  (`<name>_rows`, `<name>_cols`, `<name>_vals`), each stamped
+  (`preprocess.py:77-88`). New since the merge: `_assemble` uses
+  artifacts handed to it as a dataset with no verification at all
+  (`assemble.py:318-319`); `_assemble_hru_block` does that
+  (`:777-780`) and relies on the caller having run
+  `verify_translation` once (`:832-835`), which nothing enforces.
+  The answer to 7.5's question is under 7.5.
 
 ### 14.9 `mpi_model_from_control` rebuilds the whole serial kit on every rank, cannot be told where the forcing files are, and never compares `input_file` with the legacy files
 
@@ -433,6 +518,19 @@
   `coverage_serial.txt:106`: 12% (the serial run cannot reach it).
 - Source: /code-review, extended by the read
 - Outcome: open
+- At 055b38c: still present for `mpi_model_from_control`
+  (`assemble_mpi.py:184-202`: `kit =
+  assemble_from_control(control_file)` at `:201`, still with no
+  `cbh_paths` and no `preprocessed` argument); the entries are cut
+  in `_mpi_model_from_kit` (`:138-149`); `write_mpi_input_file` at
+  `:67-120` (`compat="override"` at `:94`, `key not in merged` at
+  `:101`); `input_file` still carries no stamp. New since the merge:
+  `mpi_model_from_translation` (`:205-279`, 8dc6768) is a second
+  entry that parses no CBH text (the stream is the translation's
+  forcing file) and whose preprocessed file is verified; it still
+  builds the whole kit on every rank (`:245`), with the hru
+  parameters at full extent on every rank during the build (its
+  docstring, `:224-226`).
 
 ### 14.10 Six arrays are built at full size in memory, with figures that hold on the test domains only
 
@@ -478,6 +576,19 @@
   them by reference).
 - Source: /code-review (the tile), extended by the read
 - Outcome: open
+- At 055b38c: still present; the first bullet fixed by 176480b:
+  `volume_map_weights` returns `SparseWeights` and builds no dense
+  matrix (`parameters.py:168-180`), and the preprocessed file stores
+  the nonzero entries (`preprocess.py:136-143`); the padded copy in
+  `insert_flow_graph` is 5.13. Still there: `da.astype(np.float64)`
+  in `load_cbh` (`cbh.py:70`); `np.tile` (`assemble.py:516`, still
+  with no comment on its size); `dyn_param.py:80` (unchanged);
+  `write_mpi_input_file` merges everything in memory
+  (`assemble_mpi.py:87-119`). New since the merge: in the
+  translated-domain path a forcing entry is the path of the forcing
+  file, not an array (`assemble.py:715`), so the CBH bullet does not
+  apply there; `write_cbh_netcdf` holds one variable at a time as
+  float64 with a float32 copy beside it (`cbh.py:135-146`).
 
 ### 14.11 Entries of the units table that hide a flag, name no known parameter, or are missing
 
@@ -532,6 +643,13 @@
      catch a PRMS parameter that is a percent labelled "none".
 - Source: checklist D; slice 12 and 13 notes
 - Outcome: open
+- At 055b38c: still present at `prms_units.py:45-72`, `:122-123`;
+  `readers.py:74-94` (both files unchanged). Item 5 changed in
+  part: f00c409 wired PRMSStreamTempSegHumidity into assembly
+  (`assemble.py:333`), so `seg_humidity` is now packaged and judged
+  (its declaration is at `prms_stream_temp.py:1560-1565`).
+  `depth_alpha`, `depth_m`, `segshade_sum` and `segshade_win` are
+  still judged by no run of the layer.
 
 ### 14.12 The names of PRMS's output request that the model cannot serve are recorded in one field in serial and thrown away under MPI
 
@@ -561,6 +679,13 @@
   find the difference by hand.
 - Source: checklist D
 - Outcome: open
+- At 055b38c: still present at `assemble.py:535-544`, `:552`;
+  `assemble_mpi.py:155-165` (`kept, _dropped = ...` at `:156`);
+  `control.py:316-325` holds. The MPI rule changed (265927d): a
+  name on the distributed grid is now kept only when
+  `output_parallel_netcdf` is in the control, a serial-grid name
+  only when `output_serial_zarr` is; a name left out for the lack
+  of its store is still not reported.
 
 ### 14.13 `download_addtl_domains` judges its state by whether the zip and the directory exist
 
@@ -590,6 +715,8 @@
   module (it needs the network).
 - Source: /code-review, extended by the read
 - Outcome: open
+- At 055b38c: still present at `utils/addtl_domain_files.py:21`,
+  `:61-65`, `:85-88` (file unchanged).
 
 ### 14.14 Docstrings and comments that do not match the code; two constants and one field that nothing uses
 
@@ -639,6 +766,13 @@
      VARYING".
 - Source: checklist D; /code-review (item 7 was below its cap)
 - Outcome: open
+- At 055b38c: still present, all eight. `__init__.py:18-24`,
+  the four places in `readers.py` and `control.py:73`, `:132` hold;
+  `COMPUTED_PARAMETERS` is at `parameters.py:36`; the uniformity
+  test (item 8) at `parameters.py:129`. Item 6: the module
+  docstring of `assemble.py` still gives both entry points with two
+  arguments (`:5`, `:10`); each now has five (`:249-255`,
+  `:556-562`).
 
 ## Checklist D, item by item
 
