@@ -76,6 +76,13 @@ Done:
   fixed or changed (2.6, 2.9, 2.14), 2 fixed (2.4 by 023239d, 2.8
   by 176480b). Q3 rests on the rule that 023239d replaced: it needs
   rewording or dropping.
+- `11_snow.md`: 8 still present as written, none fixed (in
+  `prms_snow.py` every line from `advance` on is 4 lower in the
+  file).
+- `01_foundations.md`: of the 13 open findings, 12 still present as
+  written, 1 with a part changed (1.1: an input is no longer
+  converted in place, so it now concerns parameters and restart
+  state only), none fixed. 1.2 was withdrawn at the review.
 
 A finding's `Outcome:` line is left as it was; the re-check does
 not close a finding.

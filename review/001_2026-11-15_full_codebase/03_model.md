@@ -48,6 +48,12 @@
   statement about what mpixarray does with a declaration says so. A
   finding marked "not run" rests on reading how xarray, numpy or
   numba behaves and needs a short run to confirm before it is fixed.
+- Re-checked 2026-11-23 against 055b38c (step 0a of `FIX_PLAN.md`):
+  the `At 055b38c:` line under each finding gives the result and the
+  line numbers in the merged code; a path without a file name is
+  `pws_phoenix/model.py`. Every other line number in this file is
+  from before the merge. Result: 16 still present as written, 8
+  still present with a part fixed or changed, none fixed whole.
 
 Findings are ordered by consequence: first those that give wrong
 numbers without an error (3.1-3.6), then those that hang or differ
@@ -87,6 +93,12 @@ between serial and MPI (3.7-3.13), then cost, messages and upkeep.
   rank, so ranks above 0 use rank 0's parameter values. Not run.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `:948-956` (serial) and `:2046-2048`
+  (MPI, from `input_file`). The inputs' dims check is now at
+  `:1020-1030` and `:2143-2148` (either order of the two dims).
+  New path, parameters from `process_dict` under MPI (`:2089-2106`,
+  bcfe898): the size along `mpi_grid` is checked (`:2091`), the dims
+  are not, and a parameter on another dim is placed at full extent.
 
 ### 3.2 The clock comes from the first input; no other input's time axis is compared with it
 
@@ -114,6 +126,13 @@ between serial and MPI (3.7-3.13), then cost, messages and upkeep.
   axis. This is the slice 2 note on `Input`, confirmed.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `:1246-1249`, `:1645-1646`,
+  `:2533-2534`; the docstring is at `:74-75`. Narrowed by 023239d
+  (serial) and de04cb1 (MPI): with `control["start_time"]` /
+  `["end_time"]`, `_time_window` (`:1215-1237`) slices every input
+  by label and raises when a bound is not one of its times. The
+  times between the bounds are not compared, and without the two
+  keys nothing has changed.
 
 ### 3.3 Assigning an array into the grid dataset lets xarray align it by label: differing labels give a new array filled with nan
 
@@ -142,6 +161,9 @@ between serial and MPI (3.7-3.13), then cost, messages and upkeep.
   there is no reindexing. Not run.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `:955-956`, `:1031`. The new MPI path
+  for parameters from `process_dict` avoids it:
+  `ds_mpi_stream[pp] = da.variable` (`:2104-2106`).
 
 ### 3.4 `write_restart` before the first step stamps the file with the step that has not run
 
@@ -168,6 +190,10 @@ between serial and MPI (3.7-3.13), then cost, messages and upkeep.
   stamped `times[0]`. No error in any of the three.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `:193-195` with `:1533-1534`; `:1958`
+  with `:2646-2647`; the resume index is at `:1639`. The same holds
+  after the new `reset()` (`:1350`): a `write_restart` then stamps
+  the initial state with `times[0]`.
 
 ### 3.5 `_read_restart` skips a process's python-attribute state without a message when the file has none under the process's current name
 
@@ -196,6 +222,8 @@ between serial and MPI (3.7-3.13), then cost, messages and upkeep.
   (`if not expected and not found: continue`).
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `:1588-1589`, `:1612-1620`,
+  `:1577-1578`. The code is unchanged.
 
 ### 3.6 Under MPI the units loop reconciles a parameter once per declaring process, so a patched parameter is converted once per declarer
 
@@ -223,6 +251,9 @@ between serial and MPI (3.7-3.13), then cost, messages and upkeep.
   mpixarray's).
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `:2170-2179`; contrast `:936-937`.
+  The patch is still read before the attrs
+  (`pws_phoenix/units.py:247`). The `convertible=` argument is gone.
 
 ### 3.7 Under MPI a raise that depends on the data, in `initialize()` or `calculate()`, happens on one rank alone
 
@@ -259,6 +290,23 @@ between serial and MPI (3.7-3.13), then cost, messages and upkeep.
   and can raise on one rank.
 - Source: checklist A (a raise on one rank alone)
 - Outcome: open
+- At 055b38c: still present. `initialize()` is now three hooks,
+  called at `:730-733` and `:745-746`; `calculate` is at `:2540`.
+  No agreement across ranks surrounds any of them. The raises, all
+  in `init_from_params()` except the kernel helper:
+  `pws_phoenix/hydrology/prms_soilzone.py:1006-1007`, `:1018-1019`,
+  `:193-194` (`compute_interflow`);
+  `pws_phoenix/hydrology/prms_soilzone_ag.py:925`, `:940`, `:945`;
+  `pws_phoenix/hydrology/prms_runoff.py:1962-1963`;
+  `pws_phoenix/hydrology/prms_snow.py:1943-1944`;
+  `pws_phoenix/atmosphere/prms_atmosphere.py:432-433`. The raises
+  that agree first are now three: `:2556-2564` (new, the numba
+  thread count), `:2571-2579`, `:2581-2589`. A search of
+  `pws_phoenix/`, `tests/run_tests.sh` and `tests/conftest.py` finds
+  no `Abort`, no excepthook and no `-m mpi4py`. New since the merge
+  (5e3c6f8): the rank that raises alone now runs `_release()`
+  (`:1842-1849`), and the comment there says its closes are
+  collective.
 
 ### 3.8 `_restore_grid_var` never checks the extent of supplied initial state or of a restart variable
 
@@ -285,6 +333,10 @@ between serial and MPI (3.7-3.13), then cost, messages and upkeep.
   arbitrary integer when it is nan.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `:1662-1663`, `:2706-2708`;
+  `n_global` is at `:2058`. The new path for parameters from
+  `process_dict` checks its extent (`:2091-2097`); supplied state
+  and restart variables are still not checked.
 
 ### 3.9 `ModelMPI` declares every state variable as float64 on `(mpi_grid,)` with a nan fill and no attrs
 
@@ -320,6 +372,10 @@ between serial and MPI (3.7-3.13), then cost, messages and upkeep.
   second dim would be declared 1-D without a raise.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `:2243-2258`; contrast `:1053-1062`.
+  `write_restart` re-attaches units at `:2662-2670`; the
+  `{name}_out` declaration is at `:2291`; the docstrings that say
+  "format-identical" are at `:77` and `:2636`.
 
 ### 3.10 The distributed grid's parameters are never set read-only
 
@@ -340,6 +396,9 @@ between serial and MPI (3.7-3.13), then cost, messages and upkeep.
   edited" is therefore enforced by the serial tests only.
 - Source: /code-review (a candidate it cut), checklist A
 - Outcome: open
+- At 055b38c: still present at `:2046-2048` (from `input_file`) and
+  at `:2103-2106` (from `process_dict`, new in bcfe898): neither is
+  set read-only. The freezes are at `:956` and `:737`.
 
 ### 3.11 A key in a process entry that is not used gives no message, and a supplied input can take the place of a producer's variable, depending on the order
 
@@ -385,6 +444,12 @@ between serial and MPI (3.7-3.13), then cost, messages and upkeep.
     (`:1586`, `:577`).
 - Source: /code-review, checklist A (an error that passes silently)
 - Outcome: open
+- At 055b38c: still present at `:915-919`, `:962-972`, `:1050-1052`,
+  `:1067`, `:2349-2353`; `input_spec` at `:463-467`. The third
+  bullet is partly fixed by bcfe898: a distributed-grid entry's
+  `"parameters"` is now used (`:2064-2106`) and raises when it is
+  not an `xr.Dataset` or is also in `input_file`. Forcing arrays in
+  such an entry are still ignored.
 
 ### 3.12 A key of `control` that the Model does not know is ignored
 
@@ -408,6 +473,16 @@ between serial and MPI (3.7-3.13), then cost, messages and upkeep.
   the same way. `CLAUDE.md` lists an `Options` class in the backlog.
 - Source: checklist A (an error that passes silently)
 - Outcome: open
+- At 055b38c: still present at `:166`, `:172`, `:185`, `:205-216`,
+  `:592`, `:599-600`, `:619`, `:627`, `:1862`, `:1879-1880`,
+  `:1882`, `:2227`, `:2391`, `:2399`. Keys read since the merge:
+  `calibration_mode` (`:142`), `collect_var_names` (`:240`),
+  `numba_n_threads` (`:551`), `start_time`, `end_time`
+  (`:1201-1202`), `mpi_window_steps` (`:2021`). Values now
+  validated: `budget`, `units`, `numba_n_threads`,
+  `mpi_window_steps`, `start_time` after `end_time`, a store with
+  no `output_var_names` (`:1866-1878`). An unknown key is still
+  ignored.
 
 ### 3.13 `ModelMPI.run` ignores `n_steps`, and nothing stops a second call
 
@@ -432,6 +507,10 @@ between serial and MPI (3.7-3.13), then cost, messages and upkeep.
   not checked.
 - Source: /code-review (a candidate it cut), checklist A
 - Outcome: open
+- At 055b38c: still present at `:2455-2483`;
+  `gtt = self._start_index` (`:2480`) runs on every call. The serial
+  `run()` now continues from a cursor (`_next_index`, `:1283`,
+  `:1298`); `ModelMPI` has none.
 
 ### 3.14 Under MPI every rank holds full-extent arrays: supplied state for the whole run, the restart file at read, every restart variable at write
 
@@ -476,6 +555,13 @@ between serial and MPI (3.7-3.13), then cost, messages and upkeep.
 - Source: checklist A (an allocation outside the three allowed
   classes); the `allgather` from /code-review
 - Outcome: open
+- At 055b38c: still present at `:1835` with `:263`; `:805`; `:1585`;
+  `:2659-2661`; `:2046-2048`; `np.asarray(values)` at `:791`;
+  `del self._process_dict` at `:177` (serial only). Changed by
+  bcfe898: `ModelMPI` pops `"parameters"` from its copy of the entry
+  (`:2067`). A limit on the fix, new since the merge: the serial
+  `reset()` reads `_supplied_state` again (`:1347`), so the serial
+  Model must keep it.
 
 ### 3.15 A Map whose source variable is another Map's target is not checked for order
 
@@ -503,6 +589,8 @@ between serial and MPI (3.7-3.13), then cost, messages and upkeep.
   absent, not known to be violated.
 - Source: checklist A (a check that cannot fail)
 - Outcome: open
+- At 055b38c: still present at `:1133-1150`, `:1181-1185`. The code
+  is unchanged.
 
 ### 3.16 Units mode never compares two declarations of one name on one grid, nor a Map whose source has no owning process
 
@@ -531,6 +619,13 @@ between serial and MPI (3.7-3.13), then cost, messages and upkeep.
   slice 16).
 - Source: /code-review (a candidate it cut)
 - Outcome: open
+- At 055b38c: still present at `:936-937` (two declarers of a
+  parameter) and `:1159` (a Map whose source has no owner). Partly
+  fixed by 023239d: two consumers of one SUPPLIED input are now
+  compared (`_input_units_settled`, `:643-663`, called at `:966-970`
+  and through `:2182`). A consumer's units are still not compared
+  with the declaration of a process that produces the input: the
+  lookup at `:653` holds supplied inputs only.
 
 ### 3.17 Build checks that `Model` and `ModelMPI` do not share
 
@@ -575,6 +670,20 @@ between serial and MPI (3.7-3.13), then cost, messages and upkeep.
 - Source: /code-review (the `KeyError`), checklist A (a serial / MPI
   difference beyond the table)
 - Outcome: open
+- At 055b38c: still present, the fourth bullet in part.
+  - First bullet: the guard is at `:1905-1917`; the serial `Model`
+    still has none.
+  - Second bullet: `:2113-2122`; the messages at `:2131-2135`,
+    `:2150-2155`.
+  - Third bullet: nothing checks that a declared parameter is in
+    `input_file` or in `process_dict`; the bare `KeyError` comes at
+    the bind (`:2359`, `pws_phoenix/process.py:332-335`). The serial
+    message is at `:943-947`.
+  - Fourth bullet: fixed by 265927d for `output_parallel_netcdf` and
+    `output_var_names` (`:1866-1879`, `:2226-2234`). Left:
+    `control["input_file"]` absent is a bare `KeyError` (`:1862`);
+    `time_chunk_size` absent warns in serial (`:220`) and is silent
+    under MPI (`:2399`).
 
 ### 3.18 `inputs_dict` is keyed by the input's name alone, so the error for a name supplied on two grids blames the wrong array
 
@@ -597,6 +706,10 @@ between serial and MPI (3.7-3.13), then cost, messages and upkeep.
   confirmed.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `:973-1007`, `:1020-1030`. New since
+  the merge (023239d): `_input_units` (`:631`, `:685`) is keyed by
+  the name alone too, so the declared units of two grids' inputs of
+  one name are compared with each other.
 
 ### 3.19 The MPI run loop looks up each input and output variable in the dataset on every step
 
@@ -625,6 +738,13 @@ between serial and MPI (3.7-3.13), then cost, messages and upkeep.
   `Input.advance`.
 - Source: checklist A (`self._obj[name].values` inside a step)
 - Outcome: open
+- At 055b38c: still present at the default `mpi_window_steps` of 1,
+  at `:2495-2496`, `:2505`, `:2554`. Changed by 5e3c6f8: the lookups
+  are made once per window, not once per step, and the copies
+  inside a window (`:2523-2527`, `:2544-2545`) use arrays held for
+  the window. At the default depth a window is one step. The
+  allocation by `src[name].values` now has its comment
+  (`:2485-2492`): that part is fixed.
 
 ### 3.20 The MPI budget error reports the largest count on one rank as the number of locations
 
@@ -642,6 +762,8 @@ between serial and MPI (3.7-3.13), then cost, messages and upkeep.
   note, confirmed (see also 1.7).
 - Source: /code-review (a candidate it cut)
 - Outcome: open
+- At 055b38c: still present at `:2578-2579`, `:716-719`. The code is
+  unchanged.
 
 ### 3.21 A raise during the build leaves files and the writer open, and `finalize` writes the output tail last
 
@@ -667,6 +789,13 @@ between serial and MPI (3.7-3.13), then cost, messages and upkeep.
   tail is not written and `_finalized` stays False.
 - Source: /code-review (a candidate it cut)
 - Outcome: open
+- At 055b38c: the first part (a raise during the build) is fixed by
+  72bbbbd (serial, `:164`, `:246-251`) and 5e3c6f8 (MPI,
+  `:1840-1849`, `:2718-2729`). The second part is still present at
+  `:1673-1678`: `Output.finalize()` runs after the closes, and
+  `finalize` sets `_finalized` after `_release()` (`:1684-1685`).
+  Under MPI the stream is closed after `super()._release()`
+  (`:2725-2729`): the same order, one step further.
 
 ### 3.22 Arguments that are not validated fail late, with errors that do not name them
 
@@ -716,6 +845,20 @@ between serial and MPI (3.7-3.13), then cost, messages and upkeep.
     Both are loud; neither says to use one directory per write.
 - Source: /code-review (the grid key), checklist A
 - Outcome: open
+- At 055b38c: still present, except the sixth bullet.
+  - A file as `str`: `:259`. A class by its name: `:291`.
+  - The grid's dim and the grid's key: `:959` with `:1108-1113`;
+    `pws_phoenix/config.py:132`.
+  - No parameter and no input on a grid: `:1054`.
+  - `dt`: no check in `step` (`:1270`) or `ModelMPI.run` (`:2455`).
+  - Sixth bullet: no longer applies (023239d). An input is not
+    converted in place any more and `convertible=` is gone.
+    `_in_memory` is still read, for other uses: `:989` (the
+    slow-order note) and `:2098` (copy or load of a parameter's
+    block).
+  - No process on `mpi_grid`: `:1880-1903`. The new coordinate check
+    (`:1933`) runs only when the file has the dim.
+  - Restart file names: `:1554`, `:1579-1584`, `:2609-2613`.
 
 ### 3.23 `ModelMPI` repeats parts of `Model` instead of sharing them, and the copies have drifted
 
@@ -742,6 +885,17 @@ between serial and MPI (3.7-3.13), then cost, messages and upkeep.
   made in one copy (3.2, 3.4, 3.21) has to be made in the other.
 - Source: /code-review (a candidate it cut)
 - Outcome: open
+- At 055b38c: still present at `:1801-1849` and `:98-251`;
+  `:2600-2628` and `:1621-1644`; `:2320-2333` and `:513-521`;
+  `:2731-2735` and `:1680-1685` (the closes are now shared through
+  `_release()`, 72bbbbd and 5e3c6f8). int32 at `:193-195`, int64 at
+  `:1958`; `_ntime` and `ntime` at `:1952`, `:1957`; `time_index` at
+  `:1250`, still never read; `_set_units_options` called at `:601`.
+  More drift since the merge: `ModelMPI.__init__` sets none of
+  `_calibration_mode`, `_needs_reset`, `_parameters_incomplete`,
+  `results`, `_next_index` (`:142-148`, `:162`, `:192`), and
+  `_set_numba_threads` is called from `_build` (`:2007`), not from
+  `__init__` (`:169`).
 
 ### 3.24 Docstrings and comments that no longer match the code, old typing aliases, single-letter names
 
@@ -775,6 +929,24 @@ between serial and MPI (3.7-3.13), then cost, messages and upkeep.
     `(sic)`.
 - Source: /code-review (candidates it cut)
 - Outcome: open
+- At 055b38c: still present, in part.
+  - ICs in `input_file`: one place left, `:2042`. The docstring is
+    corrected (`:1724-1730`, `:1786-1787`; bcfe898, 8dc6768).
+  - The second streamed output variable (`:1789-1794`): `CLAUDE.md`
+    now says the fix is upstream, merged into the local clone
+    Nov 20, 2026. Both say fixed; the dates differ.
+  - "Phase 1 pipeline": `:1705`. "Step B": `:1713`, `:2316`,
+    `:2375`.
+  - "optional initial": `:1039-1040`.
+  - The branch that cannot run: `:932-933`.
+  - `Dict`, `List`, `Union`: `:25`, `:102` and throughout. `v`:
+    `:274-277`. `f` is fixed (`ff`, `:1675`, 72bbbbd).
+    `_initialize_inputs_and_proceses`: `:508`, `:176`.
+  - New since the merge (2d58f37): text that names
+    `init_from_params()` where `init_state(time)` is the hook that
+    sets a variable's default: `:338-339`, `:343`, `:785`,
+    `:833-835`, `:844`, `:852`, `:1065-1066`, `:2419`;
+    `pws_phoenix/process.py:248`.
 
 ## Checklist A, item by item
 

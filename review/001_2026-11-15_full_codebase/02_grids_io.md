@@ -35,6 +35,13 @@
   `pws_phoenix/model.py`. The session executed nothing. A finding
   marked "not run" rests on reading how xarray, zarr or numpy behaves
   and needs a short run to confirm before it is fixed.
+- Re-checked 2026-11-23 against 055b38c (step 0a of `FIX_PLAN.md`):
+  the `At 055b38c:` line under each finding gives the result and the
+  line numbers in the merged code. Every other line number in this
+  file is from before the merge. `pws_phoenix/discretization.py` did
+  not change, so its line numbers hold. Result: 10 still present as
+  written, 3 still present with a part fixed or changed (2.6, 2.9,
+  2.14), 2 fixed (2.4, 2.8).
 
 Findings are ordered by consequence, worst first.
 
@@ -71,6 +78,14 @@ Findings are ordered by consequence, worst first.
   `restart_read` and `output_serial_zarr`.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `pws_phoenix/data_io.py:431-446`,
+  `:463-469`; `mode="w"` at `:408`. The calls:
+  `pws_phoenix/model.py:229`, `:1295` (serial), `:2398-2403`,
+  `:2548` (MPI). With `control["start_time"]` the time axis is the
+  window, which changes nothing here. Tests:
+  `tests/test_time_window_mpi.py` now warm-starts a `ModelMPI`
+  (`:291`, `:303`) and checks its streamed NetCDF output (`:407`);
+  no test of that file names the zarr of a warm start.
 
 ### 2.2 A run that stops on a chunk boundary without `finalize` leaves rows of 0.0 and gets no warning
 
@@ -100,6 +115,8 @@ Findings are ordered by consequence, worst first.
   found by pws-prms-bench on 2026-11-03. Not run.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `pws_phoenix/data_io.py:478-479`,
+  `:414-420` (no `fill_value`). The code is unchanged.
 
 ### 2.3 The buffer a process receives for a `kind="input"` field is writable; `read_only` freezes the source array instead
 
@@ -126,6 +143,13 @@ Findings are ordered by consequence, worst first.
   `tests/test_up_low_regression.py:133`, checks a parameter.
 - Source: checklist A (a check that cannot fail)
 - Outcome: open
+- At 055b38c: still present at `pws_phoenix/data_io.py:162-163`,
+  `:172`, `:184`; `grid_ds[ii] = current` at
+  `pws_phoenix/model.py:1031`. Changed by 023239d: the flag is set
+  on the source only when it is in memory. The buffer the process
+  receives is still writable. `tests/test_up_low_regression.py:133`
+  still checks a parameter, and a search of `tests/` for
+  `writeable` finds no test of an input buffer.
 
 ### 2.4 Setting the read-only flag on a file-backed input with `load=False` reads the whole variable
 
@@ -175,6 +199,14 @@ Findings are ordered by consequence, worst first.
   read thrown away) is ruled out.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: fixed by 023239d. `.values` is no longer taken on a
+  file-backed input at build (`pws_phoenix/data_io.py:160-163`,
+  `:180-183`), so `load=False` holds and the lazy branch of
+  `advance` runs (`:201-204`). The `convertible` part no longer
+  applies: an input is converted in its one-step buffer
+  (`:205-209`), file-backed or not, and `CLAUDE.md` "Units mode"
+  now states that rule. Question Q3 of `FIX_PLAN.md` rests on the
+  old rule.
 
 ### 2.5 The `.zarr` suffix check raises on rank 0 alone under `ModelMPI`
 
@@ -199,6 +231,12 @@ Findings are ordered by consequence, worst first.
   a hang caused by a collective, not one caused by a raise.
 - Source: checklist A (a raise on one rank alone)
 - Outcome: open
+- At 055b38c: still present at `pws_phoenix/data_io.py:353-357`,
+  `:407`; the rank-0 branch at `pws_phoenix/model.py:2390-2403`
+  (only the key's presence is checked first, `:2391`); the comment
+  at `:2388-2389`. New since the merge (5e3c6f8): rank 0, raising
+  alone, now runs `_release()` (`:1842-1849`), whose closes are
+  collective (see 3.7).
 
 ### 2.6 `open_xr` returns a DataArray for a one-variable file: `close()` on it does nothing, and a one-variable parameter file fails with a wrong message
 
@@ -230,6 +268,14 @@ Findings are ordered by consequence, worst first.
   cannot be true for the same reason. Not run.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: the first case (`close()` does nothing) is fixed by
+  01f48a6: `da_ds.set_close(ds.close)`
+  (`pws_phoenix/data_io.py:35-37`), and the Model's close is at
+  `pws_phoenix/model.py:1675-1676`. The second case is still
+  present: a one-variable file still arrives as a DataArray
+  (`pws_phoenix/data_io.py:33-34`, through
+  `pws_phoenix/model.py:259-265`), `pp in parameters` is at `:940`,
+  and the branch that cannot be true is at `:932-933`.
 
 ### 2.7 `topological_order` checks nothing about the to-index values
 
@@ -266,6 +312,9 @@ Findings are ordered by consequence, worst first.
   slice 7.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at
+  `pws_phoenix/discretization.py:143-154`, `:89`. The file is
+  unchanged.
 
 ### 2.8 The dense weights stay in memory on every rank after `bind`, and `MapMPI.bind` compresses the global matrix only to discard the result
 
@@ -295,6 +344,12 @@ Findings are ordered by consequence, worst first.
   directive 2 does not cover.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: fixed by 176480b. A Map holds only the nonzero
+  entries (`SparseWeights`, `pws_phoenix/maps.py:242-246`); a dense
+  array is converted at construction and not kept. What is left is
+  small: `MapMPI.bind` still builds the row form of ALL the entries
+  through `super().bind` and replaces it with its own block's
+  (`:293-300`), three arrays the length of the nonzeros, once.
 
 ### 2.9 The per-step input buffer carries the first time step's `time` as a scalar coordinate into the grid dataset, loses the input's attrs, and is always float64
 
@@ -315,6 +370,14 @@ Findings are ordered by consequence, worst first.
   the field declares. Not run.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `pws_phoenix/data_io.py:168-172` for
+  the scalar `time` coordinate and the lost attrs;
+  `grid_ds[ii] = current` at `pws_phoenix/model.py:1031`, the
+  restart writes at `:1544`, `:2673`. The float64 buffer is now a
+  stated rule (the comment at `pws_phoenix/data_io.py:165-167`,
+  dbf9c41 and 023239d; `CLAUDE.md` "Serial path"): what is left of
+  that part is an integer input, which still becomes float64
+  whatever the field declares.
 
 ### 2.10 A `Discretization` built from a `Path` opens a file that nothing closes, and `topo_order` writes into the caller's dataset
 
@@ -338,6 +401,10 @@ Findings are ordered by consequence, worst first.
   one, without a message.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at
+  `pws_phoenix/discretization.py:69-71`, `:89-92` (the file is
+  unchanged). `Model._release()` closes the inputs, the opened files
+  and the Output only (`pws_phoenix/model.py:1673-1678`).
 
 ### 2.11 A `MapMPI` whose source is not the distributed grid fails in `bind` with an `AttributeError`
 
@@ -355,6 +422,8 @@ Findings are ordered by consequence, worst first.
   names neither the Map nor the fix (use `Map`).
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `pws_phoenix/maps.py:297`;
+  `set_decomposition` is called at `pws_phoenix/model.py:2377-2383`.
 
 ### 2.12 A `MapMPI` result differs from the serial `Map` in the last bits, and changes with the number of ranks; neither class says so
 
@@ -379,6 +448,9 @@ Findings are ordered by consequence, worst first.
   `tests/test_two_grid_mpi.py` compares at `rtol=1e-12`.
 - Source: checklist A (a serial / MPI difference beyond the table)
 - Outcome: open
+- At 055b38c: still present at `pws_phoenix/maps.py:305-308`; the
+  `MapMPI` docstring at `:276-283`, the `_apply_sparse` docstring at
+  `:197-199`.
 
 ### 2.13 `Output` writes no attrs: the zarr variables have no units and no description
 
@@ -391,6 +463,9 @@ Findings are ordered by consequence, worst first.
   whether it does is a question for slice 3.
 - Source: checklist A (a serial / MPI difference beyond the table)
 - Outcome: open
+- At 055b38c: still present at `pws_phoenix/data_io.py:414-420`; the
+  attrs are set at `pws_phoenix/model.py:1055-1057`, and the comment
+  on the MPI path is at `:2239-2242`.
 
 ### 2.14 Arguments that are not validated fail late, with errors that do not name them
 
@@ -414,6 +489,11 @@ Findings are ordered by consequence, worst first.
   error. Not run.
 - Source: checklist A (an error that passes silently)
 - Outcome: open
+- At 055b38c: still present for `time_chunk_size`
+  (`pws_phoenix/data_io.py:350`, the division at `:438`) and for a
+  source variable that is not 1-D (`pws_phoenix/maps.py:256`). The
+  weights case is fixed by 176480b: a dense array that is not 2-D
+  raises at construction and names the argument (`:128-132`).
 
 ### 2.15 Docstrings that no longer match the code, and old typing aliases
 
@@ -439,6 +519,12 @@ Findings are ordered by consequence, worst first.
   `X | None`. Documentation and style only.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `pws_phoenix/data_io.py:13-15`,
+  `:320-321`, `:20`, `:436`; `pws_phoenix/maps.py:1-3`. The rank-0
+  `Output` of `ModelMPI` is built at `pws_phoenix/model.py:2398`.
+  The code added to `data_io.py` since the merge mixes `list[str]`
+  and `X | None` (`:73-74`, `:110`) with `List`, `Dict`, `Union`
+  (`:257-258`).
 
 ## Checklist A, item by item
 

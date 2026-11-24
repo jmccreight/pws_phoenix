@@ -34,6 +34,23 @@
   two one-line checks of `units.py` afterwards (recorded in 1.2 and
   1.3). A finding marked "not run" rests on reading how pint or
   numba behaves and needs a short run to confirm before it is fixed.
+- Re-checked 2026-11-23 against 055b38c (step 0a of `FIX_PLAN.md`):
+  the `At 055b38c:` line under each finding gives the result and the
+  line numbers in the merged code. Every other line number in this
+  file is from before the merge. What develop changed in the five
+  files: `clock.py`, `budget.py` and `processes_concrete.py` are
+  unchanged. In `process.py` the `initialize()` hook is now
+  `allocate()` / `init_from_params()` / `init_state(time)`
+  (2d58f37); lines up to `:364` hold. In `units.py` (023239d) the
+  module docstring grew by 4 lines and `reconcile` lost its
+  `convertible` argument and the raise that used it: for a line from
+  old `:24` to old `:198` add 4 (old `:129` is `:133`), for a line
+  from old `:229` on subtract 3 (old `:250` is `:247`). The note for slice 3 on
+  `convertible=inp.data.variable._in_memory` no longer applies (the
+  argument is gone); `_in_memory` is still read at `model.py:989`,
+  `:2098` and `data_io.py:162`, `:180`. Result: of the 13 open
+  findings, 12 still present as written, 1 still present with a part
+  changed (1.1), none fixed. 1.2 was withdrawn at the review.
 
 Findings are ordered by consequence, worst first.
 
@@ -62,6 +79,15 @@ Findings are ordered by consequence, worst first.
   the same name rescales correctly labelled restart state.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `units.py:247` (`supplied =
+  patch.get(name, attrs.get("units"))`), `:223-224`, for a
+  parameter (`model.py:949-954`, through `units.reconcile` at
+  `:639`); the restart read is at `model.py:1601`. New since the
+  merge: an input is no longer converted in place (023239d: the
+  one-step buffer is converted, `model.py:1010-1018`, and the
+  supplied data and their attrs are not edited), so a second build
+  from the same in-memory input converts it correctly. The finding
+  is now about parameters and restart state only.
 
 ### 1.2 An absolute temperature converts to a temperature difference, and back, without an error
 
@@ -80,6 +106,8 @@ Findings are ordered by consequence, worst first.
   `units.affine('delta_degC', 'degC')`, raises the same way.
 - Source: /code-review
 - Outcome: withdrawn (not a defect)
+- At 055b38c: not re-checked (withdrawn). The line is now
+  `units.py:267`.
 
 ### 1.3 `same` treats `radians` as equal to `fraction` and `none`; `degrees` converts to them
 
@@ -105,6 +133,9 @@ Findings are ordered by consequence, worst first.
   `(0.017453292519943295, 0.0)`.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `units.py:192-196`. The
+  `units="radians"` declarations are at
+  `prms_stream_temp.py:1087`, `:1422`, `:1427`, `:1432`.
 
 ### 1.4 `Time` accepts a time axis that is not datetime64, and an index outside the axis
 
@@ -129,6 +160,8 @@ Findings are ordered by consequence, worst first.
   docstring states.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `clock.py:38-43`, `:101-102` (file
+  unchanged).
 
 ### 1.5 A required budget component declared as an empty tuple passes validation and fails at the first step
 
@@ -155,6 +188,9 @@ Findings are ordered by consequence, worst first.
   `check_budgets` for every process that declares a budget.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `process.py:170`,
+  `budget.py:114-118`, `:156` (all hold); `Model._check_budgets` is
+  at `model.py:695`.
 
 ### 1.6 A budget term's kind, dims and dtype are not validated, though the kernel needs identical 1-D arrays
 
@@ -183,6 +219,8 @@ Findings are ordered by consequence, worst first.
   float64. Not run.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `process.py:178-185`,
+  `budget.py:56-63` (both hold).
 
 ### 1.7 The budget warning reports positions within one rank's block under MPI, without the rank
 
@@ -205,6 +243,8 @@ Findings are ordered by consequence, worst first.
   carry the indices that the raise does not.
 - Source: checklist A (a serial / MPI difference beyond the table)
 - Outcome: open
+- At 055b38c: still present at `budget.py:178-182` (holds); each
+  rank's call is at `model.py:2541`, the comment at `model.py:701`.
 
 ### 1.8 `DataArrayMeta` validates nothing, and its `units` comment contradicts the closed vocabulary
 
@@ -230,6 +270,9 @@ Findings are ordered by consequence, worst first.
   bare `KeyError` at `pws_phoenix/model.py:794`.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `process.py:114-118` (holds); the
+  `KeyError` in `same` is at `units.py:190`; the allocation's
+  `_FILL_VALUE[meta.dtype]` is at `model.py:1059`.
 
 ### 1.9 Two Process classes with the same name replace each other in the registry without a message
 
@@ -250,6 +293,9 @@ Findings are ordered by consequence, worst first.
   by module).
 - Source: checklist A (an error that passes silently)
 - Outcome: open
+- At 055b38c: still present at `process.py:323` (holds);
+  `config.py:165` (`resolved[key] = Process._registry[val]`);
+  `flow_graph.py:374-376` holds.
 
 ### 1.10 The toy kernels allocate one array per step; the docstrings say they allocate none
 
@@ -272,6 +318,9 @@ Findings are ordered by consequence, worst first.
   have none. Not measured.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `processes_concrete.py:89`,
+  `:167-171`, `:14-15` (file unchanged); `process.py:32-33`,
+  `:271-272` hold.
 
 ### 1.11 `_resolved_fields` recomputes on every call, and re-validates the budgets each time
 
@@ -297,6 +346,9 @@ Findings are ordered by consequence, worst first.
   fields, which a fix must handle.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `process.py:138-154`, `:116-117`
+  (both hold); the calls once per parameter and per input are at
+  `model.py:952`, `:968` and `:1014`.
 
 ### 1.12 The budget kernels are compiled on every run
 
@@ -312,6 +364,8 @@ Findings are ordered by consequence, worst first.
   of terms, on every rank under MPI. Time only.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `budget.py:56`, `:66` (file
+  unchanged).
 
 ### 1.13 The reason given for `autoconvert_offset_to_baseunit=True` is not what the option does
 
@@ -333,6 +387,7 @@ Findings are ordered by consequence, worst first.
   slice 15. Not run.
 - Source: checklist A (a check that cannot fail)
 - Outcome: open
+- At 055b38c: still present at `units.py:133-140`.
 
 ### 1.14 The module docstring of `clock.py` names another file
 
@@ -351,6 +406,8 @@ Findings are ordered by consequence, worst first.
   `budget_variable`. Documentation only.
 - Source: checklist A
 - Outcome: open
+- At 055b38c: still present at `clock.py:1-5` (file unchanged) and
+  `process.py:23-24` (holds).
 
 ## Checklist A, item by item
 

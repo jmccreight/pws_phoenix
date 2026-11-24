@@ -43,6 +43,20 @@
   pywatershed's `autotest/test_prms_snow.py`, the headers of
   `tests/test_prms_snow*.py`, `coverage_serial.txt:92`.
 - Nothing was run. Every consequence below is from reading.
+- Re-checked 2026-11-23 against 055b38c (step 0a of `FIX_PLAN.md`):
+  the `At 055b38c:` line under each finding gives the result and the
+  line numbers in the merged code. Every other line number in this
+  file is from before the merge. What develop changed in
+  `prms_snow.py`: `initialize()` (`:1934-1989`) is now
+  `init_from_params()` (`:1934-1947`, the two guards) and
+  `init_state(time)` (`:1949-1993`, the defaults) (2d58f37), and the
+  kernel is compiled `parallel=True` in place of
+  `parallel=NUMBA_PARALLEL`. Lines above `:1934` hold; every line
+  from `advance` on is 4 lower in the file (old `:1995` is `:1999`),
+  which also applies to the lines in "Questions handed to this
+  slice" and "Notes for later slices". `prms_solar_geometry.py` and
+  the three snow test files are unchanged. Result: 8 still present
+  as written, none fixed.
 
 ## Findings
 
@@ -102,6 +116,15 @@
   (`coverage_serial.txt:92`).
 - Source: /code-review, checklist B (the read)
 - Outcome: open
+- At 055b38c: still present at `prms_snow.py:1928` (no
+  `state_groups`, no `check_initial_state` in the file), the guard
+  at `:1943-1947`, now in `init_from_params()`; `:160-180` and
+  `:1276-1283` hold; `process.py:314`. The docstring line (`:51`)
+  now reads "``init_from_params()`` raises NotImplementedError if
+  any value is nonzero". The two guards are at `:1939` and `:1944`;
+  no file under `tests/` names `snowpack_init` or the
+  `snarea_curve` message (text scan, no coverage run).
+  `docs/PORTS.md:713`.
 
 ### 11.2 `trd` is a scalar division inside the kernel: where `soltab_horad_potsw` is 0 the run stops with `ZeroDivisionError`; pywatershed divides arrays and continues
 
@@ -137,6 +160,10 @@
   raises alone (3.7). The drb and ucb test domains have no such HRU.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `prms_snow.py:2237-2239`;
+  `prms_solar_geometry.py:74-75`, `:99-106` hold (file unchanged);
+  `orad_hru[ii] = radadj * soltab_horad_potsw[current_doy - 1, ii]`
+  is at `prms_atmosphere.py:615`.
 
 ### 11.3 Snow does not publish `pkwater_ante` (7.3): canopy's test and pywatershed's agree except when `pkwater_equiv` is a remainder above 2.23e-16 while `pk_ice + freeh2o` is below it
 
@@ -190,6 +217,11 @@
   JLM's deep dive on 7.3 is still open.
 - Source: checklist B (the read; handed over by slice 7)
 - Outcome: open
+- At 055b38c: still present at `prms_snow.py:1999-2002` (`advance`),
+  `:2341-2356` (the end of the first loop); `:184-196` and
+  `:1276-1290` hold; `prms_canopy.py:464-466` holds. No
+  `pkwater_ante` in `pws_phoenix/`. The snow entry of
+  `docs/MAINTENANCE.md` is at `:26-59`.
 
 ### 11.4 `ai` is declared `restart=True`; the kernel zeroes it every step, and pywatershed leaves it out of its restart list for that reason
 
@@ -218,6 +250,9 @@
   and none is missing.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `prms_snow.py:1635-1642` (holds),
+  `ai[jj] = 0.0` at `:2103`, `:566-570` (holds). `init_state` also
+  writes its default (`:1956`).
 
 ### 11.5 Three parameters index arrays inside the kernel and their values and sizes are taken on trust; numba does not check bounds
 
@@ -249,6 +284,11 @@
   `hru_deplcrv`, `snarea_curve`.
 - Source: /code-review, checklist B (the read)
 - Outcome: open
+- At 055b38c: still present at `prms_snow.py:1937-1939` (the only
+  check, now in `init_from_params()`), `:2185`, `:2205`, `:2239`,
+  `:2177`, `:2259`, `:2290`; `:560` and `:113-114` hold. No file
+  under `pws_phoenix/prms_translate/` names `hru_deplcrv` or
+  `snarea_curve`.
 
 ### 11.6 Three pywatershed quirks are kept with no comment
 
@@ -294,6 +334,9 @@
     "error"`.
 - Source: /code-review, checklist B (the read)
 - Outcome: open
+- At 055b38c: still present at `prms_snow.py:2108-2122`,
+  `:2369-2390` (`through_rain[jj] = net_ppt[jj]` at `:2384`).
+  `docs/PORTS.md:712` (southern hemisphere, atmosphere only).
 
 ### 11.7 Six statements in the module docstring do not match the code
 
@@ -338,6 +381,13 @@
      notes).
 - Source: /code-review, checklist B (the read)
 - Outcome: open
+- At 055b38c: still present, all six items; the docstring lines
+  (`:8`, `:15-23`, `:32-39`, `:43-52`) hold. Item 1: `:1928`. Item
+  2: `:1526-1531`, `:2177`. Item 3: `:2397-2398`, `:2474`; the raise
+  in `prms_translate/parameters.py` is at `:123-135`. Item 4: the
+  docstring now names `init_from_params()` (2d58f37) and still says
+  "nonzero"; the guard at `:1943` still tests `> 0.0`. Item 5:
+  `:401-412`; `docs/MAINTENANCE.md:55-59`. Item 6: unchanged.
 
 ### 11.8 Cleanup: constants repeated across modules, conditions kept in pywatershed's layout with no comment
 
@@ -367,6 +417,11 @@
   `:1052-1054`); no comment says they are kept for that reason.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `prms_snow.py:68-73` (holds),
+  `:2183`, `:2237`, `:2297-2299`. The counts hold: `_NEARZERO` in
+  six modules, `_DNEARZERO` in four (`prms_canopy.py:57-60`,
+  `prms_runoff.py:80-83`, `prms_solar_geometry.py:54`, here),
+  `_LAKE` in three, `_INCH2CM` in two.
 
 ## Checklist B, item by item
 
