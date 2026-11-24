@@ -90,6 +90,10 @@ Done:
   changes.
 - `09_soilzone.md`: 8 still present as written, none fixed (no
   kernel line changed; the kernels are 26 lines lower in the file).
+- `10_soilzone_ag.md`: 7 still present as written, 2 with a part
+  fixed (10.9, 10.10), 1 fixed by aaa8862 (10.1, by reading; the
+  test that crosses the change date was not run here).
+  `hru_frac_perv` and `ag_area` still have two writers.
 
 A finding's `Outcome:` line is left as it was; the re-check does
 not close a finding.

@@ -43,6 +43,28 @@
   `tests/test_prms_translate_ag.py`,
   `tests/test_prms_translate_ag_mpi.py`, `coverage_serial.txt:94`.
 - Nothing was run. Every consequence below is from reading.
+- Re-checked 2026-11-23 against 055b38c (step 0a of `FIX_PLAN.md`):
+  the `At 055b38c:` line under each finding gives the result and the
+  line numbers in the merged code. Every other line number in this
+  file is from before the merge. What develop changed in
+  `prms_soilzone_ag.py`: `initialize()` is now `allocate()` (the
+  argument tuples), `init_from_params()` and `init_state(time)`
+  (2d58f37, 9194813); the areas are computed every step from the
+  current `ag_frac`, `_istep0_areas` is gone (its `assert` is now
+  `_check_ag_frac`), `hru_area_perv` and `ag_area` are no longer
+  `restart=True`, and a new restart variable `ag_frac_prev` holds
+  the `ag_frac` the storages are distributed for (aaa8862); the
+  kernel is compiled `parallel=True` (60d4c90). No line of the
+  family kernel changed. Shifts: old `:115` to old `:425` add 11;
+  the kernel region, old `:1138` to old `:1831`, add 82; the ObsET
+  class from old `:2000` on, add 68; the lines between are the
+  hooks and `_update_areas`. The four Ag test files this document
+  cites are unchanged; `tests/test_restart_processes_ag.py` is new
+  since the review. Result: 7 still present as written, 2 still
+  present with a part fixed (10.9, 10.10), 1 fixed (10.1).
+  The checklist items and notes below that name `_istep0_areas`,
+  the step-0 area block or the areas as restart variables describe
+  the code before aaa8862.
 
 ## Findings
 
@@ -117,6 +139,24 @@
     owner, the others view)" (`CLAUDE.md`), as 9.6.
 - Source: /code-review, confirmed by the read
 - Outcome: open
+- At 055b38c: fixed by aaa8862, by reading. The soil zone no longer
+  reads `ag_area` back: `_update_areas` takes the old fraction from
+  its own restart variable `ag_frac_prev` (declared at
+  `prms_soilzone_ag.py:430-436`; `old_ag_area = prev_frac * harea`
+  at `:1162`, `old_ag_frac = old_ag_area / harea` at `:1163`) and
+  sets `ag_frac_prev[hh] = ag_frac[hh]` at `:1218`. No other process
+  declares `ag_frac_prev`. The module docstring gives this finding's
+  reason (`:107-118`). `docs/PORTS.md:452-459` replaces the sentence
+  the finding quotes. Test:
+  `test_runoff_soilzone_ag_chain_dynamic_ag_frac`
+  (`tests/test_restart_processes_ag.py:454`) runs the coupled pair
+  across the change date with both budgets in error mode; not run
+  here. What remains of the second effect: `hru_frac_perv` and
+  `ag_area` still have two writers. Runoff's `_areas` now writes
+  them before its own kernel each step (`prms_runoff.py:2949-2970`),
+  so runoff reads its own values; the soil zone then overwrites
+  them (`:1168-1171`, `:1216-1217`) with the subtractions in the
+  other order, and not on INACTIVE HRUs, where runoff's value stays.
 
 ### 10.2 With `_pref_flow_flag` True, an HRU whose `pref_flow_max` is 0 loses `topfr`: it leaves `slow_stor` and reaches no store and no flux
 
@@ -171,6 +211,10 @@
 - Source: /code-review, confirmed by the read; checklist B (an
   upstream quirk kept without a comment on its consequence)
 - Outcome: open
+- At 055b38c: still present at `prms_soilzone_ag.py:1508-1512`,
+  `:1531-1558`; the plain soil zone's lines are at
+  `prms_soilzone.py:1351-1356`, `:1385`, `:1408-1409`. The flag and
+  its comment are now in `init_from_params()` (`:981-989`).
 
 ### 10.3 In the ObsET iteration `sroff` receives `dunnian_flow` once per pass of the kernel
 
@@ -205,6 +249,8 @@
 - Source: /code-review, confirmed by the read; checklist B (an
   upstream quirk kept without a comment)
 - Outcome: open
+- At 055b38c: still present at `prms_soilzone_ag.py:150-158`,
+  `:1664`, `:2206-2215`.
 
 ### 10.4 The capped branch of `_adjust_irrigation` adds to `ag_irrigation_add` without asking for another pass: the loop can end with irrigation in the budget that the kernel never received
 
@@ -244,6 +290,9 @@
   slice 20.
 - Source: /code-review, confirmed by the read; checklist B
 - Outcome: open
+- At 055b38c: still present at `prms_soilzone_ag.py:2128-2146`,
+  `:2187`, `:2235-2236`. The line `coverage_serial.txt` lists as
+  `:2063` is now `:2131`.
 
 ### 10.5 Under MPI the iteration ends per rank, so `iter_count` (and, through 10.3 and 10.4, `sroff` and a capped HRU's state) depends on the decomposition
 
@@ -276,6 +325,9 @@
   `_pref_flow_flag` and not for the loop.
 - Source: /code-review, narrowed by the read
 - Outcome: open
+- At 055b38c: still present at `prms_soilzone_ag.py:2184`,
+  `:2199-2243`; the three places in
+  `tests/test_prms_translate_ag_mpi.py` hold (file unchanged).
 
 ### 10.6 `_post` counts infiltration on LAKE and INACTIVE HRUs as a budget input; the kernel leaves those HRUs before storing any water. The only guard is a bare `assert` at step 0
 
@@ -314,6 +366,11 @@
     pywatershed's is also an `assert` at step 0 (`:561-565`).
 - Source: /code-review, confirmed by the read
 - Outcome: open
+- At 055b38c: still present at `prms_soilzone_ag.py:1387-1388`,
+  `:1396-1399`, `:1805-1806`. The `assert` is now in
+  `_check_ag_frac` (`:1921-1928`, aaa8862), still called at step 0
+  only (`:1934-1935`, `:2190-2191`), still with no message. Runoff
+  writes `hru_frac_perv` on every HRU at `prms_runoff.py:2970`.
 
 ### 10.7 On a day when `aet_observed` is the missing value -1.0, the ag area gets no soil evapotranspiration and the HRU is reported as converged
 
@@ -347,6 +404,8 @@
 - Source: /code-review, confirmed by the read; checklist B (an
   upstream quirk kept without a comment)
 - Outcome: open
+- At 055b38c: still present at `prms_soilzone_ag.py:2085-2091`,
+  `:1567-1576`, `:1607-1608`, `:2176-2177`.
 
 ### 10.8 Supplied state: an inconsistent `soil_lower` is booked as a redistribution and so hidden from the budget; the ag pair has no state group; `ag_soil_lower` is restart state that the kernel zeroes before any read
 
@@ -389,6 +448,14 @@
     class has no `check_initial_state()` (as 9.1, 9.2).
 - Source: /code-review, confirmed by the read
 - Outcome: open
+- At 055b38c: still present at `prms_soilzone_ag.py:617-622`,
+  `:723`, `advance` at `:1119`, `:1244`, `:1254-1256`, `:1378`,
+  `:1760-1764`; `prms_runoff.py:1435` (the same line in the Ag
+  kernel is `:2759`). The comment above `state_groups` now names
+  `init_state()` (`:720-722`). `docs/PORTS.md:459` ("for
+  symmetry"). Still no `check_initial_state` in the file. New since
+  the merge: `ag_frac_prev` is a restart variable in no group; nan
+  there means a cold start (`:1160-1161`).
 
 ### 10.9 Four statements in the docstrings do not match the code or pywatershed
 
@@ -429,6 +496,13 @@
     methods do.
 - Source: /code-review, confirmed by the read
 - Outcome: open
+- At 055b38c: still present at `prms_soilzone_ag.py:42-45`,
+  `:84-85`, `:1240-1242`; the fourth statement fixed by aaa8862
+  (the docstring of `_pre_kernel` now reads "Per-step area update +
+  pre lines.", `:1917`, and `_istep0_areas` is gone). For the other
+  three: `budgets` at `:718` and `:2012`, `restart=True` on nine
+  fields; the cap at `:1687`; the raise in the shared helper at
+  `prms_soilzone.py:193-197`.
 
 ### 10.10 Cleanup: an argument list written out by hand, the area arithmetic written twice, values computed or passed and never read
 
@@ -474,6 +548,17 @@
     exists" (`:74-75`).
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present; the second bullet (`_istep0_areas`
+  repeats the area formula) fixed by aaa8862, which removed the
+  method. The rest: `_build_family_args` at
+  `prms_soilzone_ag.py:1818-1914`; `pref_flow_den` argument at
+  `:1336`; `ag_soil_lower_stor_max` at `:931-933`; `:2117`,
+  `:2147`, `:2217-2220`; `hru_type != 1` / `== 1` at `:921`,
+  `:972`, `:1087`; `"AET_external" in refs` at `:997`; the
+  docstring sentence at `:75-76`. New since the merge:
+  `_update_areas` writes the area formula twice itself, for the old
+  and the new `ag_frac` (`:1162-1171`), and PRMSRunoffAg's `_areas`
+  has it a third time (8.10).
 
 ## Checklist B, item by item
 
