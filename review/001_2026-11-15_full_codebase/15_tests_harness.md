@@ -74,6 +74,40 @@
   accepts, what it converts) come from its documented behaviour and
   from the must-fail tests in `tests/test_kernel_units.py`, which
   show the errors pint raises.
+- Re-checked 2026-11-24 against 055b38c (step 0a of `FIX_PLAN.md`):
+  the `At 055b38c:` line under each finding gives the result and the
+  line numbers in the merged code. Every other line number in this
+  file is from before the merge, the two sections after the findings
+  included. Nothing was run.
+  - What develop changed in the four files:
+    - `tests/conftest.py`: the default data root is this repo's
+      `test_data/` (`:45-47`, f5312c0); `check_oracle_pins` compares
+      linked answers with the oracle's own marker (`:123-137`,
+      f00c409); `pytest_sessionstart` sets numba to one thread
+      (`:148-155`, 60d4c90).
+    - `tests/kernel_units.py`: two annotations (b2fab60).
+    - `tests/run_tests.sh`: the serial suite runs on pytest-xdist
+      (`:66-67`, 075d8c8).
+    - `tests/test_kernel_units.py`: `PRMSRunoffAg._post_areas` is
+      gone; its test is now two, for `_areas` and `_post`
+      (`:1178-1206`). The `_update_areas` fixture has nine hrus and
+      `ag_frac_prev` (aaa8862).
+    - `tests/prms_oracle.toml`: every output has a `linux-x86_64`
+      key, and the `macos-arm64` keys changed (434ae08).
+  - Shifts:
+    - `tests/conftest.py`: old `:52` to old `:97` subtract 2; old
+      `:106` to old `:123` subtract 1; old `:124` to old `:133` add
+      14; from old `:134` on add 22 (old `:224` is `:246`).
+    - `tests/kernel_units.py`: lines up to `:173` hold; from old
+      `:178` on add 2.
+    - `tests/run_tests.sh`: old `:11` to old `:58` add 7; from old
+      `:60` on add 8.
+    - `tests/test_kernel_units.py`: old `:39` to old `:1172` add 2;
+      old `:1195` to old `:1436` add 8; old `:1467` to old `:1486`
+      add 12; from old `:1493` on add 19.
+  - Result: of 20 findings, none is fixed; 17 are still present as
+    written; 2 are still present with a part fixed or changed (15.1,
+    15.11); 15.19 needs a run and was not re-checked.
 
 ## Findings
 
@@ -107,6 +141,13 @@
   `_body` take `.py_func` when the object has one.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `tests/kernel_units.py:181`;
+  `tests/test_kernel_units.py:1180`, `:1197`, `:1487`, `:1518`,
+  `:1614`, `:1645`, `:1660`, `:1697`. New since the merge: eight
+  kernels, not seven. aaa8862 replaced `PRMSRunoffAg._post_areas`
+  with `_areas` (`:1180`, in the new `test_runoff_ag_areas_units`)
+  and `_post` (`:1197`). The quoted assert
+  `out["ag_area"][1] == 20.0` is at `:1182`.
 
 ### 15.2 A kernel's return values are thrown away by both runs
 
@@ -135,6 +176,11 @@
   about.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `tests/kernel_units.py:181`, `:265`;
+  `pws_phoenix/hydrology/prms_soilzone_ag.py:2094`
+  (`return n_transp`), `:2147`, `:2217-2241`
+  (`if not add_estimated_irrigation:` at `:2235`,
+  `if n_transp == 0:` at `:2238`).
 
 ### 15.3 A units test compares a kernel with itself, and `coverage_serial.txt` counts the lines only it runs as covered
 
@@ -168,6 +214,11 @@
 - Source: checklist T (the expected value comes from the code under
   test), coverage
 - Outcome: open
+- At 055b38c: still present at `tests/kernel_units.py:307-321`;
+  `pws_phoenix/hydrology/prms_groundwater.py:224`, `:308` hold. New
+  since the merge: `coverage_serial.txt` is unchanged since e33e217,
+  so its table and its line numbers are of the code before the
+  merge.
 
 ### 15.4 The units test takes units from the kernel's argument NAMES; nothing compares the positional argument lists in `calculate()` with the signature
 
@@ -202,6 +253,11 @@
   the names with the signature.
 - Source: checklist T
 - Outcome: open
+- At 055b38c: still present at `tests/kernel_units.py:130-156`
+  (`inspect.signature` at `:133`, still the only one under
+  `tests/`); `pws_phoenix/hydrology/prms_canopy.py:541-571`;
+  `pws_phoenix/hydrology/prms_soilzone_ag.py:1808-1819`,
+  `:2221-2233`.
 
 ### 15.5 A line marked `# units-test: unreachable` is exempted without a check that it did not run
 
@@ -230,6 +286,10 @@
   in `fired`.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `tests/kernel_units.py:185-196`,
+  `:272-286`. The same seven lines carry the marker: the five in
+  `pws_phoenix/hydrology/prms_runoff.py` hold;
+  `pws_phoenix/hydrology/prms_soilzone.py:194`, `:195`.
 
 ### 15.6 The harness requires every statement to run, not every branch (known before the start)
 
@@ -252,6 +312,8 @@
   the others.
 - Source: plan ("known before the start"), checklist T
 - Outcome: open
+- At 055b38c: still present at `tests/kernel_units.py:23-30`;
+  `tests/test_kernel_units.py:853-854`.
 
 ### 15.7 For a field declared `fraction` or `none` the Quantity run checks much less, and no tested kernel has an absolute temperature
 
@@ -285,6 +347,10 @@
     branch flips.
 - Source: checklist T (a check that cannot fail)
 - Outcome: open
+- At 055b38c: still present at `pws_phoenix/units.py:107-111`;
+  `tests/kernel_units.py:105-110`. The two keys are on 70 lines of
+  the six tested modules (69 at the review; grep, counted the same
+  way). No tested module declares `degF` or `degC` (grep).
 
 ### 15.8 No kernel units test for snow, atmosphere, the stream-temperature group, the FlowGraph node types, or hydraulic geometry (known before the start)
 
@@ -321,6 +387,11 @@
   - any kernel with absolute temperatures: 15.7.
 - Source: plan ("known before the start")
 - Outcome: open
+- At 055b38c: still present at `tests/test_kernel_units.py:50-76`.
+  The bare zeros of hydraulic geometry are at
+  `pws_phoenix/hydrology/prms_hydraulic_geometry.py:195-199`;
+  `pws_phoenix/budget.py:56-67` holds. The only kernel that gained a
+  units test since the review is `PRMSRunoffAg._areas` (15.1).
 
 ### 15.9 The composed FlowGraph class does not store its kernel, and the kernel's arguments are not fields (known before the start)
 
@@ -345,6 +416,8 @@
   units test can exist.
 - Source: plan ("known before the start"), checklist T
 - Outcome: open
+- At 055b38c: still present at `pws_phoenix/flow_graph.py:474`,
+  `:524`, `:526-547`; `tests/kernel_units.py:124-133`.
 
 ### 15.10 `check_oracle_pins` passes answer data that carries no marker file, and no test calls the check
 
@@ -372,6 +445,16 @@
 - Source: /code-review; checklist T (a guard with no test showing
   that it raises)
 - Outcome: open
+- At 055b38c: still present at `tests/conftest.py:96-144` (the two
+  quoted tests at `:108-109` and `:113-115`). The two function names
+  are still in no file under `tests/` but `conftest.py` (grep). New
+  since the merge: f00c409 added a comparison for answers that are
+  symbolic links (`:123-137`). It passes a missing marker in the
+  same way,
+
+      if oracle_okey is not None and oracle_okey != okey:
+
+  and no test calls it.
 
 ### 15.11 On a platform with no pin, marked data stops the whole session, including the tests that read no answers
 
@@ -396,6 +479,14 @@
   macos-arm64 only" as unfinished.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `tests/conftest.py:78-89`,
+  `:116-118`, `:147-163`; the linux-x86_64 case fixed by 434ae08
+  (every output in `tests/prms_oracle.toml` has a `linux-x86_64` and
+  a `macos-arm64` key). A platform with another tag (macos-x86_64,
+  linux-aarch64) still stops the whole session, and the bare
+  `KeyError` is at `:82-84`. New since the merge:
+  `docs/design_description.md:1419` still says "Keys are pinned for
+  macos-arm64 only."
 
 ### 15.12 The no-skips rule exists in `tests/run_tests.sh` alone; the fast CI job runs without it and without the data
 
@@ -437,6 +528,17 @@
     that none is added.
 - Source: checklist T (a guard with no test showing that it raises)
 - Outcome: open
+- At 055b38c: still present at `tests/run_tests.sh:66-67`, `:74`;
+  `.github/workflows/ci.yaml:53-54`;
+  `.github/workflows/ci_ecosystem.yaml:10-11`, `:39`, `:113`;
+  `tests/test_prms_snow_ab_numpy.py:83-84`;
+  `tests/conftest.py:156-157`; `docs/design_description.md:1398`,
+  `:1420`. `skipif` is in 60 files under `tests/` (54 at the
+  review). Still no `importorskip`, `allow_module_level` or `xfail`
+  (grep). New since the merge: the serial suite runs on pytest-xdist
+  (`-n "${PWS_TEST_WORKERS:-4}" --dist loadfile`, 075d8c8). Whether
+  `--error-for-skips` turns a skip into an error in an xdist worker
+  was not checked: a run for step 0b.
 
 ### 15.13 An MPI test that hangs stops the sweep with no result: no launch has a time limit
 
@@ -461,6 +563,9 @@
   a hang into one failed suite that names its file.
 - Source: checklist T; the note for slice 15 in `03_model.md`
 - Outcome: open
+- At 055b38c: still present at `tests/run_tests.sh:49`, `:78`. The
+  word `timeout` is in none of `environment.yaml`,
+  `environment_mpi.yaml`, `pytest.ini`, `tests/run_tests.sh` (grep).
 
 ### 15.14 Every MPI file runs at one rank count
 
@@ -481,6 +586,13 @@
   schedule.
 - Source: checklist T
 - Outcome: open
+- At 055b38c: still present at `tests/run_tests.sh:49`;
+  `tests/conftest.py:319-321`. New since the merge: seven more MPI
+  files (`tests/test_bad_build_mpi.py`,
+  `test_mpi_model_from_translation_mpi.py`, `test_no_output_mpi.py`,
+  `test_parameters_in_process_dict_mpi.py`,
+  `test_time_window_mpi.py`, `test_transposed_stream_mpi.py`,
+  `test_window_depth_mpi.py`), each run by the same loop at 4 ranks.
 
 ### 15.15 `run_tests.sh`: a pytest filter counts every unselected MPI file as a failed suite, and both `-only` flags together run nothing and print "ALL SUITES PASSED"
 
@@ -505,6 +617,8 @@
     The script never checks that a suite ran.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `tests/run_tests.sh:53-59`, `:65-81`,
+  `:86-87`.
 
 ### 15.16 The toy time axis stops at Dec 30: 365 steps of the leap year 2000
 
@@ -530,6 +644,8 @@
   endpoint=False)` has a fixed length.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `tests/conftest.py:246-250`,
+  `:276-278`, `:283-285`, `:346`.
 
 ### 15.17 Three of the four toy parameters are read by no kernel, so no toy answer depends on a static `(space,)` parameter
 
@@ -554,6 +670,8 @@
   test the framework, do not.
 - Source: checklist T (a comparison of only some variables)
 - Outcome: open
+- At 055b38c: still present at `tests/conftest.py:292-298`,
+  `:438-485`; `pws_phoenix/processes_concrete.py` is unchanged.
 
 ### 15.18 `match="ts"` matches every assertion message, so two must-fail cases do not show which array failed
 
@@ -574,6 +692,8 @@
   (`r"\nts\n"`) would.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `tests/test_kernel_units.py:464-468`,
+  `:485-491`.
 
 ### 15.19 The mypy pre-commit hook reports 34 errors at e33e217 (known before the start)
 
@@ -591,6 +711,12 @@
   `environment.yaml`; whether that job passes was not looked at.
 - Source: plan ("known before the start")
 - Outcome: open
+- At 055b38c: not re-checked (it needs a run of the hook, and step
+  0a runs nothing). b2fab60 ("mypy fixes (CI invocation)") changed
+  annotations in `tests/` and `pws_phoenix/`, for example
+  `cls: type[Any]` at `tests/kernel_units.py:124`, `:174`. Whether
+  the hook still reports errors: a run for step 0b. The CI line is
+  `.github/workflows/ci.yaml:45`.
 
 ### 15.20 Docstrings and comments that do not match the code
 
@@ -628,6 +754,12 @@
   5. `ci_ecosystem.yaml`: "skip cleanly" (15.12).
 - Source: checklist T
 - Outcome: open
+- At 055b38c: still present, all five items, at
+  `tests/conftest.py:211-215` (the product at `:217`), `:265-268`;
+  `tests/kernel_units.py:1-4`, `:313-315`;
+  `.github/workflows/ci_ecosystem.yaml:10-11`. In item 1 the quoted
+  sentence about the dense product is now in the docstring of
+  `_apply_sparse` (`pws_phoenix/maps.py:197-199`, 176480b).
 
 ## Code findings and the harness: why did no test catch this?
 

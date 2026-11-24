@@ -112,6 +112,15 @@ Done:
   `prms_translate/translate_domain.py` and
   `utils/transpose_netcdf.py`. 7.5's open question is answered
   under 7.5.
+- `15_tests_harness.md`: 17 still present as written, 2 with a part
+  fixed or changed (15.1: eight njit kernels passed as `.py_func`,
+  not seven, aaa8862; 15.11: every output has a `linux-x86_64` key,
+  434ae08), none fixed. 15.19 (the mypy hook) needs a run and was
+  not re-checked. Two runs for step 0b: the mypy hook (15.19), and
+  whether `--error-for-skips` acts in a pytest-xdist worker (15.12).
+  `coverage_serial.txt` is of the code before the merge (15.3).
+  `docs/design_description.md:1419` still says the keys are pinned
+  for macos-arm64 only (15.11).
 
 A finding's `Outcome:` line is left as it was; the re-check does
 not close a finding.
