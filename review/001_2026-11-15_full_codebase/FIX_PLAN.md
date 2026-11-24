@@ -166,6 +166,18 @@ Done:
   `ag_frac_prev` is. Not run (20.10): whether the five change
   variables of the ObsET test now agree with the answers on the
   change date.
+- `21_tests_stream_temp.md`: 9 still present as written, none fixed,
+  none changed in part. Seven of the 9 test files are unchanged;
+  `test_tabulated_shade_is_exact` changed in form only (ee1f3fe:
+  every argument listed), with the split shade functions still on
+  both sides (21.3). The kernels' text did not change, so the
+  no-flow exits and the `seginc_swrad < -99` branches (21.2) are as
+  they were, at new lines. One docstring item added to 21.9
+  (`_seg_svi` is zeroed by `allocate()`, the test says
+  `init_from_params()`). New and read by no slice:
+  `test_drb_stream_temp_kit_replays` (`tests/test_init_replay.py:716`)
+  runs the full chain and compares a replay with the build, no
+  temperature with an answer.
 
 A finding's `Outcome:` line is left as it was; the re-check does
 not close a finding.

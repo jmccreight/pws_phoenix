@@ -84,6 +84,51 @@
   test was changed to see whether it then fails, and no data value
   was read: a finding that depends on one says so and names the run
   that would settle it (the last section).
+- Re-checked 2026-11-24 against 055b38c (step 0a of `FIX_PLAN.md`):
+  each finding has an `At 055b38c:` line under its `Outcome:` line.
+  Every other line number in this file is from before the merge
+  (e33e217). Read-only git commands (`git diff`, `git log`,
+  `git grep`) and direct reads. Nothing was run.
+  - Seven of the 9 test files are unchanged. Two changed:
+    `tests/test_prms_stream_shade.py` (2d58f37, ee1f3fe: one comment,
+    and the two kernel calls of `test_tabulated_shade_is_exact` now
+    list every argument where they had `*tables`, `*veg[3:]`,
+    `*veg[:8]`, `*veg[8:]`; lines hold up to `:164`, old `:182` is
+    `:186`, the file ends at `:235`, was `:208`) and
+    `tests/test_prms_stream_temp_const_shade.py` (2d58f37: three
+    docstring lines, `initialize` -> `init_from_params`, no shift).
+  - `pws_phoenix/hydrology/prms_stream_temp.py` (2d58f37, 0a94062,
+    02f71db): lines hold up to `:53`; old `:54` to old `:485` add 1;
+    old `:514` to old `:1164` subtract 3 (`_gw_sum` / `_ss_sum` left
+    `_update_running_avg_temp`). `initialize()` (old `:1165`) is
+    `allocate()` `:1162`, `init_from_params()` `:1189` and
+    `init_state(time)` `:1273`; the raise at old `:1182` is `:1196`;
+    `calculate` old `:1279` is `:1299`; old `:1369` is `:1387`.
+    PRMSStreamTemp's `initialize()` (old `:1435`) is `allocate()`
+    `:1453` and `init_from_params()` `:1467`. From old `:1463` on
+    add 22.
+  - `pws_phoenix/hydrology/prms_stream_shade.py`: two docstring
+    lines changed in place, so every line number holds, and so do
+    the line numbers of `coverage_serial.txt:95`.
+  - `docs/PORTS.md`: the table rows `:83` to `:89` hold; the section
+    "The stream-temperature chain" is at `:361` (was `:351`), so old
+    `:395-399` is `:405-409`. `pws_phoenix/prms_translate/assemble.py`:
+    `class HumidityCarrier` is at `:83` (was `:71`).
+    `prms_atmosphere.py`: `_compute_ccov_hru` is at `:682`, its
+    upper clamp at `:708` (was `:703`). `tests/test_units.py:149`
+    and `pws_phoenix/process.py:323` hold.
+  - New since the merge, read by no slice:
+    `tests/test_init_replay.py` has three tests that build from
+    drb's `nhm_stream_temp.control` (`:716`, `:780`, `:828`). The
+    first was read: it compares the state after a replay with the
+    state after the build, and no temperature with an answer. Of
+    the twenty new test files, a text search for `StreamTemp`,
+    `stream_temp`, `seg_tave` and `seg_close` finds that file and
+    `tests/test_translate_domain.py` alone (file names only, in the
+    second).
+  - Result: 9 findings still present as written (lines moved in
+    21.2, 21.3, 21.5, 21.8; one item added to 21.9). None fixed,
+    none changed in part.
 
 On drb_2yr the six stream-temperature variables are compared with
 PRMS's answers at every step and on every segment, at pywatershed's
@@ -165,6 +210,15 @@ hang (21.7), untested guards (21.8) and the text (21.9).
 - Source: /code-review, confirmed by reading; the pywatershed
   autotest read
 - Outcome: open
+- At 055b38c: still present at the same lines of all seven test
+  files (six are unchanged;
+  `tests/test_prms_stream_temp_const_shade.py:152-161` holds).
+  "`initialize()` is shared" now reads: the base
+  `init_from_params()` fills the mask `_never_has_flow`
+  (`prms_stream_temp.py:1241-1265`) and the base `init_state()`
+  writes nan from it (`:1283`). New since the merge: the mask is an
+  attribute apart from the variable (02f71db), and a text search of
+  `tests/` finds no test that reads `_never_has_flow`.
 
 ### 21.2 No segment-day of drb is without flow: the three no-flow exits, the no-flow test in the mixing, and every `seginc_swrad < -99` branch are compared with no answer
 
@@ -221,6 +275,17 @@ hang (21.7), untested guards (21.8) and the text (21.9).
     `*stream_temp*.control` file.
 - Source: coverage; the read
 - Outcome: open
+- At 055b38c: still present at `prms_stream_temp.py:758-761` (the
+  test `> NOFLOW_TEMP` at `:760`), `:786-788`, `:794-796`,
+  `:806-808` (the three no-flow exits; the writes at `:787`, `:795`,
+  `:807`), `:460-461`, `:516-517`, `:625-626`, `:781-783`,
+  `:1840-1841`; `seg_tave_gw[jj] = 0.0` at `:539`,
+  `seg_tave_ss[jj] = 0.0` at `:567`.
+  `tests/test_prms_stream_temp_full_chain.py:26-29` holds. The
+  kernels' text did not change (only two unused arguments left
+  `_update_running_avg_temp`), and every test of the slice is still
+  drb_2yr, so "never executed" rests on `coverage_serial.txt` as it
+  was; the new coverage report of step 0b would confirm it.
 
 ### 21.3 `test_tabulated_shade_is_exact` has the split shade functions on both sides, on four days of the year; the split and the rewritten `_rprnvg` are compared with nothing but PRMS at 5e-3, on the branches drb takes
 
@@ -292,6 +357,19 @@ hang (21.7), untested guards (21.8) and the text (21.9).
     pin the split exactly and the rewrite to rounding.
 - Source: the read; coverage
 - Outcome: open
+- At 055b38c: still present at `tests/test_prms_stream_shade.py:3`,
+  `:18-22`, `:134-138` (hold), `:186` (the four days, was `:182`),
+  `:189-235` (was `:186-208`); `prms_stream_shade.py:150`,
+  `:485-509`, `:757-765` (hold); `prms_stream_temp.py:899`, `:940`,
+  and the two calls with 11 and 23 positional arguments at
+  `:1471-1483` (now in `init_from_params()`) and `:1489-1513`;
+  `docs/PORTS.md:83` holds. The test changed in form only
+  (ee1f3fe): it names `hrsr, hrrh, hrss, sti, totsh` and lists
+  every argument of `_shade_all` and `_shday_vectorized`, where it
+  had `*tables`, `*veg[3:]`, `*veg[:8]`, `*veg[8:]`. Both sides
+  still run `_shday_statics` and `_shday_from_statics`, on the same
+  four days, and the calls are still written by hand in the test.
+  The line numbers of `coverage_serial.txt:95` hold.
 
 ### 21.4 The full chain allows 0.5% of segment-days outside 5e-3 for all six variables, by any amount; three of the six measure exactly zero
 
@@ -327,6 +405,9 @@ hang (21.7), untested guards (21.8) and the text (21.9).
     tolerance that every finite point must meet would close this.
 - Source: /code-review, with this session's run
 - Outcome: open
+- At 055b38c: still present at the same lines of both test files
+  (unchanged); `docs/PORTS.md:89` holds, old `:395-399` is
+  `:405-409`.
 
 ### 21.5 The humidity leaf is given a `seg_humidity` built from the answers it is then compared with, at 5e-3
 
@@ -370,6 +451,10 @@ hang (21.7), untested guards (21.8) and the text (21.9).
     lookup test able to fail.
 - Source: /code-review, extended by the file list
 - Outcome: open
+- At 055b38c: still present at the same lines of
+  `tests/test_prms_stream_temp_seg_humidity.py` (unchanged); the
+  lookup is at `prms_stream_temp.py:1574`; `docs/PORTS.md:86`
+  holds.
 
 ### 21.6 Comparisons of only some steps, variables or classes
 
@@ -429,6 +514,16 @@ hang (21.7), untested guards (21.8) and the text (21.9).
     exercised by `lat_temp_adj` in both MPI files.
 - Source: checklist T (only some variables, steps or elements)
 - Outcome: open
+- At 055b38c: still present at the same lines of the five test
+  files (`tests/test_prms_stream_temp_const_shade.py:49` holds; the
+  other four are unchanged). `docs/PORTS.md:85` holds; `troff` is
+  at `prms_stream_temp.py:424-430`; `prms_stream_shade.py:346`
+  holds. New since the merge: `test_drb_stream_temp_kit_replays`
+  (`tests/test_init_replay.py:716`) runs the full chain built from
+  `nhm_stream_temp.control`, and compares the state after a replay
+  with the state after the build: no aggregate and no temperature
+  is compared with an answer there. None of the new `*_mpi.py`
+  files names a stream-temperature class (text search).
 
 ### 21.7 In the two MPI files a raise on rank 0 while it writes the input file leaves ranks 1-3 in `comm.Barrier()`
 
@@ -451,6 +546,8 @@ hang (21.7), untested guards (21.8) and the text (21.9).
   others at the first collective call of the build.
 - Source: /code-review (as 19.9)
 - Outcome: open
+- At 055b38c: still present at the same lines (both files are
+  unchanged).
 
 ### 21.8 Guards and branches with no test
 
@@ -502,6 +599,22 @@ hang (21.7), untested guards (21.8) and the text (21.9).
     distributed grid (13.10; there is no guard to test).
 - Source: coverage; checklist T (a guard with no test)
 - Outcome: open
+- At 055b38c: still present. The guards: `seg_length` too small at
+  `prms_stream_temp.py:1196` (now in `init_from_params()`);
+  `_compute_shade` on the base at `:1387`; the automatic
+  `seg_close` at `:1959`; the explicit `seg_close` branch at
+  `:1965-1975` (its raise at `:1974`); `derive_aggregation_weights`
+  at `:2125`. The `seginc_swrad` search is at `:1816-1841` (old
+  `1802`, `1807->1794`, `1794->1818`, `1819` are `1824`,
+  `1829->1816`, `1816->1840`, `1841`); the cloud-cover clamps at
+  `:1755`, `:1757`, and `prms_atmosphere.py:708`. Old `318-322`,
+  `340`, `343`, `418`, `420`, `353`, `254`, `123->141` are
+  `319-323`, `341`, `344`, `419`, `421`, `354`, `255`, `124->142`.
+  The coverage line quoted above is of the code before the merge.
+  A text search of `tests/` for `seg_close` in the twenty new test
+  files, and for "too small" in all of `tests/`, finds no test of
+  a raise. The last item holds: no new test has a domain other
+  than drb_2yr for stream temperature.
 
 ### 21.9 Comments and docstrings that do not match the code, conventions, side effects
 
@@ -583,6 +696,22 @@ hang (21.7), untested guards (21.8) and the text (21.9).
 - Source: /code-review (items 1, 2, 5, 8, 10, 11); the read (the
   rest)
 - Outcome: open
+- At 055b38c: still present, all 13 items, at the same lines of the
+  test files (items 7 and 12: `tests/test_prms_stream_shade.py:3`,
+  `:12-13`, `:24-25`, `:135` hold). Outside the slice: item 10,
+  `tests/test_units.py:149` holds; item 11,
+  `pws_phoenix/prms_translate/assemble.py:83` (was `:71`), and the
+  name still has four definitions. Item 5: the mpixarray fix for
+  more than one streamed output is upstream, so "(mpixarray limit)"
+  at `tests/test_prms_stream_temp_full_chain_mpi.py:61` is now
+  wrong (as 19.11 item 6). Item 12: the serial suite now runs on
+  pytest-xdist; whether `--error-for-skips` acts in a worker is a
+  run of step 0b (15.12). New since the merge, one more of the
+  same kind: `tests/test_prms_stream_temp_const_shade.py:13-14`
+  says `_seg_svi` "stays at its init_from_params() zeros"; the
+  zeros are written by `allocate()`
+  (`prms_stream_temp.py:1186`), and the class docstring says so
+  (`:1521-1522`).
 
 ## Code findings of slice 13: why did no test catch this?
 
