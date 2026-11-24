@@ -227,7 +227,14 @@
   `:1806-1829`, `:1897-1924`); the budget comment at `:924-927`;
   `# For swales` at `:1456` and `:1913`. `docs/PORTS.md:220-224`
   holds. What the finding says of `initialize()` is now in
-  `init_from_params()`.
+  `init_from_params()`. Added 2026-11-24, for the note to slice 14
+  at the end of this file: 8b524a3 changed the translation, not the
+  process. When the PRMS file leaves `pref_flow_infil_frac` "not
+  specified", `prms_parameter_defaults` fills it from `pref_flow_den`
+  with zero on inactive, lake and swale HRUs
+  (`prms_translate/assemble.py:226-229`), so path 1 is not reached
+  there. A file that supplies values is left alone (`:215-216`), so
+  a positive value on such an HRU still reaches path 1.
 
 ### 9.4 `infil_hru / hru_frac_perv` divides by zero on an HRU with no pervious area
 

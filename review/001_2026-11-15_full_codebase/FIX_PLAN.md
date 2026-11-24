@@ -200,27 +200,102 @@ All 22 findings files are re-checked. Fixed whole, by reading: 2.4,
 A finding's `Outcome:` line is left as it was; the re-check does
 not close a finding.
 
-Findings that develop's commit messages suggest are fixed or
-changed. None is verified:
+What the merge changed, verified (written 2026-11-24 from the
+`At 055b38c:` lines of the 22 files; each line has the detail and
+the line numbers). This replaces the table of findings that
+develop's commit messages suggested were fixed. Every result is by
+reading: nothing was run.
 
-| Finding | Commit message on develop |
+The counts, of 275 findings: 222 still present as written (many at
+new lines), 45 still present with a part fixed or changed, 6 fixed
+whole, 1 not re-checked (15.19, it needs a run), 1 withdrawn at the
+review (1.2).
+
+Fixed whole (6):
+
+| Finding | Commit | What a run or a test has not shown |
+|---|---|---|
+| 2.4 | 023239d | Nothing more: `.values` is no longer taken on a file-backed input at build. Q3 rests on the rule this commit replaced. |
+| 2.8 | 176480b | Nothing more. Left, and small: `MapMPI.bind` builds the row form of all the entries once before it keeps its block's. |
+| 8.3 | aaa8862 (after 4560ee0) | `test_runoff_ag_supplied_state` (`tests/test_restart_processes_ag.py:251`) was not run here. |
+| 8.5 | aaa8862 | Fixed as a logged departure from pywatershed (`docs/MAINTENANCE.md:122-146`). No test or run reaches rain on an HRU whose `ag_frac` changes. |
+| 10.1 | aaa8862 | The test that crosses the change date (`tests/test_restart_processes_ag.py:454`) was not run here. |
+| 16.1 | 023239d | The coverage report was not made again (step 0b, run 1). |
+
+A part fixed or changed (45). The finding stays open for what is
+left:
+
+| Finding | Commit | The part fixed or changed | What is left |
+|---|---|---|---|
+| 1.1 | 023239d | An input is no longer converted in place. | Parameters and restart state. |
+| 2.6 | 01f48a6 | `close()` on a one-variable file closes the file. | A one-variable file still arrives as a DataArray; the branch that cannot be true. |
+| 2.9 | dbf9c41, 023239d | The float64 one-step buffer is now a stated rule. | The scalar `time` coordinate, the lost attrs, an integer input made float64. |
+| 2.14 | 176480b | Dense weights that are not 2-D raise at construction. | `time_chunk_size`; a source variable that is not 1-D. |
+| 3.2 | 023239d, de04cb1 | With `start_time` / `end_time`, every input is sliced by label and a bound that is not one of its times raises. | The times between the bounds are not compared; without the two keys nothing changed. |
+| 3.11 | bcfe898 | Under MPI a distributed-grid entry's `"parameters"` is used. | Forcing arrays in such an entry are still ignored; the other bullets. |
+| 3.16 | 023239d | Two consumers of one supplied input are compared. | Two declarers of a parameter; a consumer against the process that produces the input; a Map whose source has no owner. |
+| 3.17 | 265927d | Fourth bullet, for `output_parallel_netcdf` and `output_var_names`. | The other three bullets; `control["input_file"]` absent is a bare `KeyError`; `time_chunk_size`. |
+| 3.19 | 5e3c6f8 | The lookups are made once per window; the allocation has its comment. | At the default `mpi_window_steps` of 1 a window is one step. |
+| 3.21 | 72bbbbd, 5e3c6f8 | A build that raises closes its files (serial and MPI). | `Output.finalize()` runs after the closes; `_finalized` is set after `_release()`. |
+| 3.22 | 023239d | Sixth bullet no longer applies (`convertible=` is gone). | The other bullets. |
+| 3.24 | bcfe898, 8dc6768, 72bbbbd | The docstring on initial conditions is corrected; `f` is `ff`. | The rest. New (2d58f37): text that names `init_from_params()` where `init_state(time)` sets the default. |
+| 4.6 | 176480b | A Map no longer holds the dense matrix. | The file is read once per map entry; the dim names are discarded; the example's yaml names files that hold the full matrix. |
+| 4.12 | 176480b | The integer weights bullet no longer applies. | The other bullets. |
+| 5.13 | 176480b | `pad_weights` reuses the entries of a `SparseWeights` argument. | A dense argument still gets a second dense matrix; a 1-D one fails at `weights.shape[1]`. |
+| 5.15 | 0a94062 | The first signature in the pass-through docstring. | The other stale text. |
+| 8.6 | aaa8862 | The second input no longer applies (`ag_area` is of the current step). | The first and third inputs. |
+| 8.8 | aaa8862 | `restart=True` is on seven fields, not ten. | All else. |
+| 8.10 | 4560ee0 | The copy of the 13-name zero list is gone. | The other repeats. New: the pervious area is computed in three places. |
+| 10.9 | aaa8862 | The fourth statement (the docstring of `_pre_kernel`). | The other three. |
+| 10.10 | aaa8862 | `_istep0_areas` is removed. | The rest. New: `_update_areas` writes the area formula twice. |
+| 13.3 | 02f71db | The never-has-flow mask exists apart from the variable (`_never_has_flow`). | Only `init_state` reads it; the kernels still test nan, so all three consequences hold. |
+| 13.8 | 176480b | The preprocessed file stores nonzero entries. | The four dense matrices and the `nhru + 1` probes of `derive_aggregation_weights`. |
+| 13.13 | 02f71db | `k` is `day_number`; `_gw_sum` / `_ss_sum` are gone. | Three of the five bullets. |
+| 14.10 | 176480b | `volume_map_weights` and the preprocessed file are sparse. | `astype` in `load_cbh`; `np.tile`; `write_mpi_input_file` merges in memory. |
+| 14.11 | f00c409 | `seg_humidity` is packaged and judged. | `depth_alpha`, `depth_m`, `segshade_sum`, `segshade_win` are judged by no run. |
+| 14.12 | 265927d | The MPI rule for output names (kept only with its store). | A name left out is still not reported. |
+| 15.1 | aaa8862 | Eight njit kernels are passed as `.py_func`, not seven. | The finding, one kernel larger. |
+| 15.11 | 434ae08 | Every output has a `linux-x86_64` key. | Another platform tag stops the session; `docs/design_description.md:1419`. |
+| 16.2 | 5e3c6f8 | One of eight `ModelMPI._build` raises has a test. | Seven. |
+| 16.3 | 72bbbbd | One of twelve serial raises has a test. | Eleven. |
+| 16.9 | 176480b | A yaml's Map weights are loaded in the serial sweep. | A whole model from a yaml is loaded by one MPI test only. |
+| 16.12 | 023239d | Two consumers with different units for one supplied input raise, with a test. | Two declarations of a parameter; a consumer against a producer. |
+| 16.17 | dbf9c41, 023239d | Item 3: an input is compared with the supplied array by `np.shares_memory`. Item 5: the toy's hook is `init_from_params`. | `writeable` asserted for parameters only; the toy still writes through `self._obj[name].values`. |
+| 17.2 | aaa8862 | Three Ag tests assert that the resume step is one where missing state would show. | Every other perfect-restart test. |
+| 17.8 | 023239d | One MPI restart raise has a test. | The four serial raises and the other MPI guards. |
+| 17.9 | aaa8862 | The coupled Ag pair crosses the change date of `ag_frac`, resumed by supplied state. | No test crosses it through `write_restart` and `restart_read`. |
+| 17.10 | aaa8862 | The Ag tests supply every restart variable under its own name. | The nine NHM ports and the graph; no test supplies part of a group. |
+| 17.11 | aaa8862 | Lines moved. New: the three supplied-state tests each define their own `make_model`. | The items as written. |
+| 20.1 | aaa8862 | The class is not the one the finding describes (`_areas` in place of `_post_areas`). | PRMSRunoffAg is compared with answers under a static `ag_frac` only. |
+| 20.6 | aaa8862 | First item: the Ag areas are no longer restart variables; `ag_frac_prev` is. | The second and third items. |
+| 22.3 | 265927d, 8dc6768 | The raise is for a missing `input_file` only; `n_days=None` and a run without a store are now run. | The raise has no test. |
+| 22.4 | 176480b | The file for a control without stream temperature is written and read; a stale file is refused in tests of `assemble_from_translation` and `verify_translation`. | Not for `assemble_from_control`; no test shows the file is used. |
+| 22.5 | 176480b | Item 2: `volume_map_weights` no longer has the test's lines. | A wrong rule is still the same on both sides. |
+| 22.8 | f00c409 | The "unwired leaf" test is now for the constant-shade leaf. | No `pytest.raises` for any of the nine messages. |
+
+The eight of slice 3 are named here for the first time: its header
+gives the count only. 3.14 and 3.23 also name commits (bcfe898;
+72bbbbd and 5e3c6f8), for code that changed around the finding
+without fixing a part of it.
+
+Named in the replaced table, and not fixed in any part:
+
+| Finding | Result |
 |---|---|
-| 2.6 | "open_xr: close() on a one-variable file closes the file" |
-| 2.8, 4.6, 13.8, 14.10 | "Map weights held as nonzero entries (SparseWeights)" |
-| 3.1, 3.2, 14.2 | "Inputs on (time, grid) or (grid, time): read by dim names"; "control start_time / end_time, the model's time axis is the window" |
-| 3.11, 3.17 | "ModelMPI: hru parameters from process_dict"; "ModelMPI: output is optional" |
-| 3.21 | "a serial build that raises closes its files"; the same for `ModelMPI` |
-| 8.3, 10.1, 8.5, 10.8 | "Ag family: areas are per-step results of the input ag_frac; ag_frac_prev is the one area state"; "supplied areas survive the first step" |
-| 12.1 | "PRMSAtmosphere: time-zero transpiration block moves to init_state(time)" |
-| 13.3, 13.13 | "PRMSStreamTemp: init hook split; never-has-flow mask; drop unused gw_sum, ss_sum" |
-| 9.3 (path 1) | "pref_flow_infil_frac left 'not specified' uses pref_flow_den" |
-| 15.10, 15.11, 22.9 | "Oracle pins: macos-arm64 bumped, linux-x86_64 added"; "Test data in pws_phoenix's own test_data/" |
-| 15.15 | "run_tests.sh: serial suite on pytest-xdist" |
-| 15.19 | "mypy fixes (CI invocation)"; "Fix the 6 mypy errors under CI's invocation" |
+| 3.1 | Still present. The inputs' dims check takes either order of the two dims. New path (bcfe898): a parameter from `process_dict` under MPI has its size checked and its dims not. |
+| 9.3 (path 1) | Still present in the process. 8b524a3 changed the translation: a parameter left "not specified" is filled with zero on inactive, lake and swale HRUs, so path 1 is not reached there; a file that supplies a positive value on such an HRU still reaches it. |
+| 10.8 | Still present. New: `ag_frac_prev` is a restart variable in no group. |
+| 12.1 | Still present at a new place (`_transp_time_zero`, called from `init_state`). Its comment now says "verbatim" (4be05bc). |
+| 14.2 | Still present for `assemble_from_control`. The path for a domain translated ahead of time does not have it. |
+| 15.10 | Still present. f00c409 added a comparison for answers that are symbolic links; it passes a missing marker in the same way. |
+| 15.15 | Still present (`tests/run_tests.sh:53-59`, `:65-81`, `:86-87`). |
+| 15.19 | Not re-checked: it needs a run of the hook (step 0b, run 2). |
+| 22.9 | Still present, all nine items. |
 
-Every finding on `initialize()` (groups 12 and 13 most of all) must
-be read again: develop split the hook into `allocate()`,
-`init_from_params()` and `init_state(time)`.
+Every finding on `initialize()` was read again. develop split the
+hook into `allocate()`, `init_from_params()` and `init_state(time)`,
+and the `At 055b38c:` line of each such finding names the hook its
+code is in now.
 
 ### 0b. Confirmation runs
 
