@@ -64,6 +64,30 @@
   data file was read: a finding that depends on a parameter value
   says "not read" and names the run that would settle it (the last
   section).
+- Re-checked 2026-11-24 against 055b38c (step 0a of `FIX_PLAN.md`):
+  the `At 055b38c:` line under each finding gives the result and the
+  line numbers in the merged code. Every other line number in this
+  file is from before the merge, the three sections after the
+  findings included. Nothing was run.
+  - Unchanged since e33e217: `test_restart_processes.py`,
+    `test_restart_flow_graph.py`, `test_restart_mpi.py`.
+  - `test_restart.py`: five lines changed (`initialize` is now
+    `init_from_params`, 2d58f37), no line shift.
+  - `test_restart_processes_ag.py` (260 lines, now 564): aaa8862
+    changed the pinned flag sets (no area is restart state;
+    `ag_frac_prev` is) and added three tests that restart by
+    SUPPLIED state on a step where `ag_frac` changes:
+    `test_runoff_ag_supplied_state` (`:251`),
+    `test_soilzone_ag_supplied_state` (`:360`),
+    `test_runoff_soilzone_ag_chain_dynamic_ag_frac` (`:454`). Its
+    lines are located by name.
+  - New since the review and read here only by grep:
+    `tests/test_init_replay.py` (916 lines: `Model.reset()` and
+    `set_parameters()`; toys, drb and ucb) and the restart leg of
+    `tests/test_time_window_mpi.py:283-303`. No slice reviewed them.
+  - Result: of 11 findings, none is fixed; 5 are still present with
+    a part fixed or changed (17.2, 17.8, 17.9, 17.10, 17.11); 6 are
+    still present as written.
 
 Findings are ordered by consequence: first what the perfect-restart
 recipe passes for a reason other than the one it names (17.1-17.4);
@@ -128,6 +152,14 @@ then comments and style (17.11).
 - Source: checklist T (a comparison of only some time steps); the
   note of slice 6
 - Outcome: open
+- At 055b38c: still present; the three cited test files hold line
+  for line. `Model.step(dt)` is at `pws_phoenix/model.py:1270`. New
+  since the merge: the three supplied-state tests of the Ag family
+  also compare once, after the last step
+  (`tests/test_restart_processes_ag.py:314`, `:424`, `:558`). Only
+  `test_runoff_soilzone_ag_chain_dynamic_ag_frac` looks at the first
+  resumed step, and there at the continuous run alone (the
+  redistribution asserts before `m_ac.run(dt, np.int32(n_after - 1))`).
 
 ### 17.2 Nothing shows that the state at the restart point differs from a cold start's, so a missing flag is found only where the data happen to make it differ
 
@@ -175,6 +207,24 @@ then comments and style (17.11).
 - Source: checklist T (a comparison of only some elements and time
   steps); the notes of slices 11 and 12
 - Outcome: open
+- At 055b38c: still present for every perfect-restart test:
+  `tests/test_restart_processes.py` and
+  `tests/test_restart_flow_graph.py` hold;
+  `tests/test_restart_processes_ag.py:247`, `:356`. The hooks run at
+  `pws_phoenix/model.py:535-536` and the restore follows at
+  `:185-188`. Changed in part by aaa8862, for the Ag family at one
+  date: each of the three new tests asserts that the resume step is
+  one where missing state would show, for example
+
+      assert (
+          (ag_frac[idx_b] != ag_frac[idx_b - 1])
+          & (state["ag_soil_moist"] > 0.0)
+      ).any()
+
+  (`tests/test_restart_processes_ag.py:415-418`; also `:298-301`,
+  `:536`). The pinned Ag flag sets follow the new declarations
+  (`:179-208`). The flag sets of the nine NHM processes are still
+  pinned by no test.
 
 ### 17.3 The budget accumulators are restart variables and are never compared
 
@@ -205,6 +255,16 @@ then comments and style (17.11).
   says "in EVERY variable of EVERY process".
 - Source: /code-review, confirmed by reading (not run)
 - Outcome: open
+- At 055b38c: still present at `tests/test_restart_processes.py:85`;
+  `tests/test_restart_mpi.py:167`, `:174`, `:380`;
+  `pws_phoenix/process.py:448`, `:473-477`; `_check_budgets` is at
+  `pws_phoenix/model.py:695`. The name pins are at
+  `tests/test_restart_processes_ag.py:185-186`, `:200`, `:207-208`
+  and `tests/test_restart_flow_graph.py:108`. New since the merge:
+  the three supplied-state tests hand over the accumulators (they
+  supply `get_restart_variables()`) and compare `get_var_names()`,
+  so they leave them out of the comparison in the same way
+  (`tests/test_restart_processes_ag.py:314`, `:424`, `:558`).
 
 ### 17.4 `test_flags_are_variables_only` cannot fail, and both registry guards check whichever classes the session has created so far
 
@@ -245,6 +305,8 @@ then comments and style (17.11).
 - Source: /code-review (two candidates, merged); the note of
   slice 16
 - Outcome: open
+- At 055b38c: still present at `tests/test_restart.py:324-351`
+  (holds); `pws_phoenix/process.py:321-323`, `:465-477`.
 
 ### 17.5 In `toy_run` a failure on rank 0 alone leaves the other ranks in `comm.Barrier()`; the module docstring says this cannot happen
 
@@ -280,6 +342,8 @@ then comments and style (17.11).
   method to raise would.
 - Source: /code-review, confirmed by reading (not run)
 - Outcome: open
+- At 055b38c: still present; `tests/test_restart_mpi.py` is
+  unchanged.
 
 ### 17.6 No restart test reads what a warm-started run writes as output
 
@@ -308,6 +372,12 @@ then comments and style (17.11).
     passes `test_stream_starts_at_resume`.
 - Source: /code-review (two candidates, merged)
 - Outcome: open
+- At 055b38c: still present; `tests/test_restart_mpi.py` is
+  unchanged, and `output_serial_zarr` is still in none of the four
+  serial files (grep). 2.1 is still present (see its line). New
+  since the merge, not read: `tests/test_time_window_mpi.py:283-303`
+  warm-starts a `ModelMPI` inside a time window; whether it reads
+  the warm run's output was not checked.
 
 ### 17.7 Under MPI the restart tests cover float64 state of the toys and of groundwater, written by MPI and read by both
 
@@ -363,6 +433,13 @@ then comments and style (17.11).
   no MPI counterpart where the MPI code differs); the notes of
   slices 3 and 16
 - Outcome: open
+- At 055b38c: still present; `tests/test_restart_mpi.py` is
+  unchanged. `ModelMPI.write_restart` is at
+  `pws_phoenix/model.py:2630` (the shared-name `continue` at
+  `:2656`, the units line at `:2665`, the `NotImplementedError` at
+  `:2674-2676`, the docstring sentence at `:2637`); the serial write
+  is `:1544`. `docs/PORTS.md:487` still says "(tested)". The serial
+  restart-with-units test is `tests/test_units_check.py:395`.
 
 ### 17.8 Guards of the restart and initial-state code with no test showing that they raise
 
@@ -420,6 +497,20 @@ then comments and style (17.11).
   not.
 - Source: coverage, checklist T (a guard with no test)
 - Outcome: open
+- At 055b38c: still present in serial: the four quoted raises are at
+  `pws_phoenix/model.py:1621-1645` and a phrase of each is in no
+  serial test (grep); `len(found) != 1` is at `:1579`, still tested
+  with an empty directory only (`tests/test_restart.py:131`); the
+  `set_restart_state` call is `:1620` and the base method
+  `pws_phoenix/process.py:493`. Under MPI one of the four raises of
+  `_peek_restart_resume_index` (`:2593-2628`) has a test since
+  023239d: a state time that is not on the model's time axis
+  (`tests/test_time_window_mpi.py:88`, caught by hand in a fixture).
+  The other MPI guards the finding lists still have none;
+  `pytest.raises` in the MPI files is as under 16.2. New since the
+  merge: `Model.reset()` and `set_parameters()` raise on a
+  warm-started model (`pws_phoenix/model.py:1363-1366`), tested at
+  `tests/test_init_replay.py:489-491`.
 
 ### 17.9 Classes and configurations that no restart test runs
 
@@ -461,6 +552,17 @@ then comments and style (17.11).
     resumes from that, which is what a run in segments does.
 - Source: checklist T; the notes of slices 6, 10 and 12
 - Outcome: open
+- At 055b38c: still present for the first, second and fourth
+  bullets (`tests/test_restart_processes.py:10-18`,
+  `tests/test_restart_flow_graph.py:18-25` hold; the Ag docstring is
+  `tests/test_restart_processes_ag.py:1-22`). The third bullet is
+  changed by aaa8862: the coupled pair now crosses the one change
+  date of the dynamic `ag_frac`, resumed on that step by SUPPLIED
+  state (`test_runoff_soilzone_ag_chain_dynamic_ag_frac`,
+  `tests/test_restart_processes_ag.py:454-564`). No test crosses it
+  through `write_restart` and `restart_read`:
+  `test_runoff_soilzone_ag_chain` (`:212-247`) still runs the static
+  `ag_frac`.
 
 ### 17.10 Supplied initial state is tested on the toys; on the ports only three variables are ever supplied, each whole and on its own
 
@@ -501,6 +603,18 @@ then comments and style (17.11).
     `np.shares_memory` would also catch a view (16.10).
 - Source: the notes of slices 7-11 and 13; checklist T
 - Outcome: open
+- At 055b38c: still present for the nine NHM ports and the graph
+  (`tests/test_restart.py:150-321` and the other cited lines hold).
+  Changed by aaa8862 for the Ag family: the three new tests supply
+  EVERY restart variable of `PRMSRunoffAg`, `PRMSSoilzoneAgObsET`
+  and the coupled pair under its own name, the soil zone's group
+  and runoff's depression variables among them, whole
+  (`tests/test_restart_processes_ag.py:306-309`, `:411-414`,
+  `:519-525`). No test supplies part of a port's group. Of the
+  findings in the second bullet, 8.3 and 10.1 are fixed (see their
+  lines); the others had no change. `CLAUDE.md` now names one known
+  gap, StarfitDailyFlowNode's first substep; a grep for a test that
+  pins it was not made.
 
 ### 17.11 Comments and docstrings that do not match the code, duplicated setup, style
 
@@ -564,6 +678,20 @@ then comments and style (17.11).
       awk).
 - Source: /code-review (items 4-7), checklist T
 - Outcome: open
+- At 055b38c: still present; items 1, 2, 3, 8, 9 as written. Lines
+  that moved or changed:
+  - Item 4: the four lines of `tests/test_restart.py` hold.
+  - Item 5: the package class is at
+    `pws_phoenix/prms_translate/assemble.py:83`.
+  - Item 6: `tests/conftest.py:203-208`; `_dynamic_ag_frac` is
+    `tests/test_restart_processes_ag.py:153-176`. New since the
+    merge: the three supplied-state tests each define their own
+    `make_model` with the same `Discretization` lines (`:275-293`,
+    `:387-405`, `:491-512`).
+  - Item 7: `sys.path.insert` is at
+    `tests/test_restart_processes_ag.py:156`, `sys.path.append` at
+    `:31`.
+  - Item 10 was not counted again for the 304 new lines.
 
 ## Code findings of slices 1, 3, 5-13: why did no test catch this?
 

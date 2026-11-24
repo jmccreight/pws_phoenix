@@ -130,6 +130,13 @@ Done:
   by reading). Fourteen test files that bear on slices 1 to 4 are
   new since the review and were read by no slice; the file's header
   lists them.
+- `17_tests_restart.md`: 6 still present as written, 5 with a part
+  fixed or changed (17.2, 17.9, 17.10: aaa8862's three Ag tests
+  that restart by supplied state on a step where `ag_frac` changes;
+  17.8: one MPI restart raise has a test, 023239d; 17.11: lines),
+  none fixed. `tests/test_init_replay.py` and the restart leg of
+  `tests/test_time_window_mpi.py` are new and were read by no
+  slice.
 
 A finding's `Outcome:` line is left as it was; the re-check does
 not close a finding.
