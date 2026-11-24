@@ -80,6 +80,41 @@
   says a test "cannot fail" rests on reading and is marked "not
   run". Statements about text in the tests come from text scans
   (grep), listed with the finding.
+- Re-checked 2026-11-24 against 055b38c (step 0a of `FIX_PLAN.md`):
+  the `At 055b38c:` line under each finding gives the result and the
+  line numbers in the merged code. Every other line number in this
+  file is from before the merge, the three sections after the
+  findings included. Nothing was run, and `coverage_serial.txt` is
+  of the code before the merge: "has no test" below rests on text
+  scans (grep) for a phrase of each message.
+  - Unchanged since e33e217 (11 of the 18 files):
+    `test_model_contract_graph.py`, `test_model_step.py`,
+    `test_output_finalize.py`, `test_process_fields.py`,
+    `test_ref_behaviors.py`, `test_time.py`, `test_two_grid.py`,
+    `test_two_grid_mpi.py`, `test_up_low_regression.py`,
+    `test_up_low_regression_mpi.py`, `test_benchmark_coverage.py`.
+  - Changed with no line shift: `test_budget.py`,
+    `test_budget_mpi.py`, `test_input_spec.py`, `test_units.py`
+    (annotations and the hook's name, b2fab60 and 2d58f37).
+  - `test_discretization.py`: lines up to `:144` hold; from old
+    `:148` on add 69 (a new class `TestInitHooks`, 2d58f37).
+  - `test_units_check.py`: lines up to `:123` hold; the rest was
+    rewritten by 023239d (inputs are converted in the one-step
+    buffer) and is located by test name.
+  - `test_units_check_mpi.py`: old `:5` to old `:158` add 1; the
+    rest is located by test name (023239d).
+  - Test files that are new since the review, bear on this slice's
+    code and were read here only where a finding needed it:
+    `test_bad_build.py`, `test_bad_build_mpi.py`, `test_dim_order.py`,
+    `test_input.py`, `test_maps.py`, `test_time_window.py`,
+    `test_time_window_mpi.py`, `test_window_depth_mpi.py`,
+    `test_transposed_stream_mpi.py`, `test_no_output_mpi.py`,
+    `test_parameters_in_process_dict_mpi.py`,
+    `test_numba_threads.py`, `test_init_replay.py`,
+    `test_environment_files.py`. No slice reviewed them.
+  - Result: of 17 findings, 1 is fixed (16.1); 5 are still present
+    with a part fixed or changed (16.2, 16.3, 16.9, 16.12, 16.17);
+    11 are still present as written.
 
 Findings are ordered by consequence: first the tests that pass for
 a reason other than the one they name (16.1, 16.4-16.8), with the
@@ -133,6 +168,23 @@ slice does not reach (16.9-16.16); then comments and style (16.17).
 - Source: coverage, checklist T (a test that cannot fail for the
   reason it names)
 - Outcome: open
+- At 055b38c: fixed by 023239d, with the fix of 2.4. By reading;
+  the coverage report was not made again.
+  - `Input.__init__` takes `.values` only on an array in memory
+    (`pws_phoenix/data_io.py:160-163`), so the `file` half of
+    `test_model_regression` now reads one row per step through the
+    lazy branch of `Input.advance` (`:201-204`).
+  - `load_all` is named by three test files:
+    `tests/test_units_check.py:257`, `tests/test_dim_order.py:83`,
+    `tests/test_input.py:68`.
+  - `test_convert_file_input` (`tests/test_units_check.py:228-260`)
+    now asserts that the input stays on disk
+    (`assert not model.inputs_dict["forcing_up"].data.variable._in_memory`)
+    and that `load_all` gives the same answers. The rule in
+    `CLAUDE.md` changed with it: an input is converted in the
+    one-step buffer.
+  - The `convertible` argument of `units.reconcile` is gone, so the
+    third bullet no longer applies.
 
 ### 16.2 No guard of `ModelMPI._build` has a test, except the units checks; the rule on a `parameter` on `time` is one of them
 
@@ -173,6 +225,24 @@ slice does not reach (16.9-16.16); then comments and style (16.17).
   MPI case calls `ModelMPI.step(None, DT)` on the class.
 - Source: checklist T (a guard with no test showing that it raises)
 - Outcome: open
+- At 055b38c: still present for seven of the eight raises; the Map
+  that targets the distributed grid has a test since 5e3c6f8
+  (`tests/test_bad_build_mpi.py:146`). The eight, in the order of
+  the consequence: `pws_phoenix/model.py:1911-1917` (a `parameter`
+  on `time`), `:1892-1897`, `:2131-2135`, `:2150-2155`,
+  `:2213-2217`, `:2372-2376` (tested), `:2379-2382`, `:2392-2396`.
+  `pytest.raises` is in two places in `tests/*_mpi.py`
+  (`tests/test_units_check_mpi.py:178`, `:220`). New since the
+  merge: the new MPI files catch a raise by hand inside a module
+  fixture and assert on the message. They cover guards added after
+  the review: a store with no `output_var_names` and a streamed name
+  with no NetCDF store (`tests/test_no_output_mpi.py:85-89`), a
+  parameter given twice or as a path
+  (`tests/test_parameters_in_process_dict_mpi.py:188`, `:194`), a
+  bad `mpi_window_steps` (`tests/test_bad_build_mpi.py:140`), a file
+  with no grid coordinate
+  (`tests/test_mpi_model_from_translation_mpi.py:429`).
+  `ModelMPI.run` is at `:2455`; `n_steps=` is in no test (grep).
 
 ### 16.3 Twelve guards of the serial path have no test showing that they raise
 
@@ -224,6 +294,21 @@ slice does not reach (16.9-16.16); then comments and style (16.17).
 - Source: coverage, checklist T (a guard with no test showing that
   it raises)
 - Outcome: open
+- At 055b38c: still present for eleven of the twelve; an output
+  variable that no process owns
+  (`pws_phoenix/data_io.py:387-389`) has a test since 72bbbbd
+  (`tests/test_bad_build.py:91`). The eleven, in the order of the
+  list: `pws_phoenix/model.py:212`, `:943`, `:1025`; `:1091`,
+  `:1098`, `:1115`, `:1125`, `:1140`; `:1242`;
+  `pws_phoenix/data_io.py:354`; `pws_phoenix/maps.py:232`;
+  `pws_phoenix/discretization.py:85`; `pws_phoenix/units.py:276`.
+  The warning for a missing `time_chunk_size` is at
+  `pws_phoenix/model.py:220-224`. `tests/test_two_grid.py:99-115`
+  holds; the Map units test is `tests/test_units_check.py:464`.
+  New since the merge: `tests/test_input.py:107`, `:112` test a
+  different raise, of an `Input` that is not on `time` and one
+  grid dim (`pws_phoenix/data_io.py:152`), not the one at
+  `pws_phoenix/model.py:1025`.
 
 ### 16.4 The buffer-sharing checks compare a dataset variable with itself, and the MPI probe reads `_obj`, not the `_refs` the kernels use
 
@@ -273,6 +358,9 @@ slice does not reach (16.9-16.16); then comments and style (16.17).
   `self._refs[name].ctypes.data` to the probe's set. Not run.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present; the three test files are unchanged and
+  `pws_phoenix/process.py:332-335`, `:360-363` hold. The rebind is
+  at `pws_phoenix/model.py:2514-2515`.
 
 ### 16.5 The conversion of a parameter at the Model boundary is checked through its attrs in serial and not at all under MPI: the converted parameter is read by no kernel
 
@@ -305,6 +393,14 @@ slice does not reach (16.9-16.16); then comments and style (16.17).
   with `"convert"`, and none builds twice from one dataset.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `tests/test_units_check.py:213-225`
+  and `tests/test_units_check_mpi.py:134-159`. The loops that pass
+  parameters to `units.reconcile` are at
+  `pws_phoenix/model.py:948-956` and `:2170-2179`. `units_patch` is
+  at `tests/test_units_check.py:189`, `:360`, both still with
+  `"check"`. New since the merge: the check on `forcing_up` now
+  asserts that the caller's array is NOT converted (`:218-223`,
+  023239d); the assert on `param_up_0` is as quoted (`:225`).
 
 ### 16.6 `test_finalized_output_is_silent` cannot fail on the warning it guards against, and the unfinalized test does not meet the case of finding 2.2
 
@@ -344,6 +440,9 @@ slice does not reach (16.9-16.16); then comments and style (16.17).
     not caught.
 - Source: /code-review (the first point), checklist T
 - Outcome: open
+- At 055b38c: still present; `tests/test_output_finalize.py` is
+  unchanged. `Output.__del__` is at `pws_phoenix/data_io.py:472`
+  (`self._finalized = True` at `:470`).
 
 ### 16.7 `tests/test_units_check_mpi.py` runs its collective calls inside the test bodies, and `assert all(comm.allgather(True))` cannot fail
 
@@ -371,6 +470,13 @@ slice does not reach (16.9-16.16); then comments and style (16.17).
   files state.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at
+  `tests/test_units_check_mpi.py:145-159`, `:178-203`, `:219-246`
+  (`comm.allgather(True)` at `:189`, `:230`). New since the merge:
+  the renamed `test_streamed_input_converted` (`:163`, 023239d) now
+  also builds, runs and finalizes a model in its body after the
+  `allgather` (`:191-198`), so it holds more collective calls than
+  the test the finding quotes.
 
 ### 16.8 `Model.input_spec` is never compared with what assembly resolves; four of its branches are unrun, and the "partition" assert checks less than its comment says
 
@@ -412,6 +518,11 @@ slice does not reach (16.9-16.16); then comments and style (16.17).
     grid's processes would do what the comment says.
 - Source: /code-review (the third point), coverage
 - Outcome: open
+- At 055b38c: still present; the lines of
+  `tests/test_input_spec.py` hold. `input_spec` is
+  `pws_phoenix/model.py:295-507`; the four branches were located by
+  name, not line by line (the `required_initial_state` branch is
+  `:428-431`, the parameter with a derivation `:413-416`).
 
 ### 16.9 `config.load_model_yaml` is tested only under `mpirun`, through one yaml
 
@@ -436,6 +547,16 @@ slice does not reach (16.9-16.16); then comments and style (16.17).
   This confirms the slice 4 note.
 - Source: coverage, checklist T
 - Outcome: open
+- At 055b38c: still present for a whole model:
+  `tests/test_two_grid_mpi.py:124-161`, `:178-181` is still the only
+  test that loads processes and control from a yaml. Fixed in part
+  by 176480b: `tests/test_maps.py:158-187` loads a yaml with no
+  processes in the serial sweep, for a Map's `weights:` given
+  inline, as a full matrix in a file and as nonzero entries in a
+  file, and for the new raise at `pws_phoenix/config.py:112`. Still
+  reached by no test: the body of `_load_discretizations`, a
+  `restart_read`, and the two raises (`pws_phoenix/config.py:159`,
+  `:180`).
 
 ### 16.10 The lazy-file case of `test_ref_behaviors.py` asserts `is not`, which cannot tell a copy from a second view of one array; nothing pins alignment by label
 
@@ -466,6 +587,8 @@ slice does not reach (16.9-16.16); then comments and style (16.17).
   answered.
 - Source: checklist T (a test that cannot fail)
 - Outcome: open
+- At 055b38c: still present; `tests/test_ref_behaviors.py` is
+  unchanged.
 
 ### 16.11 The budget tests: one term per component, one leaking rank, `budget_rtol` never set, the reported positions never read
 
@@ -507,6 +630,8 @@ slice does not reach (16.9-16.16); then comments and style (16.17).
     module constants; `assert N_TIME >= 1` is true by definition.
 - Source: checklist T; the fifth point from /code-review
 - Outcome: open
+- At 055b38c: still present; the cited lines of both files hold.
+  `budget_rtol` is still in no test (grep).
 
 ### 16.12 `test_units.py` checks that each vocabulary expression parses, not what it means; no test compares two declarations of one name; the registry walk can miss a package class
 
@@ -556,6 +681,18 @@ slice does not reach (16.9-16.16); then comments and style (16.17).
     the silent replacement.
 - Source: checklist T; the fourth point from /code-review
 - Outcome: open
+- At 055b38c: still present at `tests/test_units.py:92-97`,
+  `:132-154`; `tests/test_units_check.py:108-119`;
+  `pws_phoenix/process.py:323`. The package's `HumidityCarrier` is
+  at `pws_phoenix/prms_translate/assemble.py:83`; the three test
+  classes of that name and the two other registry walks are where
+  the finding says. The third bullet is fixed in part by 023239d:
+  two consumers that declare different units for one SUPPLIED input
+  now raise at build, with a test
+  (`test_consumers_declaring_different_units_raise`,
+  `tests/test_units_check.py:314`). Two declarations of a
+  parameter, and a consumer against the process that produces the
+  input, are still compared by no test (see the line under 3.16).
 
 ### 16.13 What the toy regressions cannot show
 
@@ -601,6 +738,14 @@ slice does not reach (16.9-16.16); then comments and style (16.17).
 - Source: checklist T (a comparison of only some variables, time
   steps)
 - Outcome: open
+- At 055b38c: still present for the three files the finding names
+  (all unchanged); `tests/conftest.py:244`, `:321-322`. New since
+  the merge: toy tests that were not read for this re-check may
+  bear on the last bullet and on the uneven blocks:
+  `tests/test_dim_order.py` (inputs on `(grid, time)`),
+  `tests/test_time_window.py`, `tests/test_time_window_mpi.py`,
+  `tests/test_window_depth_mpi.py`,
+  `tests/test_transposed_stream_mpi.py`.
 
 ### 16.14 `test_time.py` has no value for `current_epiweek` and no case of a time axis the class should refuse
 
@@ -623,6 +768,8 @@ slice does not reach (16.9-16.16); then comments and style (16.17).
   (`pws_phoenix/clock.py:111`) is unrun.
 - Source: checklist T
 - Outcome: open
+- At 055b38c: still present; `tests/test_time.py` and
+  `pws_phoenix/clock.py` are unchanged.
 
 ### 16.15 The contract-graph tests assert substrings of the text; a sub-model is never drawn
 
@@ -650,6 +797,8 @@ slice does not reach (16.9-16.16); then comments and style (16.17).
   slice 4 note.
 - Source: coverage, checklist T
 - Outcome: open
+- At 055b38c: still present; `tests/test_model_contract_graph.py`
+  and `pws_phoenix/model_contract_graph.py` are unchanged.
 
 ### 16.16 `topological_order` is tested for a valid order, not for pywatershed's order
 
@@ -676,6 +825,9 @@ slice does not reach (16.9-16.16); then comments and style (16.17).
   cycle).
 - Source: checklist T
 - Outcome: open
+- At 055b38c: still present at `tests/test_discretization.py:230-243`;
+  `pws_phoenix/discretization.py:156-161` holds. `topological_order`
+  is still called by no test outside this file (grep).
 
 ### 16.17 Comments and docstrings that do not match the code, duplicated setup, style
 
@@ -733,6 +885,17 @@ slice does not reach (16.9-16.16); then comments and style (16.17).
      (3), counted with awk.
 - Source: /code-review (items 5, 6, 8), checklist T
 - Outcome: open
+- At 055b38c: still present; every cited line holds. Two items
+  changed:
+  - Item 3: `writeable` is still asserted for parameters only (the
+    new `tests/test_init_replay.py` included). An input is now
+    compared with the supplied array by `np.shares_memory` in
+    `tests/test_dim_order.py:146` and `tests/test_time_window.py:98`
+    (dbf9c41, 023239d).
+  - Item 5: the hook of `test_discretization.py`'s toy is now
+    `init_from_params` (`:54`), and it still writes through
+    `self._obj[name].values`. The new toys in that file
+    (`HookOrderToy`, `:148-165`) use `self._refs`.
 
 ## Code findings of slices 1-4: why did no test catch this?
 

@@ -121,6 +121,15 @@ Done:
   `coverage_serial.txt` is of the code before the merge (15.3).
   `docs/design_description.md:1419` still says the keys are pinned
   for macos-arm64 only (15.11).
+- `16_tests_framework.md`: 11 still present as written, 5 with a
+  part fixed or changed (16.2: one of eight `ModelMPI._build` raises
+  has a test, 5e3c6f8; 16.3: one of twelve serial raises has a test,
+  72bbbbd; 16.9: a yaml's Map weights are loaded in the serial
+  sweep, 176480b; 16.12: two consumers of one supplied input are
+  compared, 023239d; 16.17: two items), 1 fixed by 023239d (16.1,
+  by reading). Fourteen test files that bear on slices 1 to 4 are
+  new since the review and were read by no slice; the file's header
+  lists them.
 
 A finding's `Outcome:` line is left as it was; the re-check does
 not close a finding.
