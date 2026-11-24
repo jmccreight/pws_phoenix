@@ -88,6 +88,8 @@ Done:
   by reading. 8.5 is fixed as a logged departure from pywatershed,
   and no test or run reaches rain on an HRU whose `ag_frac`
   changes.
+- `09_soilzone.md`: 8 still present as written, none fixed (no
+  kernel line changed; the kernels are 26 lines lower in the file).
 
 A finding's `Outcome:` line is left as it was; the re-check does
 not close a finding.

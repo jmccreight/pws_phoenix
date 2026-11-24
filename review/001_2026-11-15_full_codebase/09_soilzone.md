@@ -40,6 +40,19 @@
   `docs/MAINTENANCE.md`, `docs/PORTS.md:220-224`,
   `tests/test_kernel_units.py:560-661`, `coverage_serial.txt:93`.
 - Nothing was run. Every consequence below is from reading.
+- Re-checked 2026-11-23 against 055b38c (step 0a of `FIX_PLAN.md`):
+  the `At 055b38c:` line under each finding gives the result and the
+  line numbers in the merged code. Every other line number in this
+  file is from before the merge. What develop changed in
+  `prms_soilzone.py`: `initialize()` is now `init_from_params()`
+  (`:973-1056`: the derived parameters and the parameter checks)
+  and `init_state(time)` (`:1058-1172`: the zero list, the starting
+  storages and their clamps) (2d58f37, 2ce694b); the two kernels
+  are compiled `parallel=True` (60d4c90). No kernel line changed.
+  For a line from old `:58` to old `:970` add 1; for a line from
+  old `:1136` on (both kernels, both `calculate` methods, the full
+  class) add 26; the lines between are the two hooks. Result: 8
+  still present as written, none fixed.
 
 ## Findings
 
@@ -89,6 +102,11 @@
   (`pywatershed/hydrology/prms_soilzone.py:1130-1144`).
 - Source: /code-review, confirmed by the read
 - Outcome: open
+- At 055b38c: still present at `prms_soilzone.py:1385-1396` (the
+  same lines at `:1842-1853`); the conserving block at
+  `:1311-1316`. The ledger entry starts at `docs/MAINTENANCE.md:88`
+  and its sentence "The mass budget stays closed" is at `:107-108`.
+  Still no `check_initial_state` in the file.
 
 ### 9.2 `soil_lower` is a restart variable that must be supplied with `soil_moist` and `soil_rechr`, and nothing checks that the three agree
 
@@ -133,6 +151,10 @@
   group exists and still admits the inconsistent case.
 - Source: /code-review, confirmed by the read
 - Outcome: open
+- At 055b38c: still present at `prms_soilzone.py:776-783`,
+  `:948-951` (the comment now names `init_state()`), the clamps in
+  `init_state` at `:1127-1137`, `:1158`, `advance` at `:1182`,
+  `:1438`, `:1482`; `prms_runoff.py:1435`.
 
 ### 9.3 On an HRU that is not LAND, two paths take water out of the capillary reservoir and put it in no store and no flux
 
@@ -200,6 +222,12 @@
 - Source: /code-review, confirmed by the read; checklist B (an
   upstream quirk kept without a comment)
 - Outcome: open
+- At 055b38c: still present at `prms_soilzone.py:1297-1317`,
+  `:1349-1372`, `:1440-1467` (the same at `:1754-1774`,
+  `:1806-1829`, `:1897-1924`); the budget comment at `:924-927`;
+  `# For swales` at `:1456` and `:1913`. `docs/PORTS.md:220-224`
+  holds. What the finding says of `initialize()` is now in
+  `init_from_params()`.
 
 ### 9.4 `infil_hru / hru_frac_perv` divides by zero on an HRU with no pervious area
 
@@ -224,6 +252,9 @@
 - Source: /code-review; checklist B (an upstream quirk kept without a
   comment)
 - Outcome: open
+- At 055b38c: still present at `prms_soilzone.py:1294`, `:161` (the
+  same at `:1751`). `init_from_params()` has no check of
+  `hru_frac_perv`.
 
 ### 9.5 The test on `pref_flow_infil_frac` is `!= 0.0` where pywatershed has `> zero`; `_pref_flow_flag` is computed and passed and never read
 
@@ -263,6 +294,10 @@
 - Source: /code-review, extended by the read; checklist B (order of
   operations differs from pywatershed)
 - Outcome: open
+- At 055b38c: still present at `prms_soilzone.py:1297`, `:1754`;
+  `:558-563`, `:1049-1051`, `:1261`, `:1567`, `:1719`; `:1437`,
+  `:1894`. The check that lets nan through is at `:1005-1006`, in
+  `init_from_params()`.
 
 ### 9.6 `hru_frac_perv` is written by runoff's `initialize()` and again by the soil zone's; the later one wins, and a mixed pair of variants gives no error
 
@@ -313,6 +348,14 @@
   instance.
 - Source: /code-review, confirmed by the read
 - Outcome: open
+- At 055b38c: still present at `prms_soilzone.py:504-511`,
+  `:957-971`, `:1618-1635`; runoff's writes are at
+  `prms_runoff.py:1348` (core) and `:2009`
+  (`PRMSRunoff._pervious_area_from_params`); the Model's hook loop
+  is `Model._run_initialize_hooks`, `model.py:722`. Both processes
+  now write the field in `init_from_params()`. PRMSRunoffAg, where
+  the field is a per-step variable since aaa8862, belongs to slice
+  10.
 
 ### 9.7 The module docstring lists as "Deliberately NOT ported" things the file and its sibling have
 
@@ -341,6 +384,9 @@
     prefix only, so the tests are not affected (as in slice 8).
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `prms_soilzone.py:9-10` (holds),
+  `:59-62`, `:194-195`; `budgets` at `:946` and `:1612`;
+  `restart=True` still on five fields.
 
 ### 9.8 The PRMSSoilzone kernel and its `calculate` repeat the NoDprst ones to change two expressions
 
@@ -368,6 +414,9 @@
   per-step zero arrays. Cleanup only (the same as 7.11 and 8.10).
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `prms_soilzone.py:1271-1494` and
+  `:1725-1951`; `:1498-1569` and `:1955-2028`; the two differing
+  expressions at `:1736-1741` and `:1935`.
 
 ## Checklist B, item by item
 
