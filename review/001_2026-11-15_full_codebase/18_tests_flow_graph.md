@@ -71,6 +71,36 @@
   whether it then fails, and no data file was read: a finding that
   depends on a data value says "not read" and names the run that
   would settle it (the last section).
+- Re-checked 2026-11-24 against 055b38c (step 0a of `FIX_PLAN.md`):
+  each finding has an `At 055b38c:` line under its `Outcome:` line.
+  Every other line number in this file is from before the merge
+  (e33e217). Read-only git commands (`git diff e33e217 055b38c`,
+  `git log`, `git grep`) and direct reads. Nothing was run.
+  - Five of the six test files are unchanged:
+    `test_flow_graph.py`, `test_mixed_channel_starfit.py`,
+    `test_obsin_source_sink_nodes.py`,
+    `test_starfit_daily_parity.py`, `test_starfit_flow_node.py`.
+  - `tests/test_flow_graph_build.py` (176480b: `pad_weights` in its
+    sparse form; b2fab60: `assert dis is not None` in five tests):
+    old `:24` to old `:61` add 1; old `:62` to old `:78` add 2; old
+    `:79` to old `:118` add 3; old `:119` to old `:152` add 4; old
+    `:153` to old `:303` add 10; from old `:304` on add 11.
+  - The package files cited: `flow_graph.py` holds up to `:475`
+    (2d58f37 split `initialize` into `allocate` `:476`,
+    `init_from_params` `:489`, `init_state` `:498`);
+    `flow_graph_build.py` old `:59` to old `:114` add 1, from old
+    `:124` on add 20 (176480b); `obsin_flow_node.py` holds up to
+    `:107`; the three
+    STARFIT files changed only by the rename of `initialize_type` to
+    `init_from_params_type`, and their line numbers hold.
+  - `docs/PORTS.md`: old `:581-582` is now `:596`, old `:277` is now
+    `:279`.
+  - New since the review and read by no slice:
+    `tests/test_init_replay.py:876`
+    (`test_ucb_starfit_graph_replays`), the one new test that builds
+    a graph. Read here by `git grep` only.
+  - Result: 9 still present as written (lines moved in 18.5, 18.7
+    and 18.9), none fixed, none changed in part.
 
 The six files have one must-fail test of a logged departure
 (`test_budget_detects_last_substep_harvest`), hand-typed answers for
@@ -142,6 +172,13 @@ the slice does not reach (18.6-18.8); then comments and style
 - Source: /code-review (two candidates, merged); the read (the size
   of the request)
 - Outcome: open
+- At 055b38c: still present at `tests/test_starfit_flow_node.py:129-131`,
+  `:202-212`, `:306-336` (the file is unchanged) and
+  `pws_phoenix/hydrology/starfit_source_sink_flow_node.py:88-103`
+  (unchanged lines; `+ sink_source_sub` is still at
+  `pws_phoenix/hydrology/starfit_flow_node.py:225`). That `:90` and
+  `:94` never run is from `coverage_serial.txt`, which is of the
+  code before the merge; neither the kernel nor the test changed.
 
 ### 18.2 The STARFIT types are compared with a reference only as isolated outlets in three of six configurations; the hourly type at 24 substeps and the daily type in cfs have no value check
 
@@ -199,6 +236,16 @@ the slice does not reach (18.6-18.8); then comments and style
     restart tests run them too).
 - Source: /code-review (the daily type in cfs); the read
 - Outcome: open
+- At 055b38c: still present at `tests/test_starfit_flow_node.py:153-158`,
+  `tests/test_starfit_daily_parity.py:45-46`, `:107-113`, `:126-127`,
+  `:156-161`, `tests/test_mixed_channel_starfit.py:164-171`,
+  `:261-290` (the three files are unchanged). The kernel lines hold:
+  `pws_phoenix/hydrology/starfit_daily_flow_node.py:117`, `:132`;
+  `pws_phoenix/hydrology/starfit_flow_node.py:270-301`. New since
+  the merge: `test_ucb_starfit_graph_replays`
+  (`tests/test_init_replay.py:876`) runs the hourly and the daily
+  type in the ucb graph; by its docstring it compares a run with its
+  own replay, not with a reference, so the table is unchanged.
 
 ### 18.3 The obsin type runs only with an inflow that is the same on every substep: the latch is untested, and pywatershed's test against PRMS answers has no counterpart
 
@@ -249,6 +296,17 @@ the slice does not reach (18.6-18.8); then comments and style
     carry into the next day (10 cfs on day 2 after 25 on day 1).
 - Source: /code-review (the latch); the read (pywatershed's test)
 - Outcome: open
+- At 055b38c: still present at
+  `tests/test_obsin_source_sink_nodes.py:119-129`,
+  `tests/test_flow_graph.py:12-18`, `:124-129`, `:200-202` (both
+  files unchanged) and `pws_phoenix/hydrology/obsin_flow_node.py:55-60`.
+  `tests/prms_oracle.toml` still pins five drb answer sets (`:17` to
+  `:33`) and none of `nhm_obsin.control`; "NOT yet wired: sf_data" is
+  now at `docs/PORTS.md:596`. New since the merge: the test data are
+  the repo's own `test_data/` (f5312c0, f00c409), and a text search
+  of `test_data/generate/` for "obsin" finds nothing, so whether
+  `drb_2yr/output_nhm_obsin` and the gage observations are still
+  among the test data is not checked.
 
 ### 18.4 Comparisons of one variable, of the last step, or of time means
 
@@ -299,6 +357,12 @@ the slice does not reach (18.6-18.8); then comments and style
      last step: the last day of the run.
 - Source: /code-review (item 4); the read
 - Outcome: open
+- At 055b38c: still present at `tests/test_flow_graph.py:216`,
+  `:268-273`, `:282-294`, `tests/test_starfit_flow_node.py:73`,
+  `:266-273`, `:296-304`, `:315-336` (both files unchanged) and
+  `pws_phoenix/flow_graph.py:342-345`. A text search of `tests/` for
+  `"outflows"` still finds nothing; `tests/test_prms_channel.py` is
+  unchanged.
 
 ### 18.5 Assertions that cannot fail, or that check less than their text says
 
@@ -364,6 +428,13 @@ the slice does not reach (18.6-18.8); then comments and style
      (`lake_release`, `lake_spill`).
 - Source: /code-review (items 1, 2, 3, 4, 6, 7); the read
 - Outcome: open
+- At 055b38c: still present. In `tests/test_flow_graph_build.py`
+  item 2 is now at `:140-142`, item 3 at `:324`, and item 7's pin at
+  `:231-244`. The other four files are unchanged:
+  `tests/test_mixed_channel_starfit.py:252`,
+  `tests/test_starfit_flow_node.py:288-292`,
+  `tests/test_flow_graph.py:283-285`,
+  `tests/test_starfit_daily_parity.py:246-257`.
 
 ### 18.6 No test runs a FlowGraph under MPI
 
@@ -390,6 +461,11 @@ the slice does not reach (18.6-18.8); then comments and style
   `tests/test_prms_translate_flow_graph.py` (slice 22).
 - Source: checklist T (a serial test with no MPI counterpart)
 - Outcome: open
+- At 055b38c: still present. `git grep -l -i -e flow_graph -e
+  FlowNode 055b38c -- "tests/*_mpi.py"` finds no file, though
+  develop added MPI test files (the header of `16_tests_framework.md`
+  lists them). The docstring is still at
+  `pws_phoenix/flow_graph.py:49-51`.
 
 ### 18.7 Guards and branches with no test, and one test that asserts the missing guard
 
@@ -433,6 +509,21 @@ the slice does not reach (18.6-18.8); then comments and style
     (`test_errors`, `test_pad_weights`): eight of eight.
 - Source: /code-review; coverage
 - Outcome: open
+- At 055b38c: still present at `pws_phoenix/flow_graph.py:395`,
+  `:419`, `:426`; `pws_phoenix/hydrology/starfit_daily_flow_node.py:246`;
+  `pws_phoenix/hydrology/starfit_flow_node.py:257->259`, `:380`;
+  `pws_phoenix/flow_graph_build.py:395->397` (was `:375->377`);
+  `tests/test_flow_graph_build.py:138-139` (was `:134-135`);
+  `tests/test_flow_graph.py:58-65`, `:313-324`. A text search of
+  `tests/` for a phrase of each of the five messages ("n_substeps
+  must be", "duplicate node type", "declared differently",
+  "requires a sub-daily", a nan `Obs_MEANFLOW_CUMECS`) finds no
+  test. The contract attribute the one tested raise names is now
+  `init_from_params_type` (2d58f37). New since the merge:
+  `pad_weights` also takes a `SparseWeights` (176480b), and its
+  raise on the row count is shown in both forms
+  (`tests/test_flow_graph_build.py:155-156`, `:161-162`), so the
+  splice's guards are still all shown to raise.
 
 ### 18.8 Configurations of the graph that no test runs
 
@@ -472,6 +563,16 @@ the slice does not reach (18.6-18.8); then comments and style
     `"epiweek"` (5.10): no test.
 - Source: checklist T; the notes of slices 5 and 6
 - Outcome: open
+- At 055b38c: still present at `tests/test_flow_graph.py:110-112`,
+  `:138-140` and `tests/test_obsin_source_sink_nodes.py:47-51`,
+  `:188-192` (both files unchanged). The text scans of `n_substeps=`
+  and `io_in_cfs=` under `tests/` give the same lines as at the
+  review: `io_in_cfs=False` at `tests/test_restart_flow_graph.py:212`
+  and `tests/test_starfit_daily_parity.py:110`, `:160`, with STARFIT
+  types alone. New since the merge: `test_ucb_starfit_graph_replays`
+  (`tests/test_init_replay.py:876`) builds the ucb graph once with
+  each STARFIT type, one per graph and three node types in all, so
+  no item of the list is run by it.
 
 ### 18.9 Comments and docstrings that do not match the code, duplicated setup, side effects
 
@@ -525,6 +626,17 @@ the slice does not reach (18.6-18.8); then comments and style
   no value check (18.2). The rest cost a reader time.
 - Source: /code-review (items 2, 8); the read
 - Outcome: open
+- At 055b38c: still present. Item 2 is now at
+  `tests/test_flow_graph_build.py:247-250` (the module docstring is
+  still at `:9-12`); every other item is in an unchanged test file,
+  at the line given. `nor_midpoint_initial_storage` is still at
+  `pws_phoenix/hydrology/starfit_flow_node.py:436` and
+  `tests/test_mixed_channel_starfit.py:150` is still its only use
+  under `tests/`. Item 5's sentence is at
+  `tests/test_flow_graph.py:31`,
+  `tests/test_mixed_channel_starfit.py:45`,
+  `tests/test_starfit_daily_parity.py:24` and
+  `tests/test_starfit_flow_node.py:47`.
 
 ## Code findings of slices 5 and 6: why did no test catch this?
 

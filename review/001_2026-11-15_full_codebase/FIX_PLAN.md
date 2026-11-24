@@ -137,6 +137,14 @@ Done:
   none fixed. `tests/test_init_replay.py` and the restart leg of
   `tests/test_time_window_mpi.py` are new and were read by no
   slice.
+- `18_tests_flow_graph.md`: 9 still present as written, none fixed,
+  none changed in part. Five of the six test files are unchanged;
+  lines moved in `tests/test_flow_graph_build.py` (18.5, 18.7,
+  18.9). Still no FlowGraph under MPI (18.6). One new test builds a
+  graph and was read by no slice: `test_ucb_starfit_graph_replays`
+  (`tests/test_init_replay.py:876`). Not checked: whether the
+  repo's own `test_data/` still holds `drb_2yr/output_nhm_obsin`
+  (18.3).
 
 A finding's `Outcome:` line is left as it was; the re-check does
 not close a finding.
@@ -171,6 +179,26 @@ settle what this slice did not read"). These are the change-one-line
 probes that `PLAN.md` deferred. One script per slice, shown to JLM
 before it is run. A run that refutes a finding sets its outcome to
 `rejected`, with the output as the reason.
+
+Runs the re-check (step 0a) added. They belong to no one slice and
+come before the scripts per slice:
+
+1. A new serial coverage report, of 055b38c. `coverage_serial.txt`
+   is of e33e217, and every "no test reaches this line" of the test
+   slices (checklist T; 15.3, 16.2, 16.3, 17.8, 18.1, 18.7) was
+   re-checked against it plus text searches of `tests/`. The method
+   is that file's lines 1 to 3: run 1 with `NUMBA_DISABLE_JIT=1` and
+   `pytest-cov --cov-branch` on every serial test except
+   `tests/test_kernel_units.py`; run 2 with numba on, that file
+   alone, `--cov-append`. In one process (`-n 0`): the serial suite
+   is on pytest-xdist since 075d8c8. About 9 minutes at the review.
+   `tests/test_up_low_regression.py::test_kernels_jitted` does not
+   pass with numba off, by design. The result goes in a new file
+   beside the old one (proposed name: `coverage_serial_055b38c.txt`),
+   so that the report the findings cite stays as it is.
+2. The mypy pre-commit hook (15.19, Q42).
+3. Whether `--error-for-skips` acts in a pytest-xdist worker
+   (15.12).
 
 ## The groups
 
