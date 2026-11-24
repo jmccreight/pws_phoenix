@@ -46,7 +46,33 @@ For each finding: still present (with its new line), already fixed
 time; the files are independent, so this is the one step where
 agents could be worth their cost (ask JLM first).
 
-Not yet decided: where the result is recorded (question T15).
+Where the result is recorded (T15, answered 2026-11-23): a line
+under each finding, after its `Outcome:` line, and one line in the
+file's header with the counts. The forms:
+
+    - At 055b38c: still present at <file:line>
+    - At 055b38c: fixed by <commit>
+    - At 055b38c: no longer applies (<reason>)
+    - At 055b38c: still present at <file:line>; <part> fixed by <commit>
+
+What the re-check finds beyond a finding's text goes in the same
+line, marked "New since the merge". JLM allowed read-only git
+commands for this step (`git diff`, `git log`, `git blame`,
+`git grep` between e33e217 and 055b38c).
+
+Done:
+
+- `03_model.md`: 16 still present as written, 8 with a part fixed
+  or changed, none fixed whole.
+- `04_config_contract.md`: 10 still present as written, 2 with a
+  part fixed or changed (4.6, 4.12), none fixed.
+- `02_grids_io.md`: 10 still present as written, 3 with a part
+  fixed or changed (2.6, 2.9, 2.14), 2 fixed (2.4 by 023239d, 2.8
+  by 176480b). Q3 rests on the rule that 023239d replaced: it needs
+  rewording or dropping.
+
+A finding's `Outcome:` line is left as it was; the re-check does
+not close a finding.
 
 Findings that develop's commit messages suggest are fixed or
 changed. None is verified:

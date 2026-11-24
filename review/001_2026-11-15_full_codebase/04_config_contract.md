@@ -37,6 +37,22 @@
   executed no project code; it used text scans (grep) only. A finding
   marked "not run" rests on reading how PyYAML, graphviz or mermaid
   behaves and needs a short run to confirm before it is fixed.
+- Re-checked 2026-11-23 against 055b38c (step 0a of `FIX_PLAN.md`):
+  the `At 055b38c:` line under each finding gives the result and the
+  line numbers in the merged code. Every other line number in this
+  file is from before the merge. `pws_phoenix/model_contract_graph.py`,
+  `examples_from_pws/01_multi-process_models.py`,
+  `tests/test_two_grid_mpi.py` and `tests/test_model_contract_graph.py`
+  did not change, so their line numbers hold. `pws_phoenix/config.py`
+  changed in one commit (176480b, the weights loader). Result: 10
+  still present as written, 2 still present with a part fixed or
+  changed (4.6, 4.12), none fixed. New since the merge, for the
+  slice 16 note below: `tests/test_maps.py:158-187` loads a yaml in a
+  serial test (inline weights, both file forms, and the new raise of
+  `_load_weights`), so `config.py` is no longer reached by the MPI
+  test alone; the loop body of `_load_discretizations` and the raise
+  for an unknown process class are still reached by no test (by a
+  text scan for `load_model_yaml` under `tests/`; no coverage run).
 
 Neither file runs inside a time step. `config.py` decides what the
 Model is built from, so its findings come first (4.1-4.6, ordered by
@@ -66,6 +82,9 @@ wrong or unusable pictures. 4.12 collects the late, unnamed errors.
   warm-starts from that other state.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `pws_phoenix/config.py:84-88`,
+  `:172-175` (`restart_read` is read as given at
+  `pws_phoenix/model.py:185-188`, `:1970-1973`, `:2423-2425`)
 
 ### 4.2 A key the loader does not know is dropped without a message; a map's `derivation` cannot be given at all
 
@@ -100,6 +119,11 @@ wrong or unusable pictures. 4.12 collects the late, unnamed errors.
     default grids; whether that raises depends on the model.
 - Source: /code-review, checklist A (an error that passes silently)
 - Outcome: open
+- At 055b38c: still present at `pws_phoenix/config.py:129-131`,
+  `:172`, `:184-188`, and the top level (`:154`, `:172`, `:178`,
+  `:125`). `Map.__init__` takes `derivation=` at
+  `pws_phoenix/maps.py:228`; `input_spec` reads it at
+  `pws_phoenix/model.py:397`
 
 ### 4.3 A key written twice in the yaml is accepted; the last value wins
 
@@ -117,6 +141,7 @@ wrong or unusable pictures. 4.12 collects the late, unnamed errors.
   also supplied). Not run.
 - Source: checklist A (an error that passes silently)
 - Outcome: open
+- At 055b38c: still present at `pws_phoenix/config.py:151`
 
 ### 4.4 The discretizations the loader returns cannot be passed to `ModelMPI` when the yaml lists the distributed grid
 
@@ -142,6 +167,11 @@ wrong or unusable pictures. 4.12 collects the late, unnamed errors.
 - Source: /code-review; checklist A (a serial / MPI difference beyond
   the table)
 - Outcome: open
+- At 055b38c: still present at `pws_phoenix/config.py:125-133`, with
+  `pws_phoenix/model.py:1885-1897`. The docstring (`config.py:5-6`,
+  `:143-145`) and its schema (`:39-41` beside `:52`) are as they
+  were; `tests/test_two_grid_mpi.py:179` still discards the fourth
+  value, and the new `tests/test_maps.py:172` does too
 
 ### 4.5 A discretization entry's `dims` is not compared with its key, and a string is split into letters
 
@@ -163,6 +193,9 @@ wrong or unusable pictures. 4.12 collects the late, unnamed errors.
   - More than one dim is accepted; the Model reads only `dims[0]`.
 - Source: /code-review (the key), checklist A
 - Outcome: open
+- At 055b38c: still present at `pws_phoenix/config.py:132`
+  (`real_dim` at `pws_phoenix/model.py:959`, the raise at
+  `:1020-1028`, `grid_ds.sizes[dd]` at `:1054`)
 
 ### 4.6 `_load_weights` reads the weights file once per map entry, so maps that share a file each hold their own dense matrix
 
@@ -186,6 +219,18 @@ wrong or unusable pictures. 4.12 collects the late, unnamed errors.
   it when the two grids have the same size.
 - Source: /code-review; checklist A (a hidden copy)
 - Outcome: open
+- At 055b38c: still present at `pws_phoenix/config.py:105-111`,
+  `:185` for the read of the file once per map entry and for the
+  discarded dim names (`return da.values`, `:111`); the dense matrix
+  held by each Map after `bind` fixed by 176480b (a Map keeps only
+  the nonzero entries, `pws_phoenix/maps.py:242-246`; see 2.8). What
+  is left: 13 reads of 5 files, a full matrix in memory during each
+  read of a file that holds the full matrix, and 13 separate sets of
+  nonzero entries. The example's yaml still names files that hold
+  the full matrix. New since the merge: the in-code path no longer
+  shares either. A full array passed to several Maps is converted
+  once per Map (`SparseWeights.from_dense`, `maps.py:245`); only one
+  `SparseWeights` object passed to several Maps is shared
 
 ### 4.7 The graph finds a Map's producer by a rule that is not the Model's, and writes `(grid)` as a node when it finds none
 
@@ -227,6 +272,13 @@ wrong or unusable pictures. 4.12 collects the late, unnamed errors.
     (`coverage_serial.txt`).
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at
+  `pws_phoenix/model_contract_graph.py:177-188`, `:200`, `:313`,
+  `:417-421` (file unchanged). `sroff_vol` is still declared only
+  as a mutable input, at
+  `pws_phoenix/hydrology/prms_soilzone.py:631-632`;
+  `Model._resolve_maps` tests the source at
+  `pws_phoenix/model.py:1097` and finds the owner at `:1133-1138`
 
 ### 4.8 Process, grid and input names are written into dot and mermaid without quoting or escaping
 
@@ -256,6 +308,9 @@ wrong or unusable pictures. 4.12 collects the late, unnamed errors.
     label (`:242`).
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at
+  `pws_phoenix/model_contract_graph.py:288`, `:294`, `:299`, `:363`,
+  `:371`, `:383`, `:242` (file unchanged)
 
 ### 4.9 `to_dot` raises a bare `KeyError` for a Map whose target grid hosts no process
 
@@ -276,6 +331,11 @@ wrong or unusable pictures. 4.12 collects the late, unnamed errors.
   subsetting the Maps by hand (`:791-793`).
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at
+  `pws_phoenix/model_contract_graph.py:401`, `:309` (file
+  unchanged). `Model.input_spec` still lists the Maps without
+  comparing them with the processes (`pws_phoenix/model.py:386-400`);
+  the Model's raise on an unused Map is at `:1120-1129`
 
 ### 4.10 A time-varying parameter is recognized by two dim names only
 
@@ -296,6 +356,10 @@ wrong or unusable pictures. 4.12 collects the late, unnamed errors.
   the picture until this tuple is edited.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at
+  `pws_phoenix/model_contract_graph.py:66`, `:124` (file unchanged;
+  `pws_phoenix/processes_concrete.py` unchanged). The Model's raise
+  for a parameter on `time` is at `pws_phoenix/model.py:1905-1917`
 
 ### 4.11 The graph classifies parameters itself instead of reading `input_spec`, and the two can disagree
 
@@ -324,6 +388,11 @@ wrong or unusable pictures. 4.12 collects the late, unnamed errors.
     `pws_phoenix/process.py`.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at
+  `pws_phoenix/model_contract_graph.py:115-132`, `:94-100` (file
+  unchanged). `input_spec`'s rule is at
+  `pws_phoenix/model.py:412-439`; `_dict_of_kind` is at
+  `pws_phoenix/process.py:226`
 
 ### 4.12 Yaml content that is not validated fails late, with errors that do not name it
 
@@ -359,6 +428,14 @@ wrong or unusable pictures. 4.12 collects the late, unnamed errors.
     weights was not checked.
 - Source: /code-review, checklist A (an error that passes silently)
 - Outcome: open
+- At 055b38c: still present at `pws_phoenix/config.py:94`, `:125`,
+  `:151-154`, `:169`, `:178-179` (`Counter(flat_paths)` at
+  `pws_phoenix/model.py:280`); the integer weights bullet no longer
+  applies (176480b: `SparseWeights.__init__` makes the values
+  float64, `vals = np.asarray(vals, dtype=np.float64)`,
+  `pws_phoenix/maps.py:87`). New since the merge: a weights file that
+  holds neither form raises with the file's path and not the map's
+  name (`config.py:112-117`)
 
 ## Checklist A, item by item
 
