@@ -83,6 +83,11 @@ Done:
   written, 1 with a part changed (1.1: an input is no longer
   converted in place, so it now concerns parameters and restart
   state only), none fixed. 1.2 was withdrawn at the review.
+- `08_runoff.md`: 6 still present as written, 3 with a part fixed
+  or changed (8.6, 8.8, 8.10), 2 fixed by aaa8862 (8.3, 8.5), both
+  by reading. 8.5 is fixed as a logged departure from pywatershed,
+  and no test or run reaches rain on an HRU whose `ag_frac`
+  changes.
 
 A finding's `Outcome:` line is left as it was; the re-check does
 not close a finding.

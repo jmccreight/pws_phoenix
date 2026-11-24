@@ -39,6 +39,31 @@
   `Model._apply_supplied_state`, the time index under a restart
   (`pws_phoenix/model.py:1342`, `:1692`), and the Ag tests.
 - Nothing was run. Every consequence below is from reading.
+- Re-checked 2026-11-23 against 055b38c (step 0a of `FIX_PLAN.md`):
+  the `At 055b38c:` line under each finding gives the result and the
+  line numbers in the merged code. Every other line number in this
+  file is from before the merge. What develop changed in
+  `prms_runoff.py`: each `initialize()` is now `init_from_params()`
+  and `init_state(time)` (2d58f37, 0a94062, 4560ee0);
+  `PRMSRunoff` has a new method `_pervious_area_from_params`
+  (4560ee0); PRMSRunoffAg computes `ag_area`, `hru_perv` and
+  `hru_frac_perv` from the current step's `ag_frac` before its
+  kernel, in a new kernel `_areas`, the first-step block of
+  `calculate` is gone, the three fields are no longer
+  `restart=True`, and `_post_areas` is `_post` (aaa8862); the
+  kernels are compiled `parallel=True` (60d4c90). Lines above
+  `:1317` hold. Below, the shift differs by region: the core kernel
+  +3, the full kernel +34, the Ag declarations +43 to +48, the Ag
+  kernel +53. `prms_translate/control.py` and the three Ag test
+  files this document cites are unchanged. New test file since the
+  review: `tests/test_restart_processes_ag.py`. Result: 6 still
+  present as written, 3 still present with a part fixed or changed
+  (8.6, 8.8, 8.10), 2 fixed (8.3, 8.5).
+  The notes below that name `_post_areas`, the first-step block or
+  the three areas as restart variables (the checklist items on
+  order of operations, on restart variables and on inactive HRUs,
+  and the note for slice 17 on 8.3) describe the code before
+  aaa8862.
 
 ## Findings
 
@@ -98,6 +123,14 @@
   whenever the canopy is computed.
 - Source: /code-review, confirmed by the read
 - Outcome: open
+- At 055b38c: still present at `prms_runoff.py:2480-2483`;
+  `prms_canopy.py:527`, `:532` and
+  `prms_translate/control.py:223-232` hold; the three test lines
+  hold (files unchanged). The new
+  `tests/test_restart_processes_ag.py` does not name `PRMSCanopy`,
+  so it adds no test with a computed canopy. `docs/MAINTENANCE.md`
+  now has a runoff entry (`:122-146`, the areas of 8.5), none for
+  the flag.
 
 ### 8.2 `dprst_comp_ag` lacks the changeover inflow that pywatershed at ba3974b has; its docstring calls the old form verbatim
 
@@ -135,6 +168,10 @@
   flag False, but compares the kernel only with itself.
 - Source: checklist B (order of operations differs from pywatershed)
 - Outcome: open
+- At 055b38c: still present at `prms_runoff.py:735-784` (holds; the
+  docstring line at `:777-778`, the inflow at `:784`). The kernel
+  units test of both options is now at
+  `tests/test_kernel_units.py:966-982` (`runoff_both_options`).
 
 ### 8.3 PRMSRunoffAg's first-step block is applied on top of supplied `hru_perv`, `hru_frac_perv` and `ag_area`
 
@@ -174,6 +211,17 @@
   checked (it is outside this commit).
 - Source: /code-review
 - Outcome: open
+- At 055b38c: fixed by aaa8862 (4560ee0 first made supplied areas
+  survive the first step; aaa8862 then removed the block). By
+  reading: `calculate` has no `if time.current_index == 0:` block
+  and calls `self._areas(...)` every step
+  (`prms_runoff.py:3012-3020`); `hru_perv`, `hru_frac_perv` and
+  `ag_area` are no longer `restart=True` (comment at `:2489-2490`),
+  so they cannot be supplied as initial state. `CLAUDE.md` now
+  lists one first-step block that overwrites supplied state
+  (StarfitDailyFlowNode's). Test:
+  `tests/test_restart_processes_ag.py:251`
+  (`test_runoff_ag_supplied_state`); not run here.
 
 ### 8.4 `imperv_stor` and `hru_impervstor` are both restart variables with no state group
 
@@ -207,6 +255,10 @@
   or a derivation in the Model after supplied state would both work.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `prms_runoff.py:1250-1279` (holds),
+  `advance` at `:1376`, `:1497`, `:1518`, `:1526-1528`; the dprst
+  group at `:1876-1884`. The 0 of `hru_impervstor` is now written
+  by `init_state` (`:1364`).
 
 ### 8.5 PRMSRunoffAg's mass budget cannot close on a day `ag_frac` changes
 
@@ -248,6 +300,20 @@
   days (`tests/test_prms_translate_ag.py:327`).
 - Source: /code-review, confirmed by the read
 - Outcome: open
+- At 055b38c: fixed by aaa8862, by reading, as a logged departure
+  from pywatershed (`docs/MAINTENANCE.md:122-146`). `_areas`
+  (`prms_runoff.py:2949-2970`) writes the three areas from the
+  current step's `ag_frac` before the kernel (`:3012-3020`), so the
+  kernel (`:2907-2911`) and `_post` (`:2974`) use one step's
+  `ag_area`, `hru_frac_perv` and `ag_frac`, and the test `if
+  ag_area[ii] > 0.0` (`:2817`) is on the current area. Not shown
+  by a run or a test: MAINTENANCE says the 124 HRUs that change on
+  the one change date of fgr_ag_2yr are dry, so
+  `test_runoff_soilzone_ag_chain_dynamic_ag_frac`
+  (`tests/test_restart_processes_ag.py:454`, both budgets in error
+  mode) does not reach the case with rain on a changed HRU.
+  `docs/design_description.md:929-931` still says "the budget is
+  the check".
 
 ### 8.6 A zero pervious or agricultural fraction divides by zero inside the njit helpers
 
@@ -284,6 +350,13 @@
 - Source: /code-review; checklist B (an upstream quirk kept without a
   comment)
 - Outcome: open
+- At 055b38c: still present at `prms_runoff.py:404`, `:812`, `:426`,
+  `:851` (all hold), for the first and third inputs; the second
+  input no longer applies (aaa8862: `ag_area[ii]` is `ag_frac[ii] *
+  hru_area[ii]` of the current step, `:2968`, so `sroff_ag > 0`
+  with `ag_frac == 0` at `:844` is not reachable). The only check
+  is in `init_from_params()` (`:1962-1965`); still no
+  `check_initial_state` in the file.
 
 ### 8.7 On an HRU that is not LAND, the spill of the open depressions leaves storage and enters no flux
 
@@ -313,6 +386,9 @@
   table in slice 7).
 - Source: checklist B (an upstream quirk kept without a comment)
 - Outcome: open
+- At 055b38c: still present at `prms_runoff.py:2312-2319`,
+  `:2901-2909`; the comments at `:1857`, `:2617-2618`; `:1296-1302`
+  holds.
 
 ### 8.8 The module docstring and several comments contradict the code, or describe an earlier pywatershed
 
@@ -357,6 +433,11 @@
     `dprst_comp_ag` (see 8.2).
 - Source: /code-review, extended by the read
 - Outcome: open
+- At 055b38c: still present at `prms_runoff.py:4`, `:46-57`,
+  `:105-109`, `:560-562`, `:1007` (all hold; `:53` now names
+  `init_from_params()`), `:645` (holds), `:2480-2482`. One detail
+  changed: `restart=True` is now on seven fields, not ten (aaa8862
+  removed it from the three Ag areas).
 
 ### 8.9 PRMSRunoffAg declares a parameter, a derived parameter and an input that no computation uses
 
@@ -385,6 +466,8 @@
   which of the two wins.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `prms_runoff.py:2516-2533`,
+  `:2544-2551`, `:566-580` (holds), `:2474-2475`.
 
 ### 8.10 `PRMSRunoff.initialize` and the three kernels repeat code that the class structure could share
 
@@ -414,6 +497,18 @@
   example) has to be made three times. Cleanup only.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present; the copy of the 13-name zero list
+  fixed by 4560ee0 (`PRMSRunoff.init_state` calls
+  `super().init_state(time)`, `prms_runoff.py:2016`). Still there:
+  `PRMSRunoff.init_from_params` (`:1890-1981`) does not call the
+  core's and repeats its impervious lines (`:1932-1933` beside
+  `:1343-1344`); `advance` (`:2111` beside `:1376`); the
+  impervious-evaporation block three times (`:1496-1520`,
+  `:2322-2346`, `:2914-2938`); `dprst_clos_flag` (`:1929`, `:1945`,
+  `:1958`). New since the merge: the pervious area is now computed
+  in three places, each with its own arithmetic: the core's loop
+  (`:1342-1348`), `_pervious_area_from_params` (`:2000-2009`) and
+  PRMSRunoffAg's `_areas` (`:2949-2970`).
 
 ### 8.11 `initialize()` loops over HRUs in python
 
@@ -434,6 +529,15 @@
   operations per element. Not a correctness finding.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present; the python loops over HRUs are at
+  `prms_runoff.py:1340` (core `init_from_params`), `:1930` and
+  `:1960` (`PRMSRunoff.init_from_params`), `:2000`
+  (`_pervious_area_from_params`, a loop 4560ee0 added) and `:2057`
+  (`PRMSRunoff.init_state`); the docstring is at `:1891-1892`. New
+  since the merge: `Model.set_parameters()` runs
+  `init_from_params()` over all processes again
+  (`model.py:1442`), so the first four loops now run once per
+  parameter change, not once per build.
 
 ## Checklist B, item by item
 
