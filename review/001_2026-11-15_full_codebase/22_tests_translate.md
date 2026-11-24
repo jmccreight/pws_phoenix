@@ -80,6 +80,55 @@
   in 17.3 s. No test was changed to see whether it then fails, and
   no data value was computed: a finding that depends on one says so
   and names the run that would settle it (the last section).
+- Re-checked 2026-11-24 against 055b38c (step 0a of `FIX_PLAN.md`):
+  each finding has an `At 055b38c:` line under its `Outcome:` line.
+  Every other line number in this file is from before the merge
+  (e33e217). Read-only git commands (`git diff`, `git log`,
+  `git grep`, `git show <commit>:<file>`) and direct reads. Nothing
+  was run.
+  - Three of the 7 test files are unchanged
+    (`test_prms_translate_ag.py`, `test_prms_translate_ag_mpi.py`,
+    `test_prms_units.py`). `test_prms_translate_mpi.py` changed one
+    line in place (`:160`).
+  - `tests/test_prms_translate.py` (176480b, 8b524a3, f00c409,
+    ee1f3fe, b2fab60): old `:55` is `:57`; old `:58` to old `:346`
+    add 5; old `:350` to old `:419` add 33; from old `:440` to the
+    old end (`:563`) add 41. New tests:
+    `test_assemble_seg_humidity_kits` (`:354-379`), four tests of
+    `prms_parameter_defaults` (`:636-695`).
+    `test_assemble_unwired_leaf_raises` (`:455-472`) now puts
+    PRMSStreamTempConstantShade into the resolved classes; the
+    SegHumidity leaf is assembled (f00c409).
+  - `tests/test_prms_translate_flow_graph.py` (b2fab60, e166a8d,
+    176480b): old `:35` to old `:54` add 2; old `:135` to old `:146`
+    add 6; from old `:175` to old `:248` add 7; old `:270`, `:278`
+    are `:279`, `:287`.
+  - `tests/test_preprocess.py` (176480b): the weights are compared
+    through `SparseWeights...dense()`; old `:42` is `:43`; from old
+    `:85` on add 8.
+  - The package lines are in the header of `14_prms_translate.md`.
+    Used below: `assemble.py` old `:207` is `:324`, old `:220` is
+    `:342`, old `:231` is `:366`, old `:358` is `:497`, old `:385`
+    is `:522`, and `insert_flow_graph` (old `:433`, now `:887`) is
+    454 lower; `parameters.py` raises old `:82`, `:107`, `:124`,
+    `:135` are `:88`, `:113`, `:130`, `:155`; `cbh.py:54` is `:59`;
+    `preprocess.py` old `:177`, `:191`, `:197` are `:209`, `:223`,
+    `:229`; `control.py`, `dyn_param.py`, `prms_units.py`,
+    `clock.py` are unchanged. `tests/conftest.py:180-186` is
+    `:202-208`. `docs/PORTS.md:575-582` is `:590-597`.
+    `.github/workflows/ci.yaml` old `:37-52` is `:38-53`.
+  - New since the merge, read by no slice (parts were read for this
+    re-check): `tests/test_translate_domain.py`,
+    `tests/test_model_from_translation.py`,
+    `tests/test_hru_block_from_translation.py`,
+    `tests/test_mpi_model_from_translation_mpi.py`,
+    `tests/test_no_output_mpi.py`, `tests/test_cbh_netcdf.py`. A
+    text search of these six for the names of the answer
+    directories and for `load_dataarray` finds nothing: each
+    compares one run or kit of this layer with another.
+  - Result: 5 findings still present as written (22.1, 22.2, 22.6,
+    22.7, 22.9; lines moved), 4 with a part changed (22.3, 22.4,
+    22.5, 22.8). None fixed.
 
 The pieces of the layer are compared exactly with independent
 sources where a test exists: the class resolution with written-out
@@ -159,6 +208,29 @@ against zero (22.6). The findings are ordered by consequence.
     every parameter: to try).
 - Source: checklist T (a comparison of only some output variables)
 - Outcome: open
+- At 055b38c: still present at `tests/test_prms_translate.py:342-351`
+  and `:382-393` (the new seg-humidity test is between them);
+  `tests/test_prms_translate_ag.py:17-22`, `:321-349` hold;
+  `assemble.py:497-501`;
+  `examples/01_prms_legacy_translation.py:101-111` holds;
+  `.github/workflows/ci.yaml:38-53`; `docs/PORTS.md:590-597`. The
+  defaults are now those of `init_state()`. New since the merge:
+  - The second entry point, `model_from_translation`, is compared
+    with `model_from_control`: seven variables, two years, bit for
+    bit (`tests/test_model_from_translation.py:157-185`), and the
+    two kits variable by variable (`:75`). So the new path equals
+    the old one, and the old one is still compared with PRMS
+    answers on `transp_on` alone. No new translation test opens an
+    answer directory (text search, the header).
+  - `test_assemble_seg_humidity_kits`
+    (`tests/test_prms_translate.py:354-379`) builds two more kits
+    and runs neither.
+  - `test_drb_stream_temp_kit_replays` asserts
+    `model._supplied_state` (`tests/test_init_replay.py:726`). So
+    the prediction "if `prms_initial_state` returned an empty dict
+    ... all 73 tests would pass" now holds for the slice's files
+    only; that test would stop, on the presence of supplied state,
+    not on its values.
 
 ### 22.2 In the two MPI files a raise on rank 0 leaves ranks 1-3 in `comm.bcast`, and the rank-0 block holds a whole serial model run; all 18 MPI files put the shared files in a directory made by rank 0's `tempfile.mkdtemp()`
 
@@ -205,6 +277,18 @@ against zero (22.6). The findings are ordered by consequence.
     taken from the environment, would close both.
 - Source: /code-review (two candidates)
 - Outcome: open
+- At 055b38c: still present at `tests/test_prms_translate_mpi.py:63-88`
+  and `tests/test_prms_translate_ag_mpi.py:80-104` (both hold); the
+  `MPI_CMD="srun -n 4"` line is `tests/run_tests.sh:10` in both
+  commits. `mpi_model_from_control` still rebuilds the kit on every
+  rank (`assemble_mpi.py:201`). There are now 25 files
+  `tests/*_mpi.py`, and a text search finds `tempfile.mkdtemp()` in
+  all 25. New since the merge, the same block in two of the new
+  files: rank 0 translates the domain, assembles a kit and writes
+  the input file before `comm.bcast`
+  (`tests/test_mpi_model_from_translation_mpi.py:181-197`), and
+  rank 0 assembles and writes before `comm.Barrier()`
+  (`tests/test_no_output_mpi.py:378-383`).
 
 ### 22.3 Under MPI the translated run is compared on one day; the streamed NetCDF values on rank 0's block only; the dynamic inputs take one value in the window
 
@@ -263,6 +347,31 @@ against zero (22.6). The findings are ordered by consequence.
 - Source: /code-review (the rank-0 block); checklist T (only some
   time steps and elements)
 - Outcome: open
+- At 055b38c: still present at the same lines of both test files
+  (`tests/test_prms_translate_mpi.py:43`, `:100-107`, `:131-171`
+  hold; the Ag file is unchanged). In `assemble_mpi.py`:
+  `n_days` at `:103-104`, the raise at `:195-200`, the output
+  names at `:155-165` (in `_mpi_model_from_kit`). Parts changed:
+  - The raise is now for a control without `input_file` only;
+    `output_parallel_netcdf` is no longer required (265927d). A
+    text search of `tests/` for "needs 'input_file'" finds no test
+    of it.
+  - Two items of "Never run by either file" are now run by new
+    files: `write_mpi_input_file` with `n_days=None`
+    (`tests/test_no_output_mpi.py:380-382`,
+    `tests/test_mpi_model_from_translation_mpi.py:185-187`), and
+    `mpi_model_from_control` with no store and with the zarr store
+    alone (`DRB_RUNS`, `tests/test_no_output_mpi.py:106-110`,
+    `:394`). A NetCDF store alone is in no drb run.
+  - New since the merge:
+    `test_streamed_output_bit_identical`
+    (`tests/test_mpi_model_from_translation_mpi.py:348-374`)
+    compares every step and every block of the streamed file, with
+    the file of another MPI run. A block of the file is still
+    compared with a serial run for rank 0 alone, on one day.
+  - A change of a dynamic parameter under MPI is still in no test;
+    the translated-domain path raises on a dynamic-parameter file
+    (`assemble.py:607`).
 
 ### 22.4 No test gives `assemble_from_control` an artifact file it should refuse, and the test of a preprocessed assembly passes if the argument is ignored
 
@@ -305,6 +414,33 @@ against zero (22.6). The findings are ordered by consequence.
     file is verified and that it is used.
 - Source: /code-review, extended by the read; 14.8
 - Outcome: open
+- At 055b38c: still present for `assemble_from_control` at
+  `tests/test_preprocess.py:93-116`, `:119-135`; the call
+  `verify_preprocessed(artifacts, params)` is `assemble.py:324`,
+  the `artifacts is not None` branches `:357`, `:368`, `:419`,
+  `:441`, `:473`; in `preprocess.py` the stream-temperature branch
+  is `:145` (now in `derive_preprocessed`), the raises `:209`,
+  `:223`, `:229`. Parts changed:
+  - "The file for a control without stream temperature ... is
+    never written or read" no longer holds: `translate_domain`
+    writes it for `nhm.control`
+    (`tests/test_translate_domain.py:189-190`, 176480b), and
+    `assemble_from_translation` reads it in
+    `tests/test_model_from_translation.py`.
+  - For the new entry point a stale file is refused in a test:
+    `assemble_from_translation` (`tests/test_model_from_translation.py:273-281`)
+    and `verify_translation`
+    (`tests/test_hru_block_from_translation.py:359-369`), both by
+    a changed `hru_slope`. No test gives `assemble_from_control` a
+    file it should refuse.
+  - That the file is used, not only verified, is still shown by no
+    test: `test_kit_equals_control_kit` compares the translated kit
+    with the kit that derives everything, as `pre == plain` does.
+  - 14.8 still has no test (a text search of the three new files
+    for `digest` and `derived_from` finds none). New since the
+    merge: `_assemble` takes artifacts handed over as a dataset
+    with no verification (`assemble.py:318-319`); see the line
+    under 14.8.
 
 ### 22.5 Expected values that come from the code under test, or from a copy of it
 
@@ -370,6 +506,27 @@ against zero (22.6). The findings are ordered by consequence.
 - Source: checklist T (the expected value comes from the code under
   test); /code-review (item 6; item 3 in part)
 - Outcome: open
+- At 055b38c: still present; item 2 changed in part. By item:
+  1. `tests/test_prms_translate.py:502-506`; `dyn_param.py:76-77`
+     and `tests/test_prms_translate_ag.py:275-278` hold.
+  2. `tests/test_prms_translate.py:295-303`, compared through
+     `weights.dense()` (`:303`). `volume_map_weights`
+     (`parameters.py:168-180`) no longer has the test's lines: it
+     builds the row and column indices
+     (`rows=hru_segment[cols] - 1`, `:176`; 176480b). So a slip in
+     the new index arithmetic would show; a wrong rule (the
+     orientation, `hru_segment == 0`) is still written the same
+     way on both sides. The conftest copy is at
+     `tests/conftest.py:202-208`.
+  3. `tests/test_prms_translate_flow_graph.py:242-251`;
+     `assemble.py:1009-1015`.
+  4. `tests/test_prms_units.py:78-83` and `prms_units.py:164-171`
+     hold.
+  5. `tests/test_prms_units.py:124-160` holds; the raise is at
+     `parameters.py:112-119`.
+  6. `tests/test_prms_units.py:116-121` holds.
+  7. `tests/test_prms_translate_ag.py:331-332` holds; the write is
+     at `prms_soilzone_ag.py:2184`.
 
 ### 22.6 `test_ucb_one_liner_runs` compares zeros with zeros, and `test_multi_parameter_file` never overrides a value
 
@@ -417,6 +574,9 @@ against zero (22.6). The findings are ordered by consequence.
     the multiple-parameter-file path.
 - Source: /code-review, confirmed in the parameter and control files
 - Outcome: open
+- At 055b38c: still present at the same lines of
+  `tests/test_prms_translate_ag.py` (unchanged); the kernel lines
+  are `prms_atmosphere.py:923-927`; `clock.py:82-84` holds.
 
 ### 22.7 Comparisons of only some variables, steps or elements
 
@@ -473,6 +633,21 @@ against zero (22.6). The findings are ordered by consequence.
     nothing has.
 - Source: checklist T
 - Outcome: open
+- At 055b38c: still present at `tests/test_prms_translate.py:196-241`,
+  `:319-351`, `:396-452`, `:509-530`;
+  `tests/test_prms_translate_ag.py:220-249`, `:321-332` (hold);
+  `tests/test_prms_translate_flow_graph.py:40`, `:182-218`;
+  `tests/test_prms_units.py:124-173` (holds). Units: a text search
+  of `tests/` still finds two kits built under
+  `control["units"] = "check"` (`tests/test_prms_units.py:169`,
+  `tests/test_prms_translate_flow_graph.py:124`). New since the
+  merge: `test_assemble_seg_humidity_kits`
+  (`tests/test_prms_translate.py:354-379`) adds 12 Maps by count,
+  the dims and shape of `seg_humidity`, and one value (0.62718494,
+  the scalar configuration); `seg_humidity` is now judged by
+  `package_parameters` (14.11 item 5). The comparisons of the
+  translated domain add seven variables of a run, each against the
+  control-file run (22.1).
 
 ### 22.8 Guards and branches with no test
 
@@ -540,6 +715,36 @@ against zero (22.6). The findings are ordered by consequence.
     - an explicit `seg_close` (13.1), `hru_type` 0 or 2 (7.2).
 - Source: coverage; checklist T (a guard with no test)
 - Outcome: open
+- At 055b38c: still present; one item of "Guards tested" changed.
+  The lines: `assemble.py:341-345` (the raise at `:342`),
+  `:366-367`, `:521-528` (`:522`), `:932-936` (`:933`), `:974-977`
+  (the fill at `:976`), `:985-987`; `control.py:281-286`,
+  `:321-322`, the four places in `dyn_param.py` and
+  `prms_units.py:36-38` hold; `parameters.py:87-91`, `:112-119`,
+  `:129-135`, `:154-159`; the raise of `load_cbh` at `cbh.py:59`.
+  The coverage lines quoted above are of the code before the merge.
+  - A text search of `tests/` for a phrase of each message
+    ("humidity CBH", "has no CBH", "no grid given", "fix
+    prms_translate", "spatially VARYING", "declared rank",
+    "exactly one variable", "init_vars_from_file", "no data rows")
+    finds no `pytest.raises` for any of them.
+  - Changed: "the unwired humidity leaf" is now the constant-shade
+    leaf, put into the resolved classes by the test
+    (`tests/test_prms_translate.py:455-472`); no control file of
+    the test data asks for it.
+  - New since the merge, with tests: the raise of
+    `prms_parameter_defaults`
+    (`tests/test_prms_translate.py:665-668`) and those of
+    `write_cbh_netcdf`, `translate_domain`,
+    `assemble_from_translation` and `verify_translation` (in the
+    new test files; not checked one by one against the raises of
+    those functions). The new branch that fills a parameter given
+    on `one` (`parameters.py:140-153`) is run by the scalar
+    seg-humidity kit.
+  - The inputs slice 14 asked about: still none in a test file or
+    a test control. `hru_type` 0, 2 and 3 are now in one made-up
+    dataset of five HRUs, for the default rule alone
+    (`tests/test_prms_translate.py:612-630`); no model runs on it.
 
 ### 22.9 Comments and docstrings that do not match the code, conventions, side effects
 
@@ -602,6 +807,24 @@ against zero (22.6). The findings are ordered by consequence.
   bare `pytest`.
 - Source: /code-review (items 1, 2); the read (the rest)
 - Outcome: open
+- At 055b38c: still present, all nine items. Lines that moved:
+  item 1, `_drb_needed` at `tests/test_prms_translate.py:57-70`
+  (three files added; it still lacks `nhm.control`,
+  `parameters_dis_hru.nc`, `tmax.cbh`, `tmin.cbh`),
+  `test_legacy_control_keys_load` at `:509`, `_ucb_needed` at
+  `tests/test_prms_translate_flow_graph.py:51-56`; item 2, `:486`;
+  item 3, `tests/test_prms_translate_flow_graph.py:141-142`; item
+  6, `tests/test_prms_translate.py:198`, `:501`. Items 4, 5, 7, 8
+  and 9 hold at their lines (`tests/prms_oracle.toml:7` holds; the
+  pins are now at `:17` to `:49`). New since the merge: item 1,
+  one more test reads `DRB_DIR / "nhm.control"` under a mark whose
+  list lacks it (`test_pref_flow_infil_frac_not_specified_builds`,
+  `tests/test_prms_translate.py:672`); item 8, the same return
+  with no assert on ranks 1-3 is in two new files
+  (`tests/test_mpi_model_from_translation_mpi.py:353-354`,
+  `tests/test_no_output_mpi.py:424-425`); item 9, the converted
+  files are now made in the repo's own `test_data/` (f00c409), and
+  whether `.oracle_ikey` covers them is still not determined.
 
 ## Code findings of slice 14: why did no test catch this?
 

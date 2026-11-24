@@ -178,6 +178,24 @@ Done:
   `test_drb_stream_temp_kit_replays` (`tests/test_init_replay.py:716`)
   runs the full chain and compares a replay with the build, no
   temperature with an answer.
+- `22_tests_translate.md`: 5 still present as written, 4 with a
+  part changed (22.3, 22.4, 22.5, 22.8), none fixed. 22.1 stands
+  and now covers a second entry point: `model_from_translation` is
+  compared bit for bit with `model_from_control`
+  (`tests/test_model_from_translation.py:157-185`), and neither
+  with PRMS answers beyond `transp_on`; none of the six new
+  translation test files opens an answer directory. 22.3: two
+  "never run" items are now run by new MPI files; the raise for a
+  control without `input_file` has no test. 22.4: a stale
+  preprocessed file is refused in a test for
+  `assemble_from_translation` and `verify_translation`, not for
+  `assemble_from_control`; that the file is used is still shown by
+  no test. 22.2: all 25 `tests/*_mpi.py` files now hold
+  `tempfile.mkdtemp()`, and two new ones repeat the rank-0 block.
+  The six new translation test files were read in part only.
+
+All 22 findings files are re-checked. Fixed whole, by reading: 2.4,
+2.8, 8.3, 8.5, 10.1, 16.1.
 
 A finding's `Outcome:` line is left as it was; the re-check does
 not close a finding.
