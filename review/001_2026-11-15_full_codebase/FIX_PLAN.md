@@ -97,6 +97,11 @@ Done:
 - `12_atmosphere.md`: 10 still present as written, none fixed.
   12.1 is at a new place (`_transp_time_zero`, called from
   `init_state`), and its comment now says "verbatim" (4be05bc).
+- `13_stream_temp.md`: 10 still present as written, 3 with a part
+  fixed or changed (13.3: the never-has-flow mask exists apart from
+  the variable, but only `init_state` reads it; 13.8: the artifact
+  file stores sparse weights, 176480b; 13.13: two cleanup items,
+  02f71db), none fixed.
 
 A finding's `Outcome:` line is left as it was; the re-check does
 not close a finding.

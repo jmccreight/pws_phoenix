@@ -69,6 +69,25 @@
   Where a finding says what PRMS does, it says so from pywatershed's
   comments, and the fix phase must read the source.
 - Nothing was run. Every consequence below is from reading.
+- Re-checked 2026-11-23 against 055b38c (step 0a of `FIX_PLAN.md`):
+  the `At 055b38c:` line under each finding gives the result and the
+  line numbers in the merged code. Every other line number in this
+  file is from before the merge. What develop changed:
+  `prms_stream_shade.py` only in two docstring lines (its line
+  numbers hold). In `prms_stream_temp.py` (2d58f37, 0a94062,
+  02f71db) `initialize()` is now `allocate()` (`:1162-1187`: every
+  private array), `init_from_params()` (`:1189-1271`: the topology
+  tables, the never-has-flow walk, the declination table) and
+  `init_state(time)` (`:1273-1290`: the variables' defaults and the
+  empty silos); the walk now writes a private bool mask,
+  `_never_has_flow`, and `init_state` writes nan to
+  `seg_tave_water` from it; `_gw_sum` and `_ss_sum` are gone, with
+  their two arguments of `_update_running_avg_temp`. No kernel
+  changed otherwise. Shifts in `prms_stream_temp.py`: old `:59` to
+  old `:482` add 1; old `:515` to old `:1161` subtract 3; from old
+  `:1452` on add 22; the lines between are the hooks. Result: 10
+  still present as written, 3 still present with a part fixed or
+  changed (13.3, 13.8, 13.13), none fixed.
 
 ## Findings
 
@@ -110,6 +129,10 @@
   check says so.
 - Source: /code-review, extended by the read
 - Outcome: open
+- At 055b38c: still present at `prms_stream_temp.py:1964-1975`,
+  `:1638`, `:1860-1864`, `:1913-1914`. The parameter reaches the
+  function unchanged at `prms_translate/assemble.py:449-454` and
+  `preprocess.py:153-158`.
 
 ### 13.2 The never-has-flow walk follows only the first upstream segment it finds, so a segment fed by a tributary with HRUs can be marked as never having flow
 
@@ -151,6 +174,11 @@
   pywatershed, which has the same walk, so they cannot show it.
 - Source: /code-review, confirmed against pywatershed
 - Outcome: open
+- At 055b38c: still present at `prms_stream_temp.py:1237-1265`, in
+  `init_from_params()`; the walk is unchanged and now sets
+  `never_has_flow[iseg] = True` (`:1265`) where it wrote nan. The
+  claims are at `:53-55` and `:1237-1238`; the two kernel tests at
+  `:747` and `:759`.
 
 ### 13.3 nan in `seg_tave_water` is three things at once: the static never-has-flow mask, a value the kernel can compute, and initial state a caller may supply
 
@@ -209,6 +237,17 @@
   pywatershed has the latch too; it has no supplied state.
 - Source: /code-review (two candidates, merged), extended by the read
 - Outcome: open
+- At 055b38c: still present at `prms_stream_temp.py:1129-1135`,
+  `:781-783`, `:867-869`, `:747`, `:759`; the Model's two calls at
+  `model.py:535-536` (and `:2365-2366` under MPI); the raise in
+  `derive_aggregation_weights` at `:2125`. One part changed: the
+  never-has-flow mask now exists apart from the variable
+  (`_never_has_flow`, a private bool array, `:1171`, filled at
+  `:1241-1265`; 02f71db), but only `init_state` reads it
+  (`refs["seg_tave_water"][self._never_has_flow] = np.nan`,
+  `:1283`). The kernels still test `np.isnan(seg_tave_water[jj])`,
+  and supplied state is still written after `init_state`, so all
+  three consequences hold as written.
 
 ### 13.4 `gw_tau` and `ss_tau` are never checked against the width of the silos (366); the njit kernel indexes the silos with them
 
@@ -239,6 +278,9 @@
   not read.
 - Source: /code-review, confirmed against pywatershed
 - Outcome: open
+- At 055b38c: still present at `prms_stream_temp.py:520-545`; the
+  silos are allocated in `allocate()` (`:1175-1179`); no check in
+  `init_from_params()` (`:1189-1271`).
 
 ### 13.5 The silos and their positions are restart state held in python attributes, outside the declarations
 
@@ -279,6 +321,12 @@
     (`model.py:1836-1842`); see 13.10.
 - Source: checklist B; slice 3 note
 - Outcome: open
+- At 055b38c: still present. The silos are allocated at
+  `prms_stream_temp.py:1175-1179` and emptied by `init_state`
+  (`:1287-1290`); the hooks are at `:1397-1409`. In `model.py` the
+  hook state is written at `:1545`, read back at `:1620`, and the
+  raise for the distributed grid is at `:2674-2678`.
+  `docs/PORTS.md:436`.
 
 ### 13.6 Four behaviours of pywatershed are kept verbatim with no comment that marks them as quirks
 
@@ -324,6 +372,10 @@
   "upstream quirks are preserved and commented".
 - Source: /code-review (item 1), checklist B (items 2-4)
 - Outcome: open
+- At 055b38c: still present at `prms_stream_temp.py:310-323`
+  (`elif ql < 0.0:` at `:317`), `:1950`, `:1955`;
+  `prms_stream_shade.py:236` holds. The comment in the aggregation
+  kernel is at `:1784-1787`.
 
 ### 13.7 The rewritten `_rprnvg` is a deliberate departure from pywatershed's order of operations, and `docs/MAINTENANCE.md` has no entry for it
 
@@ -372,6 +424,9 @@
   executed (slice 21).
 - Source: checklist B
 - Outcome: open
+- At 055b38c: still present at `prms_stream_shade.py:757-765`,
+  `:788-812`, `:839-863` (all hold). `docs/MAINTENANCE.md` still
+  does not name `rprnvg`. `docs/PORTS.md:83` holds.
 
 ### 13.8 `derive_aggregation_weights` builds four dense `(nsegment, nhru)` matrices with `nhru + 1` passes of three kernels
 
@@ -407,6 +462,13 @@
   output is discarded (12.10).
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `prms_stream_temp.py:2133-2144` (the
+  four dense matrices and the `nhru + 1` probes), the docstring at
+  `:2037-2038`, the callers at `prms_translate/assemble.py:449` and
+  `preprocess.py:153`; the dense matrices in the artifact file
+  fixed by 176480b (`preprocess.py:160-168` stores
+  `SparseWeights.from_dense(agg[key])`). The cloud-cover block is
+  at `:1745-1761`.
 
 ### 13.9 `initialize()` compares every pair of segments in Python, and holds seven arrays of 366 x `nsegment` on every rank
 
@@ -436,6 +498,14 @@
   port's (Oct 2026).
 - Source: /code-review (two candidates, merged)
 - Outcome: open
+- At 055b38c: still present, now in `init_from_params()`: the
+  double loop at `prms_stream_temp.py:1229-1235`, the walk's scan
+  at `:1243-1265`; the silos at `:1175-1179` and the five shade
+  tables at `:1453-1465`, both in `allocate()`. New since the
+  merge: `Model.set_parameters()` runs `init_from_params()` again
+  (`model.py:1442`), so the double loop, the walk and the fill of
+  the shade tables now run once per parameter change, not once per
+  build.
 
 ### 13.10 Nothing stops a stream-temperature process on the distributed grid
 
@@ -461,6 +531,11 @@
   the run. Not run.
 - Source: slice 5 note (a serial / MPI rule that no code enforces)
 - Outcome: open
+- At 055b38c: still present. `nsegment =
+  refs["seg_length"].shape[0]` is at `prms_stream_temp.py:1163`
+  (`allocate`) and `:1191` (`init_from_params`); the double loop at
+  `:1229-1235`; the kernel at `:745-765`; the raise in
+  `model.py:2674-2678`.
 
 ### 13.11 Every kernel in `prms_stream_temp.py` is compiled on every run, though only two of them call into another file
 
@@ -487,6 +562,10 @@
   disagree for this file.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `prms_stream_temp.py:98-100`; no
+  decorator in the file has `cache=`. The rule is at
+  `DEVELOPER.md:205-215`, and it still lists the whole module
+  (`:211`).
 
 ### 13.12 Seven statements in docstrings, descriptions and comments do not match the code
 
@@ -527,6 +606,11 @@
   gets the wrong answer from the module docstring.
 - Source: /code-review, extended by the read
 - Outcome: open
+- At 055b38c: still present, all seven, at
+  `prms_stream_temp.py:22-23`, `:33-35`, `:37-44`, `:51-52` (all
+  hold), `:998`, `:1154-1156`, `:1237-1238`. Item 7: the docstring
+  sentence was reworded by 02f71db and still says "no HRU area
+  anywhere upstream" (`:53-55`).
 
 ### 13.13 Cleanup: a single-letter name, an argument order, two unused arrays, repeated code
 
@@ -563,6 +647,14 @@
     rewrote both.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present; two of the five bullets fixed by
+  02f71db: `k` is now `day_number` (`prms_stream_temp.py:1268`),
+  and `_gw_sum` / `_ss_sum` are gone with their two arguments.
+  Still there: `for n in range(15):`
+  (`prms_stream_shade.py:781`, `:832`); `_reset_water_temp` with
+  its output buffer second (`:862-864`); the `segment_hruarea`
+  lines twice (`:1216-1224` and `:1938-1942`); the two bank loops
+  (`prms_stream_shade.py:781-825`, `:832-876`, hold).
 
 ## Checklist B, item by item
 
