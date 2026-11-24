@@ -145,6 +145,15 @@ Done:
   (`tests/test_init_replay.py:876`). Not checked: whether the
   repo's own `test_data/` still holds `drb_2yr/output_nhm_obsin`
   (18.3).
+- `19_tests_ports_a.md`: 11 still present as written, none fixed,
+  none changed in part. None of the 14 test files changed; the
+  cited package lines moved with the hook split (19.6, 19.8,
+  19.10). Two new MPI test files start the NHM on 1979-03-01, a
+  start date other than Jan 1 (19.10, 12.1); they compare runs with
+  each other, and which lines they run is for the new coverage
+  report. The mpixarray limit named in two test comments is gone
+  upstream (19.11 item 6). Four new test files that build the NHM
+  of drb_2yr were read by no slice; the file's header lists them.
 
 A finding's `Outcome:` line is left as it was; the re-check does
 not close a finding.

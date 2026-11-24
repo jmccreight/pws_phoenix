@@ -74,6 +74,46 @@
   beyond the two control-file dates: a finding that depends on a data
   value says so and names the run that would settle it (the last
   section).
+- Re-checked 2026-11-24 against 055b38c (step 0a of `FIX_PLAN.md`):
+  each finding has an `At 055b38c:` line under its `Outcome:` line.
+  Every other line number in this file is from before the merge
+  (e33e217). Read-only git commands (`git diff e33e217 055b38c`,
+  `git log`, `git grep`) and direct reads. Nothing was run.
+  - None of the 14 test files changed: every test line of the
+    findings holds. `tests/test_prms_stream_temp_mpi.py` and
+    `tests/test_prms_translate_ag.py` are unchanged too.
+  - The package files cited (2d58f37, 0a94062: `initialize()` is now
+    `init_from_params()` and `init_state(time)`; 60d4c90:
+    `parallel=True`):
+    - `prms_groundwater.py` and `prms_canopy.py`: every changed line
+      replaces one line, so the numbers hold;
+      `prms_solar_geometry.py` is unchanged.
+    - `prms_hydraulic_geometry.py`: old `:153` to old `:161` add 3;
+      from old `:163` on add 2.
+    - `prms_atmosphere.py`: old `:449` is `:433`, old `:703` is
+      `:708`, old `:779` is `:782`; the first-step block (old
+      `:803-818`) is the kernel `_transp_time_zero`, `:805-833`,
+      called from `init_state`; old `:825-827` is
+      `:857-859`.
+    - `prms_snow.py`: the two guards (old `:1980`, `:1985`) are in
+      `init_from_params`, `:1939` and `:1944`; old `:2102` is
+      `:2106`.
+  - `docs/PORTS.md`: `:69` holds, old `:128` is `:130`, old `:285`
+    is `:287`.
+  - New since the review and read by no slice: four test files name
+    drb_2yr's `nhm.control` and build the NHM from it or from its
+    translation (`tests/test_model_from_translation.py`,
+    `test_hru_block_from_translation.py`,
+    `test_mpi_model_from_translation_mpi.py`,
+    `test_no_output_mpi.py`), and `tests/test_init_replay.py`
+    replays ports. Two of them start on 1979-03-01
+    (`tests/test_mpi_model_from_translation_mpi.py:74`,
+    `tests/test_no_output_mpi.py:96`). Read here by `git grep`
+    only; by those lines they compare runs with each other, not
+    with pywatershed's answers.
+  - Result: 11 still present as written (lines moved in 19.6, 19.8,
+    19.10 and in the `docs/PORTS.md` lines of 19.1 and 19.3), none
+    fixed, none changed in part.
 
 Each of the slice's processes is compared with pywatershed's answers
 at every step, at or tighter than pywatershed's own tolerance, except
@@ -123,6 +163,14 @@ text (19.11).
 - Source: checklist T (a tolerance against `docs/PORTS.md`); the
   pywatershed autotest read
 - Outcome: open
+- At 055b38c: still present at `docs/PORTS.md:69` and `:130` (was
+  `:128`), `tests/test_prms_channel.py:99-114`,
+  `tests/test_prms_channel_mpi.py:77-82` (both files unchanged). A
+  text search of `tests/` for `PRMSChannel` finds no new file that
+  runs it. New since the merge:
+  `tests/test_mpi_model_from_translation_mpi.py` (the header) runs
+  the channel at the end of the same chain and compares
+  `seg_outflow` with another run of the chain (19.3).
 
 ### 19.2 `test_segment_order_is_dis_derived` does not check that the order is a permutation
 
@@ -146,6 +194,8 @@ text (19.11).
   would close it.
 - Source: /code-review, confirmed by reading
 - Outcome: open
+- At 055b38c: still present at `tests/test_prms_channel.py:389-400`
+  (the file is unchanged).
 
 ### 19.3 Under MPI the channel side is compared at (1e-2, 1e-2) with outliers; the "replication-consistency check" compares each rank with the answers, not the ranks with each other
 
@@ -181,6 +231,16 @@ text (19.11).
 - Source: checklist T (a serial test with no MPI counterpart where
   the MPI code differs)
 - Outcome: open
+- At 055b38c: still present at `tests/test_prms_channel_mpi.py:23-25`,
+  `:77-82`, `:333-368` (the file is unchanged); "456 segments × 731
+  daily steps" is now at `docs/PORTS.md:287`. New since the merge:
+  `test_serial_zarr_bit_identical`
+  (`tests/test_mpi_model_from_translation_mpi.py:377-398`) compares
+  every step of `seg_outflow` in the rank-0 zarr store bit for bit
+  between two MPI runs (another input file or window depth against
+  the combined file at depth 1, `:202`). It compares neither the
+  ranks with each other nor an MPI run with a serial one, so the
+  three items stand.
 
 ### 19.4 Snow: 22 of 36 variables, 14 of them restart variables, are compared nowhere; the bit-for-bit comparison covers the first 120 of 731 days
 
@@ -225,6 +285,12 @@ text (19.11).
 - Source: checklist T (only some variables, time steps); the last
   item from /code-review
 - Outcome: open
+- At 055b38c: still present at `tests/test_prms_snow.py:56-66`,
+  `tests/test_prms_snow_ab_numpy.py:9-10`, `:51-69`, `:197-204`,
+  `tests/test_prms_snow_mpi.py:52-53` (the three files are
+  unchanged). The declarations of PRMSSnow were not counted again;
+  develop's commits to `prms_snow.py` are the hook split and
+  `parallel=True` (the header of `11_snow.md`).
 
 ### 19.5 Canopy: `intcp_transp_on` is compared nowhere; `pptmix` only at the last step, on a domain where its edit does not fire, and not under MPI
 
@@ -257,6 +323,10 @@ text (19.11).
 - Source: checklist T (only some variables, time steps; a serial
   test with no MPI counterpart where the MPI code differs)
 - Outcome: open
+- At 055b38c: still present at `tests/test_prms_canopy.py:11-12`,
+  `:43-55`, `:144`, `tests/test_prms_canopy_mpi.py:44-53`,
+  `tests/test_prms_atmosphere.py:14-16` (the three files are
+  unchanged).
 
 ### 19.6 Atmosphere: the tindex state is compared nowhere; under MPI nine of ten variables at the last step only, and `ccov_hru` and the frost leaf do not run
 
@@ -287,6 +357,13 @@ text (19.11).
     when no answer file exists.
 - Source: checklist T (only some variables, time steps)
 - Outcome: open
+- At 055b38c: still present at `tests/test_prms_atmosphere.py:14`,
+  `:147-173` and `tests/test_prms_atmosphere_mpi.py:38-49`,
+  `:149-154` (both files unchanged). The code of the tindex state
+  (was `pws_phoenix/atmosphere/prms_atmosphere.py:800-842`) is now
+  `init_state` `:786-801`, `_transp_time_zero` `:805-833` and
+  `_transp_tindex` from `:837`. `git grep -l -e TranspFrost 055b38c
+  -- "tests/*_mpi.py"` still finds no file.
 
 ### 19.7 Groundwater: every test supplies `gwres_stor`, so the cold-start default reaches no answer
 
@@ -312,6 +389,15 @@ text (19.11).
     `tests/test_prms_no_dprst*.py` (slice 20).
 - Source: checklist T (a test that cannot fail); coverage
 - Outcome: open
+- At 055b38c: still present at
+  `pws_phoenix/hydrology/prms_groundwater.py:194` (now in
+  `init_state`, `:188`), `tests/test_prms_groundwater.py:84`,
+  `:153-166`, `tests/test_prms_groundwater_mpi.py:135-139`,
+  `tests/test_prms_channel.py:273`,
+  `tests/test_prms_channel_mpi.py:244-246` (the four test files are
+  unchanged). Not checked: whether a new test file (the header)
+  runs groundwater without a supplied `gwres_stor` and compares it
+  with an answer.
 
 ### 19.8 Hydraulic geometry: `PRMSHydraulicGeometryFull` is tested only with WidthOnly's default values
 
@@ -342,6 +428,15 @@ text (19.11).
   `seg_res_time`; slice 21).
 - Source: checklist T (a test that cannot fail)
 - Outcome: open
+- At 055b38c: still present at
+  `tests/test_prms_hydraulic_geometry.py:119-143` (unchanged) and
+  `pws_phoenix/hydrology/prms_hydraulic_geometry.py:166-170`,
+  `:247-248` (was `:164-168`, `:245-246`); the branch
+  `202->204` is now `204->206`. `_set_depth_params` is now called
+  from `init_from_params` (`:152-153`, 2d58f37), not from
+  `initialize()`; whether a supplied parameter is writable there is
+  still not checked. `PRMSHydraulicGeometryFull` is still named in
+  this one test file.
 
 ### 19.9 In the five MPI files a raise on rank 0 while it writes the input file leaves ranks 1-3 in `comm.Barrier()`
 
@@ -370,6 +465,13 @@ text (19.11).
 - Source: checklist T, with the note of slice 15 ("what one rank
   failing alone would do")
 - Outcome: open
+- At 055b38c: still present at
+  `tests/test_prms_groundwater_mpi.py:86-112`,
+  `tests/test_prms_canopy_mpi.py:90-105`,
+  `tests/test_prms_channel_mpi.py:126-183`,
+  `tests/test_prms_atmosphere_mpi.py:84-115`,
+  `tests/test_prms_snow_mpi.py:93-117` (the five files are
+  unchanged).
 
 ### 19.10 Guards and branches with no test
 
@@ -411,6 +513,28 @@ text (19.11).
     cannot tell; the run of 15.3 (run 1 alone) settles it.
 - Source: coverage; checklist T (a guard with no test)
 - Outcome: open
+- At 055b38c: still present, by reading and text searches; the rows
+  quoted are of `coverage_serial.txt`, which is of the code before
+  the merge. The lines now:
+  - `prms_atmosphere.py`: the hemisphere guard `:433` (was `:449`,
+    now in `init_from_params`); `:708` (was `:703`); `:782` (was
+    `:779`); the first-step block's lines `:821`, `:824-833` (were
+    `:806`, `:809-818`, now in `_transp_time_zero`); the end of the
+    tindex season `:857-859` (was `:825-827`).
+  - `prms_snow.py`: the two guards `:1939`, `:1944` (were `:1980`,
+    `:1985`, now in `init_from_params`); the lake HRU `:2106` (was
+    `:2102`).
+  - `prms_hydraulic_geometry.py`: `204->206` (was `202->204`).
+  - `prms_canopy.py` `426->450`, `461->476` and the lines of
+    `prms_solar_geometry.py` hold.
+  - A text search of `tests/` for a phrase of each guard
+    ("multiple of 11", "hemisphere", "Southern") finds no test.
+  - New since the merge: two MPI test files start a run of the NHM
+    on 1979-03-01 (the header), a start date other than Jan 1. That
+    may take the `elif` of `_transp_time_zero` (`:824-828`) and the
+    case of 12.1; they compare runs with each other, so a wrong
+    value there still passes. Which lines they run is for the new
+    coverage report (step 0b of `FIX_PLAN.md`, run 1).
 
 ### 19.11 Comments and docstrings that do not match the code, conventions, side effects
 
@@ -471,6 +595,11 @@ text (19.11).
   files behind and changes `sys.path` for later modules.
 - Source: /code-review (items 1-8); the read (9, 10)
 - Outcome: open
+- At 055b38c: still present: every item is in an unchanged test
+  file, at the line given. Item 6: the mpixarray fix for more than
+  one streamed output variable is upstream since Nov 20, 2026
+  (`CLAUDE.md`, "Known mpixarray limits"), so "mpixarray limit" in
+  the two comments is now wrong, not only a choice.
 
 ## Code findings of slices 7, 11 and 12: why did no test catch this?
 
