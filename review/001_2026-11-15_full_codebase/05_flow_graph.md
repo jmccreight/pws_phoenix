@@ -47,6 +47,19 @@
   the shell worked and was used once, then text scans (grep). The
   session executed no project code. A finding marked "not run" rests
   on reading and needs a short run to confirm before it is fixed.
+- Re-checked 2026-11-23 against 055b38c (step 0a of `FIX_PLAN.md`):
+  the `At 055b38c:` line under each finding gives the result and the
+  line numbers in the merged code. Every other line number in this
+  file is from before the merge. All six files changed. Commits
+  2d58f37 and 0a94062 split each type's `initialize_type` into
+  `init_from_params_type` (derived parameters) and `init_state_type`
+  (the starting values), and the graph's `initialize()` into
+  `allocate()` / `init_from_params()` / `init_state(time)`; the name
+  `initialize_type` is in no file of the package, the tests, the
+  benchmarks, the examples or the docs now. Commit 176480b gave
+  `pad_weights` a branch for `SparseWeights`. Result: 13 still
+  present as written, 2 still present with a part fixed or changed
+  (5.13, 5.15), none fixed.
 
 The numerics of the kernel and of the four node types agree with
 pywatershed line for line, except where a finding or the checklist
@@ -88,6 +101,13 @@ the checklist section).
   `tests/`). Not run.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at
+  `pws_phoenix/hydrology/prms_channel_flow_node.py:222-223` (now
+  `init_from_params_type`), `:53-54`;
+  `pws_phoenix/flow_graph_build.py:244`, `:284`. The docstring that
+  offers 1 is at `pws_phoenix/flow_graph.py:377-380`; the daily
+  node's raise is still at
+  `pws_phoenix/hydrology/starfit_daily_flow_node.py:245`
 
 ### 5.2 `splice_flow_graph` fills a channel parameter it cannot find with nan instead of raising
 
@@ -118,6 +138,11 @@ the checklist section).
   `prms_channel_flow_graph.py:216`). Not run.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at
+  `pws_phoenix/flow_graph_build.py:349-361` (`velocity > 0.0` at
+  `pws_phoenix/hydrology/prms_channel.py:172`). The array filled
+  with nan now also gets the declared units as its `units` attr
+  (`:360`)
 
 ### 5.3 `SourceSinkFlowNode` accepts a nan `flow_min` and a nan request; pywatershed raises on both, and the "verbatim" comment hides the difference
 
@@ -162,6 +187,9 @@ the checklist section).
 - Source: /code-review (the nan `flow_min`); checklist B (order and
   structure against pywatershed)
 - Outcome: open
+- At 055b38c: still present at
+  `pws_phoenix/hydrology/source_sink_flow_node.py:56`, `:64-78`,
+  `:141-147` (`init_from_params_type`, which checks nothing)
 
 ### 5.4 The channel type's flow fields and the pass-through accumulator declare `units="cfs"`, not the `io flow units` placeholder
 
@@ -191,6 +219,10 @@ the checklist section).
   fields of other types.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at
+  `pws_phoenix/hydrology/prms_channel_flow_node.py:177-213`;
+  `pws_phoenix/hydrology/pass_through_flow_node.py:65-72`.
+  `tests/test_units.py:157-187` is as it was
 
 ### 5.5 The codes in a supplied `node_type` array are never compared with the composition
 
@@ -216,6 +248,8 @@ the checklist section).
   was built for. Not run.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `pws_phoenix/flow_graph.py:494` (the
+  attr is now written in `init_from_params()`), `:313-318`
 
 ### 5.6 Nothing stops a FlowGraph on the distributed grid; the kernel would index one rank's block with global indices, in njit code
 
@@ -242,6 +276,9 @@ the checklist section).
   The array `PRMSChannel` has the same exposure (slice 7). Not run.
 - Source: the read (a serial / MPI rule that no code enforces)
 - Outcome: open
+- At 055b38c: still present at `pws_phoenix/flow_graph.py:311-324`;
+  `pws_phoenix/model.py` still has no line that names a FlowGraph or
+  marks a process as serial only (text scan)
 
 ### 5.7 Two new nodes that flow to the same `NewNode` are accepted and chained in collated order; pywatershed refuses
 
@@ -269,6 +306,10 @@ the checklist section).
   case. Not run.
 - Source: checklist B (differs from pywatershed)
 - Outcome: open
+- At 055b38c: still present at
+  `pws_phoenix/flow_graph_build.py:176-181`, `:202-214`.
+  `tests/test_flow_graph_build.py` has the duplicate `nhm_seg` case
+  at `:165` and still no duplicate `NewNode` case
 
 ### 5.8 Each step looks arrays up in the dataset, and the class holds every array reference twice
 
@@ -298,6 +339,10 @@ the checklist section).
 - Source: /code-review; checklist A item (`self._obj[name].values`
   inside a step method)
 - Outcome: open
+- At 055b38c: still present at `pws_phoenix/flow_graph.py:516-518`,
+  `:480-482` (the second capture is now in `allocate()`);
+  `pws_phoenix/hydrology/prms_channel_flow_node.py:253-257`;
+  `self._refs` at `pws_phoenix/process.py:326-340`
 
 ### 5.9 A row where a field does not apply holds 0.0 (or a default coefficient), not nan
 
@@ -333,6 +378,23 @@ the checklist section).
 - Source: checklist C (a type function that writes outside its own
   rows)
 - Outcome: open
+- At 055b38c: still present. The whole-array writes are now in two
+  hooks: the zeros in `init_state_type`
+  (`pws_phoenix/hydrology/prms_channel_flow_node.py:240-250`;
+  `pws_phoenix/hydrology/pass_through_flow_node.py:88`;
+  `pws_phoenix/hydrology/obsin_flow_node.py:115`;
+  `pws_phoenix/hydrology/source_sink_flow_node.py:151-152`), the
+  muskingum coefficients in `init_from_params_type`
+  (`prms_channel_flow_node.py:225-237`). `insert_flow_graph` keeps
+  `seg_inflow` / `seg_outflow` at
+  `pws_phoenix/prms_translate/assemble.py:1007-1016` (docstring
+  `:906-909`). New since the merge: (a) the comment added at
+  `pws_phoenix/flow_graph.py:499-500` says `init_state_type` sets
+  "cold-start defaults on the type's OWN rows", and all four types
+  write every row; (b) the comment at `assemble.py:955-956` now
+  reads "zeros on the new nodes' rows (what init_from_params_type
+  writes there)" (2d58f37), and the zeros are written by
+  `init_state_type`
 
 ### 5.10 A name in a node type's `time_context` is never compared with the fields the graph serves
 
@@ -354,6 +416,12 @@ the checklist section).
   correct (text scan of `time_context`).
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `pws_phoenix/flow_graph.py:462-468`.
+  The three declarations are at
+  `pws_phoenix/hydrology/starfit_flow_node.py:487`,
+  `starfit_source_sink_flow_node.py:158` and
+  `starfit_daily_flow_node.py:212`; the last also names
+  `"itime_step"`, which is always served
 
 ### 5.11 Composition resolves the placeholder in `units` and leaves it in `description`
 
@@ -374,6 +442,9 @@ the checklist section).
   descriptions say `[cfs]` in a cms graph (5.4).
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `pws_phoenix/flow_graph.py:438-442`;
+  the descriptions are at the same lines; the Model writes the
+  description at `pws_phoenix/model.py:1055`
 
 ### 5.12 Every composition compiles its own kernel
 
@@ -395,6 +466,8 @@ the checklist section).
   measured. Related: 1.12.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `pws_phoenix/flow_graph.py:280-283`,
+  `:448-450`, `:474`
 
 ### 5.13 `splice_flow_graph`: smaller cases that pass without a message
 
@@ -427,6 +500,16 @@ the checklist section).
 - Source: checklist A items (an error that passes silently; a hidden
   copy)
 - Outcome: open
+- At 055b38c: still present at
+  `pws_phoenix/flow_graph_build.py:319-320`, `:356`, `:375-376` (the
+  name skipped at `:347-348`), `:396`; the second dense matrix of
+  `pad_weights` fixed by 176480b for a `SparseWeights` argument
+  (`:135-143`: the entries are reused and only the shape changes),
+  which is what `insert_flow_graph` passes
+  (`pws_phoenix/prms_translate/assemble.py:989`). A dense array
+  given to `pad_weights` still gets a second dense matrix
+  (`:144-148`), and a 1-D one still fails at `weights.shape[1]`
+  (`:145`)
 
 ### 5.14 A nan observation makes an obsin node pass its inflow through; the port keeps this and does not say so
 
@@ -449,6 +532,9 @@ the checklist section).
   `node_obs_flow` gives a flow and not a nan.
 - Source: checklist B (an upstream quirk kept without a comment)
 - Outcome: open
+- At 055b38c: still present at
+  `pws_phoenix/hydrology/obsin_flow_node.py:55-61` (docstring
+  `:16-17`, `:26-27`)
 
 ### 5.15 Docstrings and comments that no longer match the code
 
@@ -483,6 +569,22 @@ the checklist section).
   `fn(istep, inode, state, tctx, n_substeps)`.
 - Source: /code-review, and the read
 - Outcome: open
+- At 055b38c: still present; the first signature of the pass-through
+  docstring fixed by 0a94062
+  (`pws_phoenix/hydrology/pass_through_flow_node.py:12` now reads
+  `init_from_params_type(dataset, n_substeps, io_in_cfs)`). The
+  rest, at their lines in the merged code: `substep(istep, inode,
+  state)` at `pass_through_flow_node.py:18`; "the deferred Budget
+  design" at `obsin_flow_node.py:10` and
+  `source_sink_flow_node.py:11`; the {code: name} text at
+  `pws_phoenix/flow_graph.py:20-21` against the list stamped at
+  `:494`; "CLAUDE.md" at `flow_graph.py:43`, `:84`, `:107`,
+  `pass_through_flow_node.py:25` and
+  `pws_phoenix/flow_graph_build.py:12`; "(map-then-sum, as in
+  PRMSChannel)" at `flow_graph.py:289`; "Stage 2 Round A" at `:26`.
+  New since the merge: the comment at
+  `pws_phoenix/prms_translate/assemble.py:955-956` names the wrong
+  hook (see 5.9)
 
 ## Checklist C, item by item
 
