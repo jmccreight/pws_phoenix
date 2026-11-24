@@ -94,6 +94,9 @@ Done:
   fixed (10.9, 10.10), 1 fixed by aaa8862 (10.1, by reading; the
   test that crosses the change date was not run here).
   `hru_frac_perv` and `ag_area` still have two writers.
+- `12_atmosphere.md`: 10 still present as written, none fixed.
+  12.1 is at a new place (`_transp_time_zero`, called from
+  `init_state`), and its comment now says "verbatim" (4be05bc).
 
 A finding's `Outcome:` line is left as it was; the re-check does
 not close a finding.

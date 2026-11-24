@@ -50,6 +50,23 @@
   Where a finding says what PRMS does, it says so from memory and
   the fix phase must read the source.
 - Nothing was run. Every consequence below is from reading.
+- Re-checked 2026-11-23 against 055b38c (step 0a of `FIX_PLAN.md`):
+  the `At 055b38c:` line under each finding gives the result and the
+  line numbers in the merged code. Every other line number in this
+  file is from before the merge. What develop changed:
+  `prms_solar_geometry.py`, `solar_constants.py` and `__init__.py`
+  are unchanged. In `prms_atmosphere.py` each `initialize()` is now
+  `init_from_params()` and `init_state(time)` (2d58f37, 0a94062);
+  the first-step block of `_transp_tindex` is now a kernel of its
+  own, `_transp_time_zero`, called from `PRMSAtmosphere.init_state`
+  with the clock at index 0, and `_transp_tindex` lost its `istep0`
+  argument (4be05bc), so supplied state or a restart now overrides
+  what the block sets; the kernel is compiled `parallel=True`
+  (60d4c90). Shifts in `prms_atmosphere.py`: old `:24` to old `:426`
+  add 2; old `:457` to old `:772` add 5; old `:820` to old `:856`
+  add 32; from old `:857` on add 31. Result: 10 still present as
+  written (12.1 and 12.9 item 8 at a new place, with a changed
+  comment), none fixed.
 
 ## Findings
 
@@ -101,6 +118,16 @@
   month equal to `transp_beg` on every HRU.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present, at a new place: the block is
+  `_transp_time_zero` (`prms_atmosphere.py:805-833`; `if
+  current_dom > 10:` at `:820`), called from `init_state` with
+  `np.int64(time.day_of_month)` (`:794-801`). New since the merge:
+  its comment now reads `# upstream "time zero calculations",
+  verbatim.` (`:813`, 4be05bc), which is not so for this test, and
+  the module docstring says the block runs "from the START DATE"
+  (`:23-25`). Still no entry in `docs/MAINTENANCE.md`. The lines
+  `coverage_serial.txt` lists as `:806` and `:809-818` are now
+  `:821` and `:824-833`.
 
 ### 12.2 Three temperature differences are declared with the absolute unit `degF`
 
@@ -146,6 +173,10 @@
   depends on it: pint is not expected to add `degF` to `degF`.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `prms_atmosphere.py:131-144`,
+  `:152-158`, `:522-523`, `:531`; `units.py:90-95`. The vocabulary
+  still has no `delta_degF` key (only `1/delta_degF` and
+  `dday/delta_degF`).
 
 ### 12.3 `transp_tmax` is declared `degF` and is also converted by `temp_units` in `initialize()`: two mechanisms for one conversion
 
@@ -185,6 +216,9 @@
   branch, or to guard `temp_units != 0` with `NotImplementedError`.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `prms_atmosphere.py:732-744`,
+  `:778-784`, now in `init_from_params()`. The branch
+  `coverage_serial.txt` lists as `:779` is now `:782`.
 
 ### 12.4 In `compute_soltab` `t3 = t7` and `t2 = t6` are the same arrays, not copies, so the two "second daylight period" blocks can never run; pywatershed's quirk, kept with no comment
 
@@ -234,6 +268,8 @@
 - Source: /code-review (the alias); checklist B and coverage (that
   the blocks cannot run)
 - Outcome: open
+- At 055b38c: still present at `prms_solar_geometry.py:154-190`
+  (file unchanged).
 
 ### 12.5 The hemisphere guard asks whether ANY HRU is north of the equator
 
@@ -265,6 +301,8 @@
   run (`coverage_serial.txt:73`).
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `prms_atmosphere.py:431-436`, now in
+  `init_from_params()` (the raise at `:433`), and `:518`.
 
 ### 12.6 `transp_on` is `restart=True` in the frost leaves, where the kernel assigns it on every HRU every step
 
@@ -296,6 +334,8 @@
   `restart` in the base and redeclare it in PRMSAtmosphere.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `prms_atmosphere.py:415-422`,
+  `:923-927`.
 
 ### 12.7 The kernels index rows by day of year and by month with no check of the first dimension; the docstring's "the declared dims reject it loudly" is not what happens
 
@@ -331,6 +371,8 @@
   26.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `prms_atmosphere.py:36-39`,
+  `:612-615`, `:700`, `:522-523`.
 
 ### 12.8 `compute_soltab` builds four tiled `(366, nhru)` arrays in every `func3` call and evaluates the flat-surface table for every HRU
 
@@ -363,6 +405,8 @@
   point here is the NHM-scale build.
 - Source: /code-review, corrected by the read
 - Outcome: open
+- At 055b38c: still present at `prms_solar_geometry.py:57-58`,
+  `:65-66`, `:93-97`, `:193-197`, `:232-238` (file unchanged).
 
 ### 12.9 Eight statements in docstrings, descriptions and comments do not match the code
 
@@ -400,6 +444,12 @@
      (12.1).
 - Source: /code-review, extended by the read
 - Outcome: open
+- At 055b38c: still present, all eight, at
+  `prms_atmosphere.py:38-39`, `:44-45`, `:61-64`, `:209-222`,
+  `:466`, `:737`, `:813`; `prms_solar_geometry.py:33-36` holds.
+  Item 1: `restart=True` at `:417`, `:758`, `:767`. Items 3 and 4
+  now name `init_from_params()`. Item 8: the comment now says
+  "verbatim" (12.1).
 
 ### 12.10 Cleanup: a second pass over the HRUs for cloud cover, constants repeated across modules
 
@@ -428,6 +478,10 @@
   constants defined in other modules (11.8).
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at `prms_atmosphere.py:91-93`,
+  `:672-709`; `prms_solar_geometry.py:54` holds. The line of the
+  block in `prms_stream_temp.py` is left for slice 13 (that file
+  changed).
 
 ## Checklist B, item by item
 
