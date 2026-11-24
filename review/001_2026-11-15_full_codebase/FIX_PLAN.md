@@ -154,6 +154,18 @@ Done:
   report. The mpixarray limit named in two test comments is gone
   upstream (19.11 item 6). Four new test files that build the NHM
   of drb_2yr were read by no slice; the file's header lists them.
+- `20_tests_ports_b.md`: 11 still present as written, 2 with a part
+  changed (20.1, 20.6), none fixed. The 12 test files are as they
+  were but for four comment lines; the Ag classes are not
+  (aaa8862). 20.1: PRMSRunoffAg is still compared with answers
+  under a static `ag_frac` only; the code that fixed 8.5 and 10.1
+  is compared with an answer on no day `ag_frac` changes, and the
+  one dynamic run of the coupled pair
+  (`tests/test_restart_processes_ag.py:454`) compares two runs with
+  each other. 20.6: the Ag areas are no longer restart variables;
+  `ag_frac_prev` is. Not run (20.10): whether the five change
+  variables of the ObsET test now agree with the answers on the
+  change date.
 
 A finding's `Outcome:` line is left as it was; the re-check does
 not close a finding.

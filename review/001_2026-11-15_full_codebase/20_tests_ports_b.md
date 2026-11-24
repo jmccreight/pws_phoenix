@@ -84,6 +84,40 @@
   changed to see whether it then fails, and no data value was read: a
   finding that depends on one says so and names the run that would
   settle it (the last section).
+- Re-checked 2026-11-24 against 055b38c (step 0a of `FIX_PLAN.md`):
+  each finding has an `At 055b38c:` line under its `Outcome:` line.
+  Every other line number in this file is from before the merge
+  (e33e217). Read-only git commands (`git diff e33e217 055b38c`,
+  `git log`, `git grep`) and direct reads. Nothing was run.
+  - Eight of the 12 test files are unchanged, the five Ag files and
+    the two NoDprst files among them. Four changed by one line each
+    with no shift (2d58f37: `initialize()` reads
+    `init_from_params()` in a comment or docstring):
+    `test_prms_runoff.py:77`, `test_prms_runoff_mpi.py:9`,
+    `test_prms_soilzone.py:88`, `test_prms_soilzone_mpi.py:10`.
+    `tests/test_prms_translate_ag.py` is unchanged.
+  - The package files changed much (2d58f37, 0a94062: the hook
+    split; aaa8862: the Ag areas are computed every step from the
+    current `ag_frac`, and `ag_frac_prev` is the state). The cited
+    lines now, each confirmed by `git grep`:
+    - `prms_runoff.py`: the unreachable lines `:470` to `:965` hold;
+      old `:1986-1987` is `:1944-1945`; old `:2007` is `:1963`; old
+      `:2047-2059` is `:2081-2093` (now in `init_state`); old `:2435`
+      is `:2483`; the three Ag areas (old `:2441-2526`) are at
+      `:2491`, `:2499`, `:2562`; `_post_areas` is replaced by
+      `_areas` (`:2949`) and `_post` (`:2974`).
+    - `prms_soilzone.py`: old `:193` is `:194`; old `:1042` is
+      `:1007`; old `:1064` is `:1019`.
+    - `prms_soilzone_ag.py`: old `:822`, `:855`, `:860` are `:925`,
+      `:940`, `:945`; old `:934-942` is `:981-989`; from old `:2051`
+      to old `:2175` add 68.
+  - `docs/PORTS.md:78` holds.
+  - New since the review, outside the slice: the three tests of
+    `tests/test_restart_processes_ag.py` that supply state on a step
+    where `ag_frac` changes (aaa8862; the header of
+    `17_tests_restart.md`).
+  - Result: 11 still present as written (lines moved in 20.2, 20.5,
+    20.7, 20.12), 2 with a part changed (20.1, 20.6), none fixed.
 
 Every process of the slice is compared with pywatershed's answers at
 every step and on every HRU, at or tighter than pywatershed's own
@@ -136,6 +170,25 @@ guards (20.12) and the text (20.13).
     disk inputs. The run has one change date, 2001-01-01 (step 366).
 - Source: the read; `docs/PORTS.md`
 - Outcome: open
+- At 055b38c: still present at `tests/test_prms_runoff_ag.py:4`,
+  `:134-143`, `tests/test_prms_runoff_ag_mpi.py:3-4`, `:112-119`,
+  `tests/test_prms_runoff_soilzone_ag.py:3`, `:198-205`,
+  `tests/test_prms_translate_ag.py:17-22` (the four files are
+  unchanged) and `docs/PORTS.md:78`: PRMSRunoffAg is still compared
+  with answers under a static `ag_frac` only. Changed by aaa8862:
+  - The class is not the one the finding describes. `_post_areas`
+    is gone; `_areas` (`pws_phoenix/hydrology/prms_runoff.py:2949-2970`)
+    writes the three areas from the current step's `ag_frac` before
+    the kernel, and they are no longer restart variables. 8.5 and
+    10.1 are fixed by aaa8862, by reading (the files of slices 8
+    and 10). None of this code is compared with an answer on a day
+    `ag_frac` changes.
+  - The coupled pair now runs with the dynamic `ag_frac` in one
+    test, `test_runoff_soilzone_ag_chain_dynamic_ag_frac`
+    (`tests/test_restart_processes_ag.py:454`). It compares a run
+    restarted by supplied state with an uninterrupted run, not with
+    the analysis answers (17.9). `docs/MAINTENANCE.md:122-146` says
+    the 124 HRUs that change on 2001-01-01 are dry.
 
 ### 20.2 On both regression domains the closed depressions, the preferential-flow reservoir and dunnian flow are zero, so their variables are compared zero against zero, and the soil zone's in-place edit of `sroff` reaches no answer
 
@@ -181,6 +234,19 @@ guards (20.12) and the text (20.13).
   - This is why no test caught 9.1, 9.3 (path 1), 9.5, 10.2 and 10.3.
 - Source: coverage; the read
 - Outcome: open
+- At 055b38c: still present at
+  `pws_phoenix/hydrology/prms_runoff.py:1944-1945` (was
+  `:1986-1987`, now in `init_from_params`); the closed half of the
+  starting volumes is at `:2081-2093` (was `:2047-2059`, now in
+  `init_state`); the comment on the per-rank flag is at
+  `pws_phoenix/hydrology/prms_soilzone_ag.py:981-989` (was `:937`).
+  The test lines hold: `tests/test_prms_soilzone.py:10-12`,
+  `:207-211`, `tests/test_prms_runoff_soilzone_ag.py:270-274`,
+  `tests/test_prms_soilzone_ag.py:16-17`. That `:1945` never runs
+  is from `coverage_serial.txt`, which is of the code before the
+  merge; the domains are the same two, and whether a new test
+  (`tests/test_init_replay.py`) sets closed depressions or a
+  preferential reservoir was not read.
 
 ### 20.3 The Ag soil-zone tests compare 11 soil-zone variables on non-ag HRUs only; pywatershed's file comparison of the same variables has no mask
 
@@ -226,6 +292,11 @@ guards (20.12) and the text (20.13).
 - Source: checklist T (only some elements); the pywatershed autotest
   read
 - Outcome: open
+- At 055b38c: still present at `tests/test_prms_soilzone_ag.py:11-14`,
+  `:108-121`, `:242-244`, `tests/test_prms_soilzone_ag_obs_et.py:115-125`,
+  `:269-276`, `tests/test_prms_runoff_soilzone_ag.py:119-131`,
+  `:259-261`, `tests/test_prms_soilzone_ag_mpi.py:52-65` (the four
+  files are unchanged).
 
 ### 20.4 The live Ag chain compares 38 of the soil zone's 55 answer variables; the two back-edge copies into runoff are not among them
 
@@ -259,6 +330,10 @@ guards (20.12) and the text (20.13).
     budget residual check beyond `budget = "error"` in the run.
 - Source: /code-review, completed by the read
 - Outcome: open
+- At 055b38c: still present at
+  `tests/test_prms_runoff_soilzone_ag.py:7-9`, `:14-16`, `:79-131`
+  (the file is unchanged). The counts (38 of 55) were not made
+  again.
 
 ### 20.5 Under MPI one variable is compared at every step, the rest at the last step; the geometry each rank derives in `initialize()` is compared by no MPI test, and four classes of the slice have no MPI test
 
@@ -302,6 +377,17 @@ guards (20.12) and the text (20.13).
 - Source: /code-review (the statics, the flag); checklist T (a
   serial test with no MPI counterpart where the MPI code differs)
 - Outcome: open
+- At 055b38c: still present at `tests/test_prms_runoff_mpi.py:7-12`,
+  `:59-69`, `:166-173`, `tests/test_prms_runoff_ag_mpi.py:53-63`,
+  `tests/test_prms_soilzone_mpi.py:10-12`, `:50-62`,
+  `tests/test_prms_soilzone_ag_mpi.py:9-12`, `:51-65`; the per-rank
+  flag is at `pws_phoenix/hydrology/prms_soilzone_ag.py:981-989`
+  (was `:934-942`, now in `init_from_params`). The hook that
+  derives the geometry is now `init_from_params()`, and the two
+  docstrings say so (`tests/test_prms_runoff_mpi.py:9`,
+  `tests/test_prms_soilzone_mpi.py:10`, 2d58f37). A text search of
+  `tests/*_mpi.py` for `NoDprst` and `PRMSSoilzoneAgObsET` still
+  finds `tests/test_prms_translate_ag_mpi.py` alone.
 
 ### 20.6 Restart variables with no answer file are compared nowhere; the NoDprst groundwater runs supply `gwres_stor`
 
@@ -337,6 +423,21 @@ guards (20.12) and the text (20.13).
     state: their `initialize()` defaults are what the answers check.
 - Source: checklist T (only some output variables)
 - Outcome: open
+- At 055b38c: still present for the second and third items
+  (`tests/test_prms_no_dprst.py:337-345`, `:362`,
+  `tests/test_prms_no_dprst_parity.py:184-185`, both files
+  unchanged). The first item no longer applies as written
+  (aaa8862): the areas are not restart variables any more.
+  PRMSRunoffAg's `hru_perv`, `hru_frac_perv`, `ag_area`
+  (`pws_phoenix/hydrology/prms_runoff.py:2491`, `:2499`, `:2562`;
+  comment at `:2489-2490`) and PRMSSoilzoneAg's `hru_area_perv`,
+  `hru_frac_perv`, `ag_area`
+  (`pws_phoenix/hydrology/prms_soilzone_ag.py:437-451`) are written
+  every step from the current `ag_frac`. They still have no answer
+  file and no test of the slice reads them. New since the merge:
+  the soil zone's restart variable is `ag_frac_prev` (`:430-436`),
+  with no answer file; it is read only by the supplied-state tests
+  of `tests/test_restart_processes_ag.py` (17.10).
 
 ### 20.7 `test_iteration_ran` asserts two things that always hold
 
@@ -366,6 +467,11 @@ guards (20.12) and the text (20.13).
   output, is the check the docstring describes.
 - Source: /code-review, confirmed by reading
 - Outcome: open
+- At 055b38c: still present at
+  `tests/test_prms_soilzone_ag_obs_et.py:296-300` (unchanged) and
+  `pws_phoenix/hydrology/prms_soilzone_ag.py:2204-2243` (was
+  `:2136-2175`; `soil_iter = 1` at `:2205`, `soil_iter -= 1` at
+  `:2243`).
 
 ### 20.8 The two dunnian tests check the model's last step, not the data at every step
 
@@ -389,6 +495,9 @@ guards (20.12) and the text (20.13).
   precondition.
 - Source: /code-review, narrowed by the read
 - Outcome: open
+- At 055b38c: still present at `tests/test_prms_soilzone.py:207-211`
+  (the one changed line of that file is `:88`, with no shift) and
+  `tests/test_prms_runoff_soilzone_ag.py:270-274` (unchanged).
 
 ### 20.9 Two of the three parametrizations of `test_static_init_quantities` assert nothing
 
@@ -407,6 +516,9 @@ guards (20.12) and the text (20.13).
   `parameter_internal` field.
 - Source: /code-review, confirmed by reading
 - Outcome: open
+- At 055b38c: still present at
+  `tests/test_prms_no_dprst_parity.py:75`, `:145`, `:231-242` (the
+  file is unchanged).
 
 ### 20.10 The ObsET test leaves out five change variables on all 731 days; the change date is one day
 
@@ -427,6 +539,12 @@ guards (20.12) and the text (20.13).
   (`budget = "error"` in the run).
 - Source: checklist T (only some time steps)
 - Outcome: open
+- At 055b38c: still present at
+  `tests/test_prms_soilzone_ag_obs_et.py:91-97` (the file is
+  unchanged). aaa8862 changed how the soil zone redistributes its
+  storages on a change date (from `ag_frac_prev`); whether the five
+  change variables now agree with the answers on 2001-01-01 was not
+  run.
 
 ### 20.11 In the four MPI files a raise on rank 0 while it writes the input file leaves ranks 1-3 in `comm.Barrier()`
 
@@ -447,6 +565,11 @@ guards (20.12) and the text (20.13).
   with no report (15.13).
 - Source: /code-review (as 19.9)
 - Outcome: open
+- At 055b38c: still present at `tests/test_prms_runoff_mpi.py:107-130`,
+  `tests/test_prms_runoff_ag_mpi.py:102-128`,
+  `tests/test_prms_soilzone_mpi.py:99-121`,
+  `tests/test_prms_soilzone_ag_mpi.py:109-135` (no line of the four
+  files moved).
 
 ### 20.12 Guards and branches with no test
 
@@ -479,6 +602,28 @@ guards (20.12) and the text (20.13).
     runoff (8.1).
 - Source: coverage; checklist T (a guard with no test)
 - Outcome: open
+- At 055b38c: still present, by reading and text searches; the rows
+  quoted are of `coverage_serial.txt`, which is of the code before
+  the merge. The lines now:
+  - `prms_runoff.py`: the guard `:1963` (was `:2007`, now in
+    `init_from_params`); the unreachable lines `:470`, `:483`,
+    `:895`, `:908`, `:965` hold; the class default `:2483` (was
+    `:2435`).
+  - `prms_soilzone.py`: `:194` (was `:193`); the two guards `:1007`,
+    `:1019` (were `:1042`, `:1064`, now in `init_from_params`).
+  - `prms_soilzone_ag.py`: the three guards `:925`, `:940`, `:945`
+    (were `:822`, `:855`, `:860`, now in `init_from_params`);
+    `:2241` and `2128->2119` (were `:2173`, `2060->2051`); the
+    capped branch of 10.4 is `:2131` (was `:2063`).
+  - A text search of `tests/test_bad_build.py`,
+    `tests/test_init_replay.py` and
+    `tests/test_model_from_translation.py` for the parameters the
+    guards name (`dprst_depth_avg`, `pref_flow_infil_frac`,
+    `soil_moist_max`) finds no test of a raise.
+  - New since the merge: runoff Ag and the soil zone Ag are given
+    supplied state in `tests/test_restart_processes_ag.py` (outside
+    the slice; 17.10), so "supplied state for runoff or the soil
+    zones" now holds for the non-Ag classes only.
 
 ### 20.13 Comments and docstrings that do not match the code, conventions, side effects
 
@@ -522,6 +667,13 @@ guards (20.12) and the text (20.13).
   `sys.path` for later modules.
 - Source: /code-review (items 1-5); the read (6-8)
 - Outcome: open
+- At 055b38c: still present; no cited test line moved. Item 2: the
+  docstring now reads "PRMSRunoff's init_from_params() ... a first:
+  the other MPI-tested processes have no init hook (groundwater)"
+  (`tests/test_prms_runoff_mpi.py:9-12`); PRMSGroundwater has
+  `init_state` (`pws_phoenix/hydrology/prms_groundwater.py:188`).
+  Item 3: the mpixarray fix is upstream, so "mpixarray limit" is
+  now wrong (19.11 item 6).
 
 ## Code findings of slices 7-10: why did no test catch this?
 
