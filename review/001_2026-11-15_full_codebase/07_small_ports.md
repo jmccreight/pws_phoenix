@@ -59,6 +59,18 @@
 
   No file in pws_phoenix names either sagehen domain. Every other
   consequence below is from reading.
+- Re-checked 2026-11-23 against 055b38c (step 0a of `FIX_PLAN.md`):
+  the `At 055b38c:` line under each finding gives the result and the
+  line numbers in the merged code. Every other line number in this
+  file is from before the merge. What changed in the four files:
+  `initialize()` was split into `init_from_params()` and
+  `init_state(time)` (2d58f37, 0a94062), and the kernels are compiled
+  `parallel=True` in place of `parallel=NUMBA_PARALLEL`. In
+  `prms_groundwater.py` and `prms_canopy.py` each changed line
+  replaced one line, so their line numbers hold. In
+  `prms_channel.py` the lines up to `:444` hold and the kernel moved
+  down by 3; in `prms_hydraulic_geometry.py` the kernel moved down
+  by 2. Result: 12 still present as written, none fixed.
 
 ## Findings
 
@@ -106,6 +118,12 @@
 - Source: checklist B (order of operations differs; a departure not
   logged)
 - Outcome: open
+- At 055b38c: still present at
+  `pws_phoenix/hydrology/prms_canopy.py:22-25`, `:76-78`, `:418`,
+  `:450`; `docs/PORTS.md:73`, `:250-252`; `docs/MAINTENANCE.md:67`
+  (the quoted line), `:83` ("hardwired LAND here, as upstream").
+  Runoff still declares `hru_type` at
+  `pws_phoenix/hydrology/prms_runoff.py:1003`
 
 ### 7.2 Groundwater and canopy compute inactive HRUs; pywatershed masks them and skips them
 
@@ -154,6 +172,12 @@
   supported.
 - Source: checklist B (the read)
 - Outcome: open
+- At 055b38c: still present at
+  `pws_phoenix/hydrology/prms_groundwater.py:215`, `:295`;
+  `pws_phoenix/hydrology/prms_canopy.py:396`. The soil zone ag test
+  of `_INACTIVE` is now at
+  `pws_phoenix/hydrology/prms_soilzone_ag.py:1387` (others at
+  `:1165`, `:1170`, `:1216`)
 
 ### 7.3 Canopy tests the snowpack with `pk_ice_prev + freeh2o_prev`; pywatershed's input is `pkwater_ante`
 
@@ -190,6 +214,10 @@
   (with the snow slice or after it).
 - Source: checklist B (the read)
 - Outcome: open
+- At 055b38c: still present at
+  `pws_phoenix/hydrology/prms_canopy.py:155-168`, `:464-466`. No
+  file in `pws_phoenix/` contains `pkwater_ante` (text scan). The
+  snow entry of `docs/MAINTENANCE.md` now starts at `:26`
 
 ### 7.4 PRMSCanopy declares no state group, so `intcp_stor` can be supplied without `hru_intcpstor` and `intcp_transp_on`
 
@@ -223,6 +251,12 @@
   group is the fix the framework offers. Not run.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at
+  `pws_phoenix/hydrology/prms_canopy.py:258-287`, `:333-349` (the
+  hook is now `init_state(time)`), `:357`, `:535-537`; still no
+  `state_groups` in the file.
+  `Model._raise_if_partial_state_group` is at
+  `pws_phoenix/model.py:829`
 
 ### 7.5 PRMSChannel takes `segment_order` and `tosegment` on trust; an order that is not upstream-first drops flow without a message
 
@@ -274,6 +308,15 @@
   path reaches it.
 - Source: /code-review, extended by the read
 - Outcome: open
+- At 055b38c: still present at
+  `pws_phoenix/hydrology/prms_channel.py:275-284`, `:454` (now in
+  `init_from_params()`), `:555-588`; the claim at `:71-76`. The path
+  that takes a saved `segment_order` is now at
+  `pws_phoenix/prms_translate/assemble.py:369`, after
+  `verify_preprocessed` at `:324`. Not re-checked here: whether the
+  build of a domain translated ahead of time (new since the merge,
+  `verify_preprocessed` at `assemble.py:833`) is a second such path;
+  that is for slice 14
 
 ### 7.6 Nothing stops PRMSChannel on the distributed grid
 
@@ -296,6 +339,9 @@
   the right answer. Not run.
 - Source: slice 5 note (a serial / MPI rule that no code enforces)
 - Outcome: open
+- At 055b38c: still present at
+  `pws_phoenix/hydrology/prms_channel.py:558-588`; still no check in
+  `pws_phoenix/model.py` (see 5.6)
 
 ### 7.7 A `seg_slope` below 1e-7, or a nan `mann_n`, gives 24-hour routing without a message; pywatershed warns on the slope
 
@@ -337,6 +383,8 @@
   reached the same lines through a missing parameter. Not run.
 - Source: /code-review; slice 5 note
 - Outcome: open
+- At 055b38c: still present at
+  `pws_phoenix/hydrology/prms_channel.py:158-173`
 
 ### 7.8 Intercepted snow evaporates at the rain rate unless snow falls the same day; the quirk is pywatershed's and has no comment
 
@@ -367,6 +415,8 @@
   on a kept quirk.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at
+  `pws_phoenix/hydrology/prms_canopy.py:407-409`, `:493-506`
 
 ### 7.9 A nan or negative `seg_outflow` becomes zero geometry; the quirk is pywatershed's and has no comment
 
@@ -391,6 +441,9 @@
   nan or negative flow.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at
+  `pws_phoenix/hydrology/prms_hydraulic_geometry.py:194-200`; the
+  docstring at `:13`
 
 ### 7.10 The "Deliberately NOT ported" lists say budgets and restart are not ported; the classes declare both
 
@@ -423,6 +476,10 @@
   Text only.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at
+  `pws_phoenix/hydrology/prms_groundwater.py:28-35`;
+  `pws_phoenix/hydrology/prms_canopy.py:38-39`;
+  `pws_phoenix/hydrology/prms_channel.py:83-85`, `:92-95`
 
 ### 7.11 The two groundwater kernels are one kernel written twice
 
@@ -446,6 +503,9 @@
   Cleanup only.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at
+  `pws_phoenix/hydrology/prms_groundwater.py:199-248`, `:278-333`
+  (both kernels now `parallel=True`)
 
 ### 7.12 Single-letter temporaries `z` and `d` in the canopy kernel
 
@@ -465,6 +525,8 @@
   operations, not the names of temporaries. Cleanup only.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at
+  `pws_phoenix/hydrology/prms_canopy.py:500-501`, `:508-509`
 
 ## Checklist B, item by item
 

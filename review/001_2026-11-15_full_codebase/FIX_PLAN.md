@@ -68,6 +68,10 @@ Done:
   part fixed or changed (4.6, 4.12), none fixed.
 - `05_flow_graph.md`: 13 still present as written, 2 with a part
   fixed or changed (5.13, 5.15), none fixed.
+- `06_starfit.md`: 10 still present as written, none fixed (the
+  three files changed only by the hook rename; their line numbers
+  hold).
+- `07_small_ports.md`: 12 still present as written, none fixed.
 - `02_grids_io.md`: 10 still present as written, 3 with a part
   fixed or changed (2.6, 2.9, 2.14), 2 fixed (2.4 by 023239d, 2.8
   by 176480b). Q3 rests on the rule that 023239d replaced: it needs

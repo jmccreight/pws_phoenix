@@ -42,6 +42,16 @@
   by an older extraction engine (v1.6.0 vs v1.6.3). The session
   executed no project code. A finding marked "not run" rests on
   reading and needs a short run to confirm before it is fixed.
+- Re-checked 2026-11-23 against 055b38c (step 0a of `FIX_PLAN.md`):
+  the `At 055b38c:` line under each finding gives the result. The
+  three files changed only by the hook rename of 2d58f37
+  (`initialize_type` -> `init_from_params_type`, and the comments
+  that name it): each changed line replaced one line, so EVERY line
+  number of the three files in this document holds. The line
+  numbers in `pws_phoenix/model.py` and `pws_phoenix/flow_graph.py`
+  moved; the new ones are in the `At 055b38c:` lines. No STARFIT
+  type defines `init_state_type` or `allocate_type`. Result: 10
+  still present as written, none fixed.
 
 The numerics of `istarf_release`, the hourly pre- and post-release
 steps, the daily substep and the source/sink diversion agree with
@@ -96,6 +106,14 @@ test.
   written `lake_storage_sub` output never changes.
 - Source: /code-review, confirmed by reading (not run)
 - Outcome: open
+- At 055b38c: still present at
+  `pws_phoenix/hydrology/starfit_daily_flow_node.py:138-144`, `:183`,
+  `:194-195`, `:58-60`. The warm-start index is set at
+  `pws_phoenix/model.py:1639` (`self._start_index = int(where[0]) +
+  1`); the allocation fill is at `:1059`; `perfect_restart` is still
+  at `tests/test_restart_processes.py:70`. The new
+  `tests/test_init_replay.py:876` replays a graph with each STARFIT
+  class from step 0, not from a restart, so it does not reach this
 
 ### 6.2 A nan NOR parameter gives a finite release without a message; pywatershed gives nan
 
@@ -130,6 +148,9 @@ test.
 - Source: checklist B / A ("an error that passes silently"). Not
   run: rests on numba's documented Python-compatible `min` / `max`.
 - Outcome: open
+- At 055b38c: still present at
+  `pws_phoenix/hydrology/starfit_flow_node.py:131-148`, `:378-385`,
+  `:458-475`. `docs/MAINTENANCE.md` still has no entry for it
 
 ### 6.3 A zero divisor stops the run with `ZeroDivisionError` inside the graph kernel; pywatershed continues with inf or nan
 
@@ -158,6 +179,9 @@ test.
   is a replicated serial grid, so every rank raises: no hang.
 - Source: /code-review (not run)
 - Outcome: open
+- At 055b38c: still present at
+  `pws_phoenix/hydrology/starfit_flow_node.py:157`, `:170-172`,
+  `:379`. Still no `error_model` in `pws_phoenix/` (text scan)
 
 ### 6.4 `source_sink_storage_min` and the request are never checked for nan, and with nan the port and pywatershed take different branches
 
@@ -197,6 +221,8 @@ test.
 - Source: /code-review (the nan minimum), checklist B (the branch
   difference). Not run.
 - Outcome: open
+- At 055b38c: still present at
+  `pws_phoenix/hydrology/starfit_source_sink_flow_node.py:85-103`
 
 ### 6.5 In a cfs graph the hourly types write `lake_storage_old` 35.3 times too large; the comment calls the double conversion harmless
 
@@ -222,6 +248,9 @@ test.
   Quirk kept with a comment that understates it.
 - Source: /code-review, confirmed by reading (not run)
 - Outcome: open
+- At 055b38c: still present at
+  `pws_phoenix/hydrology/starfit_flow_node.py:336-342`, `:350`,
+  `:433`
 
 ### 6.6 Four unit declarations do not match the values
 
@@ -254,6 +283,10 @@ test.
     depending on the row's type.
 - Source: /code-review, checklist B ("a float field without units")
 - Outcome: open
+- At 055b38c: still present at
+  `pws_phoenix/hydrology/starfit_flow_node.py:522-534`, `:557-569`,
+  `:650-667`, `:720-726`, `:741-747`;
+  `pws_phoenix/hydrology/starfit_daily_flow_node.py:194-195`
 
 ### 6.7 The kernels use bare `0.0` for zeros of MCM and m^3/s
 
@@ -275,6 +308,11 @@ test.
   functions (`:95-101` etc.) is the same case.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at
+  `pws_phoenix/hydrology/starfit_flow_node.py:233`, `:253`, `:258`;
+  `pws_phoenix/hydrology/starfit_daily_flow_node.py:120`, `:160`,
+  `:180`;
+  `pws_phoenix/hydrology/starfit_source_sink_flow_node.py:88`, `:94`
 
 ### 6.8 `starfit_advance_type` writes every row of the graph, and a second call in one advance sets `lake_storage_change` to zero
 
@@ -298,6 +336,9 @@ test.
   safety rests on that, not on the row rule.
 - Source: checklist C
 - Outcome: open
+- At 055b38c: still present at
+  `pws_phoenix/hydrology/starfit_flow_node.py:423-433`;
+  `pws_phoenix/flow_graph.py:516-518`
 
 ### 6.9 The comment at `post_release_calculations` and the line 20 lines below it disagree about `max(x, 0.0)` and nan
 
@@ -321,6 +362,8 @@ test.
   `max(x, x * 0.0)` form changes nothing either way.
 - Source: checklist B (not run)
 - Outcome: open
+- At 055b38c: still present at
+  `pws_phoenix/hydrology/starfit_flow_node.py:228-230`, `:251-254`
 
 ### 6.10 The own-row lookup and the three hook wrappers are written out several times
 
@@ -338,6 +381,11 @@ test.
   how a type finds its rows is made in each copy. Cleanup only.
 - Source: /code-review
 - Outcome: open
+- At 055b38c: still present at
+  `pws_phoenix/hydrology/starfit_flow_node.py:374-376`, `:411-412`,
+  `:857-869`; `starfit_daily_flow_node.py:243-270`;
+  `starfit_source_sink_flow_node.py:221-238`. The repeated hook is
+  now named `init_from_params_type`
 
 ## Checklist C, item by item
 
