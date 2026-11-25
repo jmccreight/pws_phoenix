@@ -107,7 +107,9 @@
       add 12; from old `:1493` on add 19.
   - Result: of 20 findings, none is fixed; 17 are still present as
     written; 2 are still present with a part fixed or changed (15.1,
-    15.11); 15.19 needs a run and was not re-checked.
+    15.11); 15.19 needs a run and was not re-checked. Added
+    2026-11-24: the run is made (step 0b, run 2). 15.19 has a part
+    fixed, which makes 3 with a part fixed or changed.
 
 ## Findings
 
@@ -717,6 +719,25 @@
   `cls: type[Any]` at `tests/kernel_units.py:124`, `:174`. Whether
   the hook still reports errors: a run for step 0b. The CI line is
   `.github/workflows/ci.yaml:45`.
+- At 055b38c, run 2026-11-24 (step 0b, run 2; working tree = 055b38c
+  plus the commits under `review/`): the errors are gone, a part is
+  left.
+  - The hook, `pre-commit run mypy --all-files` in the environment
+    `pwpx2`: `mypy (pws_phoenix)...Passed`, exit code 0.
+  - The CI line, in `pwpx2` (mypy 2.4.1, numpy 2.4.6, xarray
+    2026.7.0, pytest 9.2.0): `Success: no issues found in 147 source
+    files`, exit code 0.
+  - Fixed by b2fab60 (11 files) and ee1f3fe ("Fix the 6 mypy errors
+    under CI's invocation", 3 files). `.pre-commit-config.yaml` is
+    the same at e33e217 and 055b38c, so the change is in the code,
+    not in the hook's list of packages. That answers "real errors,
+    or stubs": the code changes removed them.
+  - Left: the hook's `xarray`, `netCDF4`, `pytest` and `types-PyYAML`
+    are still unpinned (`.pre-commit-config.yaml:22`), so a rebuilt
+    hook environment can differ from this one (Q42). Which versions
+    the hook's environment holds was not read: it is outside the
+    project directory.
+  - `SKIP=mypy` is no longer needed for commits on this branch.
 
 ### 15.20 Docstrings and comments that do not match the code
 

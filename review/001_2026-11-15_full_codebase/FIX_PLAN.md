@@ -209,7 +209,11 @@ reading: nothing was run.
 The counts, of 275 findings: 222 still present as written (many at
 new lines), 45 still present with a part fixed or changed, 6 fixed
 whole, 1 not re-checked (15.19, it needs a run), 1 withdrawn at the
-review (1.2).
+review (1.2). Changed 2026-11-24 by run 2 of step 0b: 15.19 has a
+part fixed (the hook passes; its packages are still unpinned), so
+the counts are 222, 46, 6, none not re-checked, 1 withdrawn. 15.19
+is not added to the table of 45 below: its row is in the last
+table.
 
 Fixed whole (6):
 
@@ -289,7 +293,7 @@ Named in the replaced table, and not fixed in any part:
 | 14.2 | Still present for `assemble_from_control`. The path for a domain translated ahead of time does not have it. |
 | 15.10 | Still present. f00c409 added a comparison for answers that are symbolic links; it passes a missing marker in the same way. |
 | 15.15 | Still present (`tests/run_tests.sh:53-59`, `:65-81`, `:86-87`). |
-| 15.19 | Not re-checked: it needs a run of the hook (step 0b, run 2). |
+| 15.19 | A part fixed, shown by a run (step 0b, run 2, 2026-11-24): the hook and the CI line both report no error (b2fab60, ee1f3fe). Left: the hook's `xarray`, `netCDF4`, `pytest` and `types-PyYAML` are unpinned. |
 | 22.9 | Still present, all nine items. |
 
 Every finding on `initialize()` was read again. develop split the
@@ -346,6 +350,21 @@ come before the scripts per slice:
      and 18.7, and of every other "no test reaches this" finding,
      compared one by one with the new report.
 2. The mypy pre-commit hook (15.19, Q42).
+
+   Run 2026-11-24, both in the environment `pwpx2`, from the clone's
+   root:
+   - `pre-commit run mypy --all-files`: `mypy (pws_phoenix)...Passed`,
+     exit code 0.
+   - The CI line, `mypy --check-untyped-defs --ignore-missing-imports
+     pws_phoenix/ tests/ examples/` (mypy 2.4.1, numpy 2.4.6, xarray
+     2026.7.0, pytest 9.2.0): `Success: no issues found in 147 source
+     files`, exit code 0.
+   - The 34 errors of e33e217 are gone, by b2fab60 and ee1f3fe:
+     `.pre-commit-config.yaml` is the same at both commits. Commits
+     no longer need `SKIP=mypy`.
+   - Left for Q42: the hook's `xarray`, `netCDF4`, `pytest` and
+     `types-PyYAML` are unpinned. The versions in the hook's
+     environment were not read (outside the project directory).
 3. Whether `--error-for-skips` acts in a pytest-xdist worker
    (15.12).
 
@@ -577,7 +596,9 @@ Harness and CI (group 27)
   macOS by default)? Recommend `pytest-timeout`.
 - Q42 (15.19). The mypy hook: pin the hook's xarray and pytest to
   the versions of `environment.yaml`? Recommend yes, after step 0
-  shows what develop's two mypy commits left.
+  shows what develop's two mypy commits left. Step 0b, 2026-11-24:
+  they left no error (the hook passes). The question is now only
+  the pin, against a rebuilt hook environment that differs.
 
 Cleanup (group 29)
 
