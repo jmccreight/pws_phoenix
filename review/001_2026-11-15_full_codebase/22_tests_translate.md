@@ -739,8 +739,11 @@ against zero (22.6). The findings are ordered by consequence.
     `assemble_from_translation` and `verify_translation` (in the
     new test files; not checked one by one against the raises of
     those functions). The new branch that fills a parameter given
-    on `one` (`parameters.py:140-153`) is run by the scalar
-    seg-humidity kit.
+    on `one` (`parameters.py:140-153`) is run by no serial test.
+    Corrected 2026-11-24 by the coverage run of step 0b
+    (`coverage_serial_055b38c.txt` lists `:144-153` as missed); this
+    line first said, from reading, that the scalar seg-humidity kit
+    runs it.
   - The inputs slice 14 asked about: still none in a test file or
     a test control. `hru_type` 0, 2 and 3 are now in one made-up
     dataset of five HRUs, for the default rule alone

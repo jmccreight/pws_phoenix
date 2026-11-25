@@ -322,6 +322,29 @@ come before the scripts per slice:
    pass with numba off, by design. The result goes in a new file
    beside the old one (proposed name: `coverage_serial_055b38c.txt`),
    so that the report the findings cite stays as it is.
+
+   Run 2026-11-24 by `coverage_serial.sh` (beside this file), in the
+   environment `pwpx_mpi2`; the report is
+   `coverage_serial_055b38c.txt`. Run 1: 1 failed (the test named
+   above), 564 passed, 703 s. Run 2: 88 passed. Total: 8051
+   statements, 751 missed, 88% (at e33e217: 7173, 657, 88%). The
+   clone's `test_data/` was empty after the merge and was populated
+   first (README "Running tests"); `oracle_populate.py` stops at
+   `sagehen_5yr/sagehen_no_gw_cascades.control` (a fault in the
+   oracle's file), so `ucb_2yr` needs `--domain ucb_2yr`. First
+   results, read off the report:
+   - 16.1 is now shown by a run: the lazy branch of `Input.advance`
+     is run (`data_io.py`: only `:233` and `:354` are missed).
+   - 12.1: of the time-zero block (`prms_atmosphere.py:821`,
+     `:824-833`) the lines `:824-829` are now run; `:821` and
+     `:830-833` are not.
+   - 22.8: the branch that fills a parameter given on `one`
+     (`prms_translate/parameters.py:144-153`) is run by no serial
+     test. The re-check said, from reading, that a test runs it;
+     the line under 22.8 is corrected.
+   - Not yet done: the cited lines of 15.3, 16.2, 16.3, 17.8, 18.1
+     and 18.7, and of every other "no test reaches this" finding,
+     compared one by one with the new report.
 2. The mypy pre-commit hook (15.19, Q42).
 3. Whether `--error-for-skips` acts in a pytest-xdist worker
    (15.12).

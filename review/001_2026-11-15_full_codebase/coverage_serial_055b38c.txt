@@ -1,0 +1,135 @@
+# Serial coverage for review 1, step 0b (pws_phoenix at 055b38c merged into review_001, env pwpx_mpi2, 2026-11-24 20:07)
+# Run 1: NUMBA_DISABLE_JIT=1, all serial tests except tests/test_kernel_units.py
+# Run 2: numba on, tests/test_kernel_units.py alone, appended to run 1
+
+==== run 1
+........................................................................ [ 12%]
+........................................................................ [ 25%]
+........................................................................ [ 38%]
+........................................................................ [ 50%]
+........................................................................ [ 63%]
+........................................................................ [ 76%]
+........................................................................ [ 89%]
+.........................................................F...            [100%]
+=================================== FAILURES ===================================
+______________________ TestRegression.test_kernels_jitted ______________________
+
+self = <test_up_low_regression.TestRegression object at 0x17f0d8910>
+
+    def test_kernels_jitted(self):
+        """The _calculate kernels are numba Dispatchers and compile in
+        nopython mode (njit: an uncompilable kernel raises here rather
+        than silently falling back to object mode)."""
+        ones = np.ones(3)
+        dt = np.float64(1.0)
+        Upper._calculate(ones.copy(), ones, ones, ones, dt)
+        Lower._calculate(ones.copy(), ones, ones, ones, dt)
+        for kernel in (Upper._calculate, Lower._calculate):
+>           assert isinstance(kernel, Dispatcher)
+E           assert False
+E            +  where False = isinstance(<function Upper._calculate at 0x144b0d2d0>, Dispatcher)
+
+tests/test_up_low_regression.py:103: AssertionError
+=============================== warnings summary ===============================
+../../../miniforge3/envs/pwpx_mpi2/lib/python3.14/site-packages/pyPRMS/parameters/Parameters.py:25
+  ~/miniforge3/envs/pwpx_mpi2/lib/python3.14/site-packages/pyPRMS/parameters/Parameters.py:25: DeprecationWarning: The LONGITUDE_FORMATTER module-level attribute was deprecated in Cartopy 0.26. Use LongitudeFormatter instead.
+    from cartopy.mpl.gridliner import LONGITUDE_FORMATTER, LATITUDE_FORMATTER  # type: ignore
+
+../../../miniforge3/envs/pwpx_mpi2/lib/python3.14/site-packages/pyPRMS/parameters/Parameters.py:25
+  ~/miniforge3/envs/pwpx_mpi2/lib/python3.14/site-packages/pyPRMS/parameters/Parameters.py:25: DeprecationWarning: The LATITUDE_FORMATTER module-level attribute was deprecated in Cartopy 0.26. Use LatitudeFormatter instead.
+    from cartopy.mpl.gridliner import LONGITUDE_FORMATTER, LATITUDE_FORMATTER  # type: ignore
+
+-- Docs: (pytest's link to its page on capturing warnings, removed for the check-security hook)
+============================= slowest 25 durations =============================
+58.20s setup    tests/test_mixed_channel_starfit.py::TestMixedChannelStarfit::test_mass_budget[daily]
+57.44s setup    tests/test_mixed_channel_starfit.py::TestMixedChannelStarfit::test_mass_budget[hourly]
+50.91s call     tests/test_model_from_translation.py::test_run_equals_control_run
+40.27s call     tests/test_model_from_translation.py::test_hru_processes_alone
+39.47s setup    tests/test_prms_stream_temp_full_chain.py::TestPRMSStreamTempFullChain::test_stream_temp_all_timesteps
+25.60s setup    tests/test_prms_channel.py::TestPRMSChannelSubmodel::test_all_variables_all_timesteps[snow_live]
+21.26s setup    tests/test_prms_channel.py::TestPRMSChannelSubmodel::test_all_variables_all_timesteps[snow_disk]
+17.06s setup    tests/test_prms_stream_temp_chain.py::TestPRMSStreamTempChain::test_segment_outputs_all_timesteps
+17.03s call     tests/test_restart_processes.py::test_full_chain
+13.70s setup    tests/test_prms_translate_flow_graph.py::TestInsertFlowGraph::test_kit_structure
+12.88s setup    tests/test_flow_graph.py::TestFlowGraph::test_node_outflows_all_timesteps[source_sink_insert]
+12.49s setup    tests/test_flow_graph.py::TestFlowGraph::test_node_outflows_all_timesteps[obsin_insert]
+12.40s setup    tests/test_flow_graph.py::TestFlowGraph::test_node_outflows_all_timesteps[pass_through_insert]
+12.22s setup    tests/test_prms_stream_temp_seg_humidity.py::TestPRMSStreamTempSegHumidity::test_all_variables_all_timesteps[scalar]
+12.18s setup    tests/test_flow_graph.py::TestFlowGraph::test_node_outflows_all_timesteps[pure_channel]
+12.14s setup    tests/test_prms_stream_temp.py::TestPRMSStreamTemp::test_all_variables_all_timesteps
+11.99s setup    tests/test_prms_atmosphere_transp_frost.py::TestPRMSAtmosphereTranspFrost::test_all_variables_all_timesteps
+11.97s setup    tests/test_prms_stream_temp_seg_humidity.py::TestPRMSStreamTempSegHumidity::test_all_variables_all_timesteps[matrix]
+11.33s setup    tests/test_prms_no_dprst.py::TestSoilzoneNoDprst::test_identical
+9.86s setup    tests/test_prms_runoff_soilzone_ag.py::TestRunoffSoilzoneAgChain::test_all_variables_all_timesteps
+9.82s call     tests/test_init_replay.py::test_drb_set_parameters
+9.82s setup    tests/test_prms_soilzone_ag_obs_et.py::TestPRMSSoilzoneAgObsET::test_all_variables_all_timesteps
+9.34s call     tests/test_prms_translate.py::test_output_var_names_translation
+8.94s call     tests/test_restart_processes.py::test_stream_temp
+8.36s call     tests/test_hru_block_from_translation.py::test_blocks_equal_whole[cbh.nc]
+=========================== short test summary info ============================
+FAILED tests/test_up_low_regression.py::TestRegression::test_kernels_jitted
+1 failed, 564 passed, 2 warnings in 703.28s (0:11:43)
+==== run 1 exit code 1 after 705 s
+
+==== run 2
+........................................................................ [ 81%]
+................                                                         [100%]
+================================ tests coverage ================================
+______________ coverage: platform darwin, python 3.14.10-final-0 _______________
+
+Name                                                     Stmts   Miss Branch BrPart  Cover   Missing
+----------------------------------------------------------------------------------------------------
+pws_phoenix/__init__.py                                      2      0      0      0   100%
+pws_phoenix/atmosphere/__init__.py                           0      0      0      0   100%
+pws_phoenix/atmosphere/prms_atmosphere.py                  223      9     84      7    94%   433, 708, 782, 821, 825->817, 830-833, 857-859
+pws_phoenix/atmosphere/prms_solar_geometry.py               91      9     14      7    85%   141, 157->160, 162->165, 169-170, 178-182, 186-190, 204-205
+pws_phoenix/atmosphere/solar_constants.py                   17      0      0      0   100%
+pws_phoenix/budget.py                                       58      0     16      0   100%
+pws_phoenix/clock.py                                        49      1      2      0    98%   111
+pws_phoenix/config.py                                       62     19     32      4    61%   126-132, 155-170, 175, 180
+pws_phoenix/data_io.py                                     188      2     84      3    98%   231->exit, 233, 354
+pws_phoenix/discretization.py                               57      8     24      2    85%   85, 96, 104-111, 161
+pws_phoenix/flow_graph.py                                  144      4     64      4    96%   395, 419, 426, 487
+pws_phoenix/flow_graph_build.py                            145      0     64      1    99%   395->397
+pws_phoenix/hydrology/__init__.py                            0      0      0      0   100%
+pws_phoenix/hydrology/obsin_flow_node.py                    34      0      2      0   100%
+pws_phoenix/hydrology/pass_through_flow_node.py             32      0      0      0   100%
+pws_phoenix/hydrology/prms_canopy.py                       159      0     64      2    99%   426->450, 461->476
+pws_phoenix/hydrology/prms_channel.py                      143      0     36      0   100%
+pws_phoenix/hydrology/prms_channel_flow_node.py             50      0      6      0   100%
+pws_phoenix/hydrology/prms_groundwater.py                   66      0      8      0   100%
+pws_phoenix/hydrology/prms_hydraulic_geometry.py            57      0      8      1    98%   204->206
+pws_phoenix/hydrology/prms_runoff.py                       846     20    350     35    95%   210->224, 228->245, 251->312, 287->312, 303->312, 381->385, 396->400, 410->414, 470, 483, 530->532, 534->538, 647->661, 663->677, 679->731, 707->731, 722->731, 804->808, 818->822, 836->840, 895, 908, 965, 1510->1512, 1945, 1963, 2067->2081, 2070, 2072, 2079, 2082-2093, 2100->2057, 2336->2338, 2928->2930, 3027
+pws_phoenix/hydrology/prms_snow.py                         579     33    244     22    92%   100, 107, 163, 202-203, 270->272, 277-278, 351, 385-387, 576, 635->637, 702-703, 956->1017, 959, 1104->1175, 1121, 1303-1306, 1310-1317, 1939, 1944, 2106, 2322, 2329-2330
+pws_phoenix/hydrology/prms_soilzone.py                     513      3    148     16    97%   194, 275->286, 1007, 1019, 1315->1317, 1371->1374, 1391->1395, 1397->1411, 1459->1467, 1462->1467, 1772->1774, 1828->1831, 1848->1852, 1854->1868, 1916->1924, 1919->1924
+pws_phoenix/hydrology/prms_soilzone_ag.py                  653      4    190      9    98%   925, 940, 945, 1187->1202, 1557->1561, 1671->1678, 1673->1678, 2128->2119, 2241
+pws_phoenix/hydrology/prms_stream_shade.py                 314     46    148     42    81%   193, 210, 212, 218, 224, 242, 249, 253, 258, 260, 265, 268-271, 277-278, 281, 314, 340, 390, 423, 425, 427, 429, 533-536, 547->570, 622->681, 624, 626, 630, 645, 682, 684, 693, 777->827, 790, 793, 795, 802, 841, 844, 846, 851, 853, 862
+pws_phoenix/hydrology/prms_stream_temp.py                  636     49    216     31    90%   124->142, 255, 319-323, 341, 344, 354, 419, 421, 461, 517, 539, 567, 626, 782-783, 787-788, 795-796, 807-808, 834-841, 1196, 1248->1264, 1387, 1755, 1757, 1781->1812, 1796, 1816->1840, 1824, 1829->1816, 1841, 1959-1975, 2125
+pws_phoenix/hydrology/source_sink_flow_node.py              46      0      6      0   100%
+pws_phoenix/hydrology/starfit_daily_flow_node.py            76      1     16      1    98%   246
+pws_phoenix/hydrology/starfit_flow_node.py                 152      1     18      2    98%   257->259, 380
+pws_phoenix/hydrology/starfit_source_sink_flow_node.py      57      2      6      2    94%   90, 94
+pws_phoenix/maps.py                                         95      9     24      1    92%   232, 288-291, 294-298, 305-308
+pws_phoenix/model.py                                      1019    391    558     27    59%   168, 212, 219-220, 429, 437, 469, 481-486, 663, 684, 933, 943, 973->1007, 1025, 1091, 1098, 1115, 1125, 1140, 1242, 1475, 1489-1490, 1543->1542, 1552, 1578, 1622, 1627, 1634, 1641, 1810-1849, 1854-2426, 2441, 2450, 2466-2554, 2561-2564, 2568-2569, 2576-2579, 2586-2589, 2600-2628, 2642-2693, 2705-2714, 2725-2729, 2732-2735
+pws_phoenix/model_contract_graph.py                        171      5     96      5    96%   156, 166, 180, 188, 399
+pws_phoenix/prms_translate/__init__.py                       9      0      0      0   100%
+pws_phoenix/prms_translate/assemble.py                     303      8    136     14    95%   176->178, 178->182, 209, 342, 355->364, 366->368, 492->490, 522, 778->785, 832->837, 839, 933, 976, 986-987
+pws_phoenix/prms_translate/assemble_mpi.py                  82     70     44      0    10%   87-120, 135-179, 193-202, 234-279
+pws_phoenix/prms_translate/cbh.py                           56      1     22      2    96%   59, 73->75
+pws_phoenix/prms_translate/control.py                       96      1     40      2    98%   282, 322->317
+pws_phoenix/prms_translate/dyn_param.py                     38      4     16      4    85%   36, 44, 50, 58
+pws_phoenix/prms_translate/parameters.py                    58      7     28      6    85%   88, 113, 130, 144-153, 155, 163->86
+pws_phoenix/prms_translate/preprocess.py                    75      1     24      1    98%   223
+pws_phoenix/prms_translate/prms_units.py                    39      1     18      1    96%   168
+pws_phoenix/prms_translate/readers.py                      108      0     40      0   100%
+pws_phoenix/prms_translate/translate_domain.py             100      1     38      2    98%   185->201, 346
+pws_phoenix/process.py                                     120      0     30      1    99%   497->exit
+pws_phoenix/processes_concrete.py                           36      0      0      0   100%
+pws_phoenix/units.py                                        73      2     26      2    96%   194, 276
+pws_phoenix/utils/__init__.py                                0      0      0      0   100%
+pws_phoenix/utils/addtl_domain_files.py                     56     38     22      1    24%   35-39, 43-46, 50-55, 62-65, 73-89, 95-97, 101-110
+pws_phoenix/utils/transpose_netcdf.py                       68      1     22      1    98%   174
+----------------------------------------------------------------------------------------------------
+TOTAL                                                     8051    751   3034    261    88%
+88 passed in 14.51s
+==== run 2 exit code 0 after 16 s
