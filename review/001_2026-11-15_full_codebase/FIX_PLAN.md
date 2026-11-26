@@ -368,6 +368,23 @@ come before the scripts per slice:
 3. Whether `--error-for-skips` acts in a pytest-xdist worker
    (15.12).
 
+   Run 2026-11-25 in the environment `pwpx2`, on six probe tests in
+   three temporary files under `review/` (deleted after). The option
+   is a plugin's (`pytest-error-for-skips`, `environment.yaml:89`),
+   so `tests/conftest.py` plays no part and the files did not need
+   to be in `tests/`.
+   - It acts in a worker: with `-n 4 --dist loadfile
+     --error-for-skips` a `skip` mark, a `skipif` mark and a
+     `pytest.skip()` call inside a test each end as an error or a
+     failure (`Forbidden skipped test`, printed with `[gw0]`), exit
+     code 1. The same with `-n 0`.
+   - It does not see a module-level skip, in a worker or in one
+     process: `pytest.skip(..., allow_module_level=True)` and
+     `pytest.importorskip` of a missing module stay `SKIPPED`, and
+     a run of only those plus one passing test exits with code 0.
+     15.12 said this from a comment in the tests; it is now shown.
+     No test file uses either today (grep, step 0a).
+
 ## The groups
 
 Every finding is in exactly one group.

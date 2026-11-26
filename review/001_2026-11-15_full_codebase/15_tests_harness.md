@@ -541,6 +541,23 @@
   (`-n "${PWS_TEST_WORKERS:-4}" --dist loadfile`, 075d8c8). Whether
   `--error-for-skips` turns a skip into an error in an xdist worker
   was not checked: a run for step 0b.
+- At 055b38c, run 2026-11-25 (step 0b, run 3; environment `pwpx2`;
+  six probe tests in three temporary files under `review/`, deleted
+  after):
+  - The option acts in an xdist worker. With
+    `-n 4 --dist loadfile --error-for-skips` a `skip` mark and a
+    `skipif` mark each give `ERROR at setup` and a `pytest.skip()`
+    call inside a test gives a failure, each printed with `[gw0]`
+    and `Forbidden skipped test`; exit code 1. The same with `-n 0`.
+  - The third item of the consequence is now shown by a run: a
+    module-level `pytest.skip(..., allow_module_level=True)` and a
+    `pytest.importorskip` of a missing module stay `SKIPPED` under
+    the option. A run of those two files and one passing test with
+    `-n 4 --dist loadfile --error-for-skips` ends
+    `1 passed, 2 skipped`, exit code 0.
+  - The finding stands as written: it is about where the rule is
+    applied (`ci.yaml`, `ci_ecosystem.yaml`), which the run does not
+    touch.
 
 ### 15.13 An MPI test that hangs stops the sweep with no result: no launch has a time limit
 
