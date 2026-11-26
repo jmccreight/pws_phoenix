@@ -243,6 +243,11 @@ slice does not reach (16.9-16.16); then comments and style (16.17).
   with no grid coordinate
   (`tests/test_mpi_model_from_translation_mpi.py:429`).
   `ModelMPI.run` is at `:2455`; `n_steps=` is in no test (grep).
+- At 055b38c, by the coverage run of step 0b
+  (`coverage_serial_055b38c.txt`, compared 2026-11-25): no serial
+  test runs any of the eight (`pws_phoenix/model.py:1854-2426` is
+  missed whole). The report measures the serial tests only, so that
+  seven have no MPI test, and one has, still rests on reading.
 
 ### 16.3 Twelve guards of the serial path have no test showing that they raise
 
@@ -309,6 +314,32 @@ slice does not reach (16.9-16.16); then comments and style (16.17).
   different raise, of an `Input` that is not on `time` and one
   grid dim (`pws_phoenix/data_io.py:152`), not the one at
   `pws_phoenix/model.py:1025`.
+- At 055b38c, by the coverage run of step 0b
+  (`coverage_serial_055b38c.txt`, compared 2026-11-25): confirmed
+  line by line. Each of the eleven is in the `Missing` column, and
+  so is the warning (`pws_phoenix/model.py:219-220`);
+  `pws_phoenix/data_io.py:387-389` is not, so its test runs it.
+  The report also lists these lines of the serial path, which are
+  not among the twelve (whether another finding names them was not
+  checked):
+  - `pws_phoenix/model.py:1622`, `:1627`, `:1634`, `:1641`: four
+    raises of `restart_read` (no restart file and no restart
+    variable; state times that differ between grid files; a state
+    time not on the time axis; a state time that is the last step).
+  - `pws_phoenix/model.py:1475`, `:1489-1490`: two raises of
+    `set_parameters` (a name on two grids without `grid=`; an array
+    that cannot be made writeable).
+  - `pws_phoenix/model.py:933`: a process's `parameters` given as a
+    path (`xr.open_dataset(parameters)`).
+  - `pws_phoenix/model.py:168`: the `load_all=` argument of `Model`.
+  - `pws_phoenix/model.py:663`, `:684`: an input whose units are
+    already settled by an earlier consumer.
+  - `pws_phoenix/data_io.py:233`: `self.data.close()` in
+    `Input.close`, the close of a file the `Input` opened itself.
+  - `pws_phoenix/discretization.py:161`: `order = [0]`, the
+    topological order of a grid of one segment.
+  - `pws_phoenix/units.py:194`: `return False` for two units of
+    different dimensionality.
 
 ### 16.4 The buffer-sharing checks compare a dataset variable with itself, and the MPI probe reads `_obj`, not the `_refs` the kernels use
 
@@ -523,6 +554,16 @@ slice does not reach (16.9-16.16); then comments and style (16.17).
   `pws_phoenix/model.py:295-507`; the four branches were located by
   name, not line by line (the `required_initial_state` branch is
   `:428-431`, the parameter with a derivation `:413-416`).
+- At 055b38c, by the coverage run of step 0b
+  (`coverage_serial_055b38c.txt`, compared 2026-11-25): the four are
+  still unrun, and are the only missed lines of `input_spec`:
+  `pws_phoenix/model.py:429` (the content of
+  `required_initial_state`), `:437` (a parameter one process
+  declares with a derivation and another without), `:469` (an input
+  satisfied by an internal parameter), `:481-486` (an input
+  satisfied by a same-named parameter). Correction: the line above
+  gives `:413-416` for the second; those lines are run, and the
+  unrun statement is the merge at `:437`.
 
 ### 16.9 `config.load_model_yaml` is tested only under `mpirun`, through one yaml
 
@@ -557,6 +598,12 @@ slice does not reach (16.9-16.16); then comments and style (16.17).
   reached by no test: the body of `_load_discretizations`, a
   `restart_read`, and the two raises (`pws_phoenix/config.py:159`,
   `:180`).
+- At 055b38c, by the coverage run of step 0b
+  (`coverage_serial_055b38c.txt`, compared 2026-11-25): confirmed.
+  `pws_phoenix/config.py` is at 61% (17% at the review); missed are
+  `:126-132` (the body of `_load_discretizations`), `:155-170` (the
+  whole loop over `processes:`, the raise at `:159` in it), `:175`
+  (a path key of `control`, `restart_read` among them) and `:180`.
 
 ### 16.10 The lazy-file case of `test_ref_behaviors.py` asserts `is not`, which cannot tell a copy from a second view of one array; nothing pins alignment by label
 
@@ -799,6 +846,10 @@ slice does not reach (16.9-16.16); then comments and style (16.17).
 - Outcome: open
 - At 055b38c: still present; `tests/test_model_contract_graph.py`
   and `pws_phoenix/model_contract_graph.py` are unchanged.
+- At 055b38c, by the coverage run of step 0b
+  (`coverage_serial_055b38c.txt`, compared 2026-11-25): confirmed;
+  the missed lines are the same five (`:156`, `:166`, `:180`,
+  `:188`, `:399`).
 
 ### 16.16 `topological_order` is tested for a valid order, not for pywatershed's order
 

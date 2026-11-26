@@ -357,7 +357,17 @@ come before the scripts per slice:
      domains; they can now be read off the two reports. Nothing
      else in `15_tests_harness.md` cites the report (`tests/` is
      not measured).
-   - Not yet done: the cited lines of 16.2, 16.3, 17.8, 18.1
+   - Slice 16, compared 2026-11-25: 16.2, 16.3, 16.9 and 16.15
+     are confirmed line by line (the eleven raises of 16.3 are all
+     missed; the twelfth is run). 16.8: the four branches are still
+     unrun; one line number of the re-check is corrected
+     (`model.py:437`, not `:413-416`). New, under 16.3: unrun lines
+     of the serial path that are not among the twelve, among them
+     four raises of `restart_read` (`model.py:1622`, `:1627`,
+     `:1634`, `:1641`), two of `set_parameters` (`:1475`,
+     `:1489-1490`) and the close of a file an `Input` opened
+     (`data_io.py:233`).
+   - Not yet done: the cited lines of 17.8, 18.1
      and 18.7, and of every other "no test reaches this" finding,
      compared one by one with the new report.
 2. The mypy pre-commit hook (15.19, Q42).
