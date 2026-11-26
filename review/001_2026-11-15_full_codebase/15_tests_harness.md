@@ -221,6 +221,28 @@
   since the merge: `coverage_serial.txt` is unchanged since e33e217,
   so its table and its line numbers are of the code before the
   merge.
+- At 055b38c, run 2026-11-25 (step 0b): confirmed, with numbers.
+  `coverage_serial_055b38c.txt` is again the sum of both runs, so
+  run 1 was made alone (`coverage_run1.sh`, report
+  `coverage_run1_055b38c.txt`; 1 failed by design, 564 passed).
+  Run 1 alone misses 1021 of 8051 statements (84%); the sum misses
+  751 (88%). The 270 statements between them are run by the units
+  tests only, so no answer of pywatershed or PRMS is compared on
+  them. They are in five files (missed by run 1 alone / by the sum):
+  - `prms_canopy.py` 25 / 0: `420, 425-434, 447, 487-489, 500-506,
+    517-522`;
+  - `prms_groundwater.py` 2 / 0: `225, 309`, the bodies of the two
+    `if sink > stor:` (`:224`, `:308`);
+  - `prms_runoff.py` 129 / 20;
+  - `prms_soilzone.py` 76 / 3: among them `1298-1317`, `1387-1398`,
+    `1457-1467` and the same three blocks of the second kernel
+    (`1755-1774`, `1844-1855`, `1914-1924`);
+  - `prms_soilzone_ag.py` 65 / 4: among them `1423-1448`,
+    `1534-1546`, `1667-1678`.
+  The full lists are the difference of the `Missing` columns of the
+  two reports. Every other file has the same row in both. The three
+  known cases of the finding were not matched to these line numbers
+  one by one.
 
 ### 15.4 The units test takes units from the kernel's argument NAMES; nothing compares the positional argument lists in `calculate()` with the signature
 

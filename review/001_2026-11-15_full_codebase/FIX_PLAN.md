@@ -346,7 +346,18 @@ come before the scripts per slice:
      (`prms_translate/parameters.py:144-153`) is run by no serial
      test. The re-check said, from reading, that a test runs it;
      the line under 22.8 is corrected.
-   - Not yet done: the cited lines of 15.3, 16.2, 16.3, 17.8, 18.1
+   - 15.3, run 2026-11-25: the report is the sum of both runs, so
+     run 1 was made alone (`coverage_run1.sh`,
+     `coverage_run1_055b38c.txt`). It misses 1021 statements (84%)
+     against 751 (88%): 270 statements are run by the units tests
+     only, in `prms_canopy.py` (25), `prms_groundwater.py` (2),
+     `prms_runoff.py` (109), `prms_soilzone.py` (73) and
+     `prms_soilzone_ag.py` (61). The lines are under 15.3. Slices 7
+     to 10, 19 and 20 named such lines by reasoning about the
+     domains; they can now be read off the two reports. Nothing
+     else in `15_tests_harness.md` cites the report (`tests/` is
+     not measured).
+   - Not yet done: the cited lines of 16.2, 16.3, 17.8, 18.1
      and 18.7, and of every other "no test reaches this" finding,
      compared one by one with the new report.
 2. The mypy pre-commit hook (15.19, Q42).
