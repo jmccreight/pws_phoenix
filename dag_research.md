@@ -24,7 +24,8 @@
     - [13.2 The five questions](#132-the-five-questions)
     - [13.3 What a rank holds, and the kernel](#133-what-a-rank-holds-and-the-kernel)
     - [13.4 What is checked](#134-what-is-checked)
-    - [13.5 Not done, and to decide](#135-not-done-and-to-decide)
+    - [13.5 On CONUS](#135-on-conus)
+    - [13.6 Not done, and to decide](#136-not-done-and-to-decide)
   - [14. FlowGraph](#14-flowgraph)
 
 <!-- END doctoc generated TOC please keep comment here to allow auto update -->
@@ -82,8 +83,9 @@ gather of the output array are most of the step.
 These numbers are from three scripts in `scratch/` (section 12), not
 from the package. A first version of the same cut IN the package,
 `PRMSChannelMPI` under `ModelMPI`, is section 13: it gives the
-reference's answers bit for bit on drb and ucb, and it is not yet
-timed on CONUS.
+reference's answers bit for bit on drb, ucb and CONUS. On CONUS at 16
+ranks it takes the whole model's step from 46.5 to 14.9 ms without
+output and from 66.3 to 41.7 ms with output (section 13.5).
 
 ## 2. Where the channel's time is today
 
@@ -432,21 +434,24 @@ any answer ("Do this before breaking the DAG"; its experiments 1 and
 
 ## 11. What is not measured
 
-- More than one output array gathered per step, or a gather per
-  window.
-- The cut inside a real `ModelMPI` step, beside the hru kernels and
-  the three `MapMPI` (about 1.7 ms per CONUS step at 1 core).
+- More than one output array gathered per step, timed by itself, or
+  a gather per window. (Section 13.5 has the whole step with three
+  names gathered, not the gather alone.)
+- What the 14.9 ms of the 16-rank CONUS step with the channel divided
+  are spent on (section 13.5): the hru kernels, the three `MapMPI`,
+  the read and the divided channel are not timed apart there.
 - Other processes on the segment grid (stream temperature, a
   FlowGraph).
 - A second cut of the main stem, which is what a gain past 32 ranks
   needs (Mizukami's Strahler branches, or the levels of section 4
   inside the main stem).
 - The latest-level order of Yang 2024 in `network_speedup_bound.py`.
-- The package's block kernel (section 13) on CONUS. It has no added
-  line inside the loop over segments, so it should not carry the 11%
-  of section 8.2; on LaNueva it is 2% (drb) and 7% (ucb) slower than
-  the package kernel on the whole network, where the kernel copy of
-  the scripts is 20% slower.
+- The package's block kernel (section 13) on CONUS, by itself. It
+  has no added line inside the loop over segments, so it should not
+  carry the 11% of section 8.2; on LaNueva it is 2% (drb) and 7%
+  (ucb) slower than the package kernel on the whole network, where
+  the kernel copy of the scripts is 20% slower.
+- Any rank count but 16 for the package class on CONUS.
 
 ## 12. How to run the scripts
 
@@ -543,8 +548,11 @@ and every other process read the dataset exactly as today.
 
 - Measured in the scripts: 0.2 to 0.3 ms per variable per CONUS
   step with one `Gatherv` per variable, of which about 0.1 is the
-  reordering on rank 0. The package sends all names in one message;
-  that is not timed on CONUS.
+  reordering on rank 0. The package sends all names in one message.
+  On CONUS the step with three names gathered and written is 7.0 ms
+  further from the step without output than it is with the channel
+  on rank 0 (section 13.5), against 0.6 to 0.9 ms for three names by
+  the scripts' number: from single runs, and not explained.
 - Per window: each rank would keep `(depth, rows)` of each name and
   send once per window. It saves the message, not the reordering,
   and the zarr `Output` would need a way to take a window at once.
@@ -665,12 +673,46 @@ All on LaNueva, environment `pwpx_mpi`.
 - `ruff`, `mypy` and the whole sweep `tests/run_tests.sh` (the serial
   suite, 733 tests, and the 26 MPI files at 4 ranks) pass with these
   changes.
-- NOT checked: CONUS, any machine but LaNueva, a rank count above 12.
+- CONUS on Hovenweep at 16 ranks, 366 days: section 13.5.
+- NOT checked: a rank count above 16; the restart file and a warm
+  start on any domain but drb.
 
-### 13.5 Not done, and to decide
+### 13.5 On CONUS
 
-- **Time it on CONUS.** On Hovenweep, with the scripts copied to
-  `domains_pws_phoenix/scratch/` and the package pulled:
+Hovenweep, Nov 26, 2026 (JLM's runs), one node, 16 ranks, 366 days
+from the start of the record, window depth 183, the whole model
+(114,958 hrus, 58,489 segments), one run each, all in one allocation:
+
+| | channel on rank 0 | channel divided | |
+|---|---|---|---|
+| no output, ms per step | 46.52 | 14.85 | 3.1 times, 31.7 ms less |
+| with output, ms per step | 66.33 | 41.68 | 1.6 times, 24.7 ms less |
+| with output less no output | 19.81 | 26.83 | 7.0 ms more |
+| build, s (no output / with) | 62.3 / 65.0 | 57.9 / 64.5 | |
+| largest rank's peak memory, MB | 7,728 | 7,730 | |
+
+- The output is 31 hru variables to the NetCDF file (10.44 GB) and
+  `seg_outflow`, `seg_lateral_inflow`, `seg_upstream_inflow` to the
+  rank-0 zarr store (0.44 GB). With output, rank 0 is given those
+  three names at each step; without, it is given none.
+- `--same-store` on the two zarr stores: `values_not_equal=0` for
+  each of the three variables, `(366, 58489)`, and `SAME`.
+- The cut: 3,635 to 3,652 segments on each rank, a main stem of 291
+  segments, given the outflow of 249 outlets.
+- The build is not slower with the cut (it is recomputed at every
+  build by python loops over the segments).
+- The same run with the channel on rank 0 and no output took 38.5 ms
+  per step on Nov 24 and 46.52 here: compare within one allocation.
+- Claude's inference before the runs was 6 to 8 ms for the divided
+  step without output; it is 14.85. What those are spent on is not
+  measured (section 11).
+- The 7.0 ms is a difference of four single runs, and the same run
+  differed by 8 ms between two days, so it is not yet a measurement
+  of the gather. If it holds, the per-step gather of three names
+  costs four times the divided channel of section 8.3 (1.76 ms).
+
+The commands, with the scripts copied to
+`domains_pws_phoenix/scratch/` and the package pulled:
 
 ```
 DOMAINS=<the domains_pws_phoenix directory on Hovenweep>
@@ -682,15 +724,15 @@ DAYS=366 OUT=${OUT} EXTRA="--channel-divided" bash ${DOMAINS}/scratch/conus_mpi_
 srun -n 1 -c 1 --mem=0 python ${DOMAINS}/scratch/conus_mpi_output_run.py --same-store ${OUT}/segment_n16_d366_w183.zarr ${OUT}/segment_n16_d366_w183_divided.zarr
 ```
 
-  (inside an `salloc` allocation with `pwpx_mpi` active, as on
-  Nov 24; the last line is under `srun` because the script imports
-  mpi4py.)
+(inside an `salloc` allocation with `pwpx_mpi` active; the last line
+is under `srun` because the script imports mpi4py.)
 
-  The first pair is the step without output (38.5 ms at 16 ranks on
-  Nov 24). Claude's inference from sections 2 and 8.3, not a
-  measurement: about 33 ms of it is the channel on rank 0, and the
-  divided channel should bring the step to 6 to 8 ms. The second
-  pair writes about 11 GB each and the last line must print `SAME`.
+### 13.6 Not done, and to decide
+
+- **Time the pieces of the divided step on CONUS** (section 13.5):
+  where the 14.85 ms go, and whether the gather of three names is
+  7 ms. Repeats of the four runs, or a timer around the gather and
+  around the channel, would say.
 - **`mpi_model_from_translation` cannot warm start.** Found while
   writing the test: it always supplies the translation's initial
   state, and `ModelMPI` raises on supplied state with
@@ -711,8 +753,8 @@ srun -n 1 -c 1 --mem=0 python ${DOMAINS}/scratch/conus_mpi_output_run.py --same-
   the typical one on CONUS.
 - **Past 32 ranks** the main stem needs its own cut (section 11).
 - **The cut is recomputed at every build** by python loops over the
-  segments (`subtree_blocks`): not timed on CONUS; the scripts'
-  `partition` is the same code and was not noticed as slow.
+  segments (`subtree_blocks`): not timed by itself; the CONUS build
+  is not slower with it (section 13.5).
 
 ## 14. FlowGraph
 
@@ -777,5 +819,5 @@ Two smaller points:
   to a module of their own when a second process uses them.
 
 Recommendation (Claude): settle the channel's design on CONUS first
-(section 13.5), then do FlowGraph as its own piece of work, items 3
+(sections 13.5 and 13.6), then do FlowGraph as its own piece of work, items 3
 and 4 first because they change `ModelMPI` and not only the graph.
