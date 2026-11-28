@@ -65,6 +65,11 @@
   The checklist items and notes below that name `_istep0_areas`,
   the step-0 area block or the areas as restart variables describe
   the code before aaa8862.
+- Confirmation run 2026-11-28 (step 0b of `FIX_PLAN.md`,
+  `confirm_10_soilzone_ag.py`, env pwpx2): 10.2, 10.3, 10.4, 10.6,
+  10.7 and 10.8 confirmed; the fix of 10.1 holds; one statement of
+  10.9 confirmed, smaller than written. 10.5 needs MPI. 10.10 is
+  reading. The dated line at the end of each finding has the detail.
 
 ## Findings
 
@@ -157,6 +162,18 @@
   so runoff reads its own values; the soil zone then overwrites
   them (`:1168-1171`, `:1216-1217`) with the subtractions in the
   other order, and not on INACTIVE HRUs, where runoff's value stays.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_10_soilzone_ag.py`, env pwpx2): the fix holds.
+  PRMSRunoffAg with PRMSSoilzoneAg on the whole fgr domain, analysis
+  inputs, steps 336 to 370, both budgets in error mode: no raise. At
+  step 366 `ag_frac` changes on 124 HRUs; 32 of them hold ag soil
+  water, and each has a redistribution that is not zero
+  (`ag_soil_moist_redistribution` on 24 HRUs, 0.633 inches in absolute
+  sum; `slow_stor_redistribution` on 9, 0.0044 inches). On the other
+  days it is exactly 0. What remains, measured: the two orders of
+  subtraction give a different `hru_frac_perv` on 6 of 612 HRUs
+  (1.1e-16), and after a step the buffer holds the soil zone's value
+  on all 612.
 
 ### 10.2 With `_pref_flow_flag` True, an HRU whose `pref_flow_max` is 0 loses `topfr`: it leaves `slow_stor` and reaches no store and no flux
 
@@ -215,6 +232,20 @@
   `:1531-1558`; the plain soil zone's lines are at
   `prms_soilzone.py:1351-1356`, `:1385`, `:1408-1409`. The flag and
   its comment are now in `init_from_params()` (`:981-989`).
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_10_soilzone_ag.py`, env pwpx2): confirmed. PRMSSoilzoneAg
+  on the whole fgr domain, spinup inputs, `sat_threshold` 0.1,
+  `pref_flow_den` 0.1 on the even rows and 0 on the odd rows (flag
+  True, `pref_flow_max` 0 on the odd rows): 731 days, the mass
+  residual is above 1e-10 on 2361 HRU-days of 273 days, on 101 of the
+  306 odd rows, 589.8 inches in all; it equals `max(0, slow_stor_prev
+  + soil_to_ssr - sat_threshold)` to 1.7e-14; `sroff` gains nothing
+  there; the even rows close (5.4e-15). With `budget = "error"` the
+  run stops at step 10. With `pref_flow_den` 0 everywhere (flag False)
+  the run closes, `slow_stor` reaches 11.98 against a `sat_threshold`
+  of 0.1 (35,752 HRU-days above it), and `sroff` equals its input on
+  every HRU-day. The plain soil zone on the same parameters was not
+  run.
 
 ### 10.3 In the ObsET iteration `sroff` receives `dunnian_flow` once per pass of the kernel
 
@@ -251,6 +282,16 @@
 - Outcome: open
 - At 055b38c: still present at `prms_soilzone_ag.py:150-158`,
   `:1664`, `:2206-2215`.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_10_soilzone_ag.py`, env pwpx2): confirmed.
+  PRMSSoilzoneAgObsET on the whole fgr domain, analysis inputs,
+  `sat_threshold` 0.1 and `pref_flow_den` 0.1 everywhere: 731 days,
+  231 of them with more than one pass (up to 28). `sroff` gains more
+  than `dunnian_flow` on 542 HRU-days, every one on a day with several
+  passes, and on every HRU-day that has dunnian flow on such a day.
+  Over the run `sroff` gains 1829.47 inches and `dunnian_flow` sums to
+  1277.41; the largest ratio on one HRU-day is 28, on a day of 28
+  passes. The soil zone's budget closes (1.7e-14).
 
 ### 10.4 The capped branch of `_adjust_irrigation` adds to `ag_irrigation_add` without asking for another pass: the loop can end with irrigation in the budget that the kernel never received
 
@@ -298,6 +339,15 @@
   serial test but the units tests) and run in the sum, so the units
   tests alone run the capped branch; no regression run does
   (20.12).
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_10_soilzone_ag.py`, env pwpx2): confirmed.
+  PRMSSoilzoneAgObsET, analysis inputs, `ag_soil_moist_max` 0.01
+  everywhere: the residual is above 1e-10 on 28,481 HRU-days of 252
+  days (36.34 inches in all, largest 0.0083), `iter_end_status` is -9
+  on the same 28,481 HRU-days, and the residual equals
+  `ag_irrigation_add * ag_frac` to 2.7e-15. `iter_count` never exceeds
+  1: no HRU asks for a second pass. With `budget = "error"` the run
+  stops at step 143.
 
 ### 10.5 Under MPI the iteration ends per rank, so `iter_count` (and, through 10.3 and 10.4, `sroff` and a capped HRU's state) depends on the decomposition
 
@@ -333,6 +383,11 @@
 - At 055b38c: still present at `prms_soilzone_ag.py:2184`,
   `:2199-2243`; the three places in
   `tests/test_prms_translate_ag_mpi.py` hold (file unchanged).
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_10_soilzone_ag.py`, env pwpx2): not run; it needs MPI and
+  is on the list of the MPI script in `FIX_PLAN.md`. Serial evidence
+  for the part that goes through 10.3: `sroff` there grows with the
+  number of passes (10.3's line).
 
 ### 10.6 `_post` counts infiltration on LAKE and INACTIVE HRUs as a budget input; the kernel leaves those HRUs before storing any water. The only guard is a bare `assert` at step 0
 
@@ -376,6 +431,19 @@
   `_check_ag_frac` (`:1921-1928`, aaa8862), still called at step 0
   only (`:1934-1935`, `:2190-2191`), still with no message. Runoff
   writes `hru_frac_perv` on every HRU at `prms_runoff.py:2970`.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_10_soilzone_ag.py`, env pwpx2): confirmed. One HRU set to
+  LAKE and one to INACTIVE (neither with ag area), spinup inputs, 731
+  days. One-process Model: on the lake the residual equals `infil *
+  hru_frac_perv` exactly on 305 days (76.64 inches) and `soil_moist`
+  never changes; on the inactive HRU `hru_frac_perv` is 0 and the
+  residual is 0. In the coupled pair (PRMSRunoffAg first) runoff
+  writes `hru_frac_perv` 0.990 on the inactive HRU, and the soil
+  zone's residual is on both: 76.65 inches on the lake, 72.49 on the
+  inactive HRU, equal to `infil * hru_frac_perv` exactly. The assert:
+  `ag_frac` 0.72 on a LAKE HRU at step 0 gives `AssertionError` with
+  no message; the same value from step 1 on (0 on day 0) runs 5 steps
+  with no error.
 
 ### 10.7 On a day when `aet_observed` is the missing value -1.0, the ag area gets no soil evapotranspiration and the HRU is reported as converged
 
@@ -411,6 +479,17 @@
 - Outcome: open
 - At 055b38c: still present at `prms_soilzone_ag.py:2085-2091`,
   `:1567-1576`, `:1607-1608`, `:2176-2177`.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_10_soilzone_ag.py`, env pwpx2): confirmed, on edited data.
+  In the fgr files `aet_observed` is -1.0 on 263,159 HRU-days and on
+  none of them is `ag_frac > 0`, so the case is not reached by the fgr
+  data. With -1.0 written on steps 180 to 190 where `ag_frac > 0`
+  (1947 HRU-days, 1628 with `transp_on`): `AET_external` stays -1.0,
+  `unused_ag_et` is 0, `iter_end_status` is 0 on all 1628, and
+  `ag_actet` equals `hru_intcpevap` exactly (0.85 inches in all), so
+  the soil gives nothing. On the same HRU-days of the unedited run
+  `ag_actet` sums to 303.59 inches (mean 0.1865; mean `potet` 0.2255).
+  The run closes its budget in error mode.
 
 ### 10.8 Supplied state: an inconsistent `soil_lower` is booked as a redistribution and so hidden from the budget; the ag pair has no state group; `ag_soil_lower` is restart state that the kernel zeroes before any read
 
@@ -461,6 +540,22 @@
   symmetry"). Still no `check_initial_state` in the file. New since
   the merge: `ag_frac_prev` is a restart variable in no group; nan
   there means a cold start (`:1160-1161`).
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_10_soilzone_ag.py`, env pwpx2): confirmed, all three. (1)
+  `soil_moist` and `soil_rechr` supplied as half of their maxima and
+  `soil_lower` as 0: 3 steps with `budget = "error"` and no error;
+  `soil_lower_redistribution` at step 0 equals `soil_moist -
+  soil_rechr` exactly on every HRU (551.09 inches summed over the
+  HRUs). (2) `ag_soil_moist` supplied alone builds and `ag_soil_rechr`
+  keeps its default. A condition the finding does not state: in the
+  fgr file both ag init fractions are 0, so the default there is 0;
+  with both set to 0.5 and `ag_soil_moist` supplied as 0.01,
+  `ag_soil_rechr > ag_soil_moist` on all 612 HRUs. (3) `ag_soil_lower`
+  supplied as 99: five steps are bit for bit those of the run without
+  it. The restart variables are `ag_frac_prev`, `ag_soil_lower`,
+  `ag_soil_moist`, `ag_soil_rechr`, `pref_flow_stor`, `slow_stor`,
+  `soil_lower`, `soil_moist`, `soil_rechr`; the one group is
+  unchanged.
 
 ### 10.9 Four statements in the docstrings do not match the code or pywatershed
 
@@ -508,6 +603,13 @@
   three: `budgets` at `:718` and `:2012`, `restart=True` on nine
   fields; the cap at `:1687`; the raise in the shared helper at
   `prms_soilzone.py:193-197`.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_10_soilzone_ag.py`, env pwpx2): the third statement
+  confirmed by a run: with a static `ag_frac`,
+  `soil_lower_redistribution` is not zero on 20,070 HRU-days after
+  step 0 (708 of 731 days, 284 HRUs). The size is round-off, at most
+  1.8e-14 inches, not the 1e-4 of `soil_lower_max` the finding allows
+  for. The `c3 == 0.0` raise and the two text statements were not run.
 
 ### 10.10 Cleanup: an argument list written out by hand, the area arithmetic written twice, values computed or passed and never read
 

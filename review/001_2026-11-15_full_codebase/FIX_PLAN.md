@@ -580,11 +580,23 @@ the result is a dated line under each finding):
   budget at step 0 under `budget = "error"`. Not run: 9.7, 9.8
   (reading), pywatershed's side of 9.5, runoff's read in 9.2. None
   needs MPI.
+- Slice 10 (`confirm_10_soilzone_ag.py`, run 2026-11-28, the whole fgr
+  domain): 10.2 (589.8 inches lost on 101 HRUs in 731 days with the
+  flag True), 10.3 (`sroff` gains 1829 inches where `dunnian_flow`
+  sums to 1277), 10.4 (28,481 HRU-days with `iter_end_status` -9 and a
+  residual of `ag_irrigation_add * ag_frac`), 10.6 (lake in a
+  one-process Model; lake and inactive HRU in the coupled pair; the
+  assert), 10.7 and 10.8 confirmed. The fix of 10.1 holds across the
+  change of `ag_frac` at step 366. Conditions found: 10.7 is not
+  reached by the fgr files (no -1.0 where `ag_frac > 0`); 10.8's ag
+  pair needs init fractions above 0; 10.9's redistribution on a day
+  with no change is round-off (1.8e-14). Not run: 10.5 (MPI), the `c3
+  == 0.0` raise of 10.9, 10.10.
 - Still to write: ONE script for the cases that need MPI, run under
   `mpirun` in env pwpx_mpi2 with a time limit (2.5, 3.7 and 3.8 are
   hangs): 1.7, 2.5, 2.12, 3.6, 3.7, 3.9, 3.10, 3.13, 3.14, 3.19,
-  3.20, 4.4, 5.6, 7.6 and the MPI halves of 3.1, 3.8, 3.11, 3.17; later slices add
-  to this list.
+  3.20, 4.4, 5.6, 7.6, 10.5 and the MPI halves of 3.1, 3.8, 3.11,
+  3.17; later slices add to this list.
 - For a later "review transparency" pass (JLM, 2026-11-28; not this
   session, it edits `tests/`): results that the code relies on and
   that no fix will change become reference-behavior tests, in the
