@@ -372,9 +372,17 @@ come before the scripts per slice:
      two `continue`, `process.py:497->exit`). They are the restart
      lines listed as new under 16.3: 17.8 already names them. No
      other finding of slice 17 cites the report.
-   - Not yet done: the cited lines of 18.1
-     and 18.7, and of every other "no test reaches this" finding,
-     compared one by one with the new report.
+   - Slice 18, compared 2026-11-27: 18.1 and 18.7 are confirmed
+     line by line. One missed line is in no finding:
+     `flow_graph.py:487`, the call of the optional `allocate_type`
+     hook, which no node type and no test defines. 18.2 says the
+     report "cannot attribute the lines" of the STARFIT types to
+     one test; that still holds (the report is per file, not per
+     test).
+   - Not yet done: the "no test reaches this" statements of the
+     other slices (the code slices 1 to 14 and the test slices 19
+     to 22), compared one by one with the new report and, for the
+     kernels, with `coverage_run1_055b38c.txt`.
 2. The mypy pre-commit hook (15.19, Q42).
 
    Run 2026-11-24, both in the environment `pwpx2`, from the clone's

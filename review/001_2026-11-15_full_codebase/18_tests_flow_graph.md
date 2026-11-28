@@ -179,6 +179,10 @@ the slice does not reach (18.6-18.8); then comments and style
   `pws_phoenix/hydrology/starfit_flow_node.py:225`). That `:90` and
   `:94` never run is from `coverage_serial.txt`, which is of the
   code before the merge; neither the kernel nor the test changed.
+- At 055b38c, by the coverage run of step 0b
+  (`coverage_serial_055b38c.txt`, compared 2026-11-27): confirmed.
+  `pws_phoenix/hydrology/starfit_source_sink_flow_node.py:90` and
+  `:94` are still the file's two missed statements.
 
 ### 18.2 The STARFIT types are compared with a reference only as isolated outlets in three of six configurations; the hourly type at 24 substeps and the daily type in cfs have no value check
 
@@ -524,6 +528,23 @@ the slice does not reach (18.6-18.8); then comments and style
   raise on the row count is shown in both forms
   (`tests/test_flow_graph_build.py:155-156`, `:161-162`), so the
   splice's guards are still all shown to raise.
+- At 055b38c, by the coverage run of step 0b
+  (`coverage_serial_055b38c.txt`, compared 2026-11-27): confirmed
+  line by line. Missed: `pws_phoenix/flow_graph.py:395`, `:419`,
+  `:426`; `pws_phoenix/hydrology/starfit_daily_flow_node.py:246`;
+  `pws_phoenix/hydrology/starfit_flow_node.py:257->259`, `:380`;
+  `pws_phoenix/flow_graph_build.py:395->397`. One more missed line
+  in these files, not in the finding:
+  `pws_phoenix/flow_graph.py:487`, the call of a node type's
+  optional `allocate_type` hook,
+
+      hook = getattr(tt_class, "allocate_type", None)
+      if hook is not None:
+          hook(self._obj)
+
+  No node type and no test defines `allocate_type` (grep of
+  `pws_phoenix/` and `tests/`; the header of `06_starfit.md` says
+  the same), so the call is run by nothing.
 
 ### 18.8 Configurations of the graph that no test runs
 
