@@ -441,6 +441,12 @@ against zero (22.6). The findings are ordered by consequence.
     merge: `_assemble` takes artifacts handed over as a dataset
     with no verification (`assemble.py:318-319`); see the line
     under 14.8.
+- 2026-11-27, by the coverage run of step 0b
+  (`coverage_serial_055b38c.txt`): both parts confirmed. The raise
+  for a derivation input found nowhere (`preprocess.py:223`) is
+  still the one missed statement of the file; the branch
+  `132->155` of the old row is gone from the missed list, so the
+  file for a control without stream temperature is now written.
 
 ### 22.5 Expected values that come from the code under test, or from a copy of it
 
@@ -748,6 +754,34 @@ against zero (22.6). The findings are ordered by consequence.
     a test control. `hru_type` 0, 2 and 3 are now in one made-up
     dataset of five HRUs, for the default rule alone
     (`tests/test_prms_translate.py:612-630`); no model runs on it.
+- 2026-11-27, by the coverage run of step 0b
+  (`coverage_serial_055b38c.txt`): confirmed line by line. Missed:
+  `assemble.py:342`, `:522`, `:933`, `:976`, `:986-987` and the
+  branch `366->368`; `control.py:282`, `322->317`;
+  `dyn_param.py:36`, `:44`, `:50`, `:58`; `parameters.py:88`,
+  `:113`, `:130`, `:155`; `cbh.py:59`. The branches `176->178` and
+  `178->182` of `prms_initial_state` are still never taken (22.1:
+  every parameter file of the tests has `gwstor_init` and
+  `segment_flow_init`). None of this code is under MPI or in a
+  kernel, so `coverage_run1_055b38c.txt` has the same rows.
+  New in the row, in code added since the review:
+  - `assemble.py:209`, run by no test:
+
+        if "pref_flow_den" not in params or "hru_type" not in params:
+            # not a soil zone parameter set: nothing to derive from
+            return params
+
+  - Branches never taken: `355->364` (no kit is built without the
+    `nhru` grid, so `processes=` is never given the channel alone);
+    `778->785` (a block of HRUs is never built without a
+    preprocessed file); `832->837` and `:839` (`verify_translation`
+    never meets a translation without a preprocessed file, or one
+    without one of its two forcing files); `492->490`.
+  - `translate_domain.py:185->201` (a control file translated
+    inside its own directory).
+  - `assemble_mpi.py` is 10% in this report (70 of 82 statements
+    missed); the report is of the serial tests, so that says
+    nothing about the MPI tests.
 
 ### 22.9 Comments and docstrings that do not match the code, conventions, side effects
 

@@ -416,9 +416,18 @@ come before the scripts per slice:
      stream-temperature group. Named for the first time:
      `prms_stream_temp.py:834-841` (the block under
      `if track_energy_fluxes:`) is run by no test.
-   - Not yet done: the "no test reaches this" statements of the
-     other slices (the code slices 1 to 14 and the test slice
-     22), compared one by one with the new report and, for the
+   - Slice 22, 2026-11-27: 22.8 is confirmed line by line, and
+     both parts of the re-check of 22.4. New, in code added since
+     the review: `prms_translate/assemble.py:209` (the early return
+     of `prms_parameter_defaults` for a parameter set without
+     `pref_flow_den` or `hru_type`) is run by no test; never taken:
+     a kit without the `nhru` grid (`355->364`), a block of HRUs
+     without a preprocessed file (`778->785`), `verify_translation`
+     without a preprocessed file or without one forcing file
+     (`832->837`, `:839`).
+   - The eight test slices (15 to 22) are done. Not yet done: the
+     "no test reaches this" statements of the code slices 1 to
+     14, compared one by one with the new report and, for the
      kernels, with `coverage_run1_055b38c.txt`.
 2. The mypy pre-commit hook (15.19, Q42).
 
