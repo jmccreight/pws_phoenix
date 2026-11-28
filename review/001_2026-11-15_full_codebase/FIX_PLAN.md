@@ -517,6 +517,33 @@ the result is a dated line under each finding):
   raises `ZeroDivisionError` in `__del__`. No finding is refuted.
   Not run: 2.5 and 2.12 (need MPI; 2.5 is a hang, so its run needs
   a time limit), 2.15.
+- Slice 3, serial cases, run 2026-11-28
+  (`confirm_03_model_serial.py`, env pwpx2): 3.1, 3.2, 3.3, 3.4,
+  3.5, 3.8, 3.11, 3.12, 3.16, 3.17, 3.18 confirmed for their serial
+  cases. 3.22: four bullets confirmed; the bullet on a
+  `Discretization` whose dim is not its key is not as written (the
+  model builds, and the grid's dataset holds both dims). No finding
+  is refuted.
+- Still to write: ONE script for the cases that need MPI, run under
+  `mpirun` in env pwpx_mpi2 with a time limit (2.5, 3.7 and 3.8 are
+  hangs): 1.7, 2.5, 2.12, 3.6, 3.7, 3.9, 3.10, 3.13, 3.14, 3.19,
+  3.20 and the MPI halves of 3.1, 3.8, 3.11, 3.17; later slices add
+  to this list.
+- For a later "review transparency" pass (JLM, 2026-11-28; not this
+  session, it edits `tests/`): results that the code relies on and
+  that no fix will change become reference-behavior tests, in the
+  manner of `tests/test_ref_behaviors.py`. Collected so far:
+  - xarray keeps attrs through `np.nan * first`
+    (`data_io.py:172`; 2.9).
+  - An input's one-step buffer is writable and the supplied array
+    is read-only (2.3; why the example of 1.6 does not fail).
+    Turned around if 2.3 is fixed.
+  - The cast of nan to an integer differs by processor (2.7), until
+    `topological_order` raises on nan.
+  - `Dataset.__setitem__` aligns by label and fills nan (3.3),
+    until the Model checks the labels.
+  For a finding that is a defect, the probe's case is the first
+  draft of the test that arrives with its fix.
 
 ## The groups
 

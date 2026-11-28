@@ -59,6 +59,16 @@ Findings are ordered by consequence: first those that give wrong
 numbers without an error (3.1-3.6), then those that hang or differ
 between serial and MPI (3.7-3.13), then cost, messages and upkeep.
 
+- Confirmation runs 2026-11-28 (step 0b of `FIX_PLAN.md`), serial
+  cases: `confirm_03_model_serial.py`, beside this file, run in env
+  pwpx2. The dated line under each finding gives the result. Run:
+  3.1, 3.2, 3.3, 3.4, 3.5, 3.8, 3.11, 3.12, 3.16, 3.17, 3.18, 3.22,
+  each for its serial cases. All confirmed except one bullet of
+  3.22 (a grid whose dim is not its key builds; it does not fail
+  the weights check). Not run: what needs MPI (3.6, 3.7, 3.9, 3.10,
+  3.13, 3.14, 3.19, 3.20 and the MPI halves of 3.1, 3.8, 3.11,
+  3.17), 3.15, the order of closes in 3.21, 3.23, 3.24.
+
 ## Findings
 
 ### 3.1 A supplied parameter's dims are never compared with its declaration
@@ -99,6 +109,13 @@ between serial and MPI (3.7-3.13), then cost, messages and upkeep.
   New path, parameters from `process_dict` under MPI (`:2089-2106`,
   bcfe898): the size along `mpi_grid` is checked (`:2091`), the dims
   are not, and a parameter on another dim is placed at full extent.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_03_model_serial.py`, env pwpx2; serial cases only): the serial part is CONFIRMED. `Upper` with `param_up_1`
+  supplied as `(space, month)` builds and runs; the January flow of
+  hrus 0-3 is `[0.0, 100.0, 200.0, 300.0]` where the January row is
+  `[0.0, 1.0, 2.0, 3.0]`. A parameter on `nhm_id` of the grid's
+  length builds, and the grid dataset then has the sizes
+  `{'nhm_id': 4, 'space': 4}`. The MPI part is not run.
 
 ### 3.2 The clock comes from the first input; no other input's time axis is compared with it
 
@@ -133,6 +150,11 @@ between serial and MPI (3.7-3.13), then cost, messages and upkeep.
   by label and raises when a bound is not one of its times. The
   times between the bounds are not compared, and without the two
   keys nothing has changed.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_03_model_serial.py`, env pwpx2; serial cases only): CONFIRMED (serial). With a second input that starts
+  2001-01-01 beside a first that starts 2000-01-01, the model builds
+  and runs every step. A second input of 3 days in a run of 6 raises
+  `IndexError: index 3 is out of bounds for axis 0 with size 3`.
 
 ### 3.3 Assigning an array into the grid dataset lets xarray align it by label: differing labels give a new array filled with nan
 
@@ -164,6 +186,12 @@ between serial and MPI (3.7-3.13), then cost, messages and upkeep.
 - At 055b38c: still present at `:955-956`, `:1031`. The new MPI path
   for parameters from `process_dict` avoids it:
   `ds_mpi_stream[pp] = da.variable` (`:2104-2106`).
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_03_model_serial.py`, env pwpx2; serial cases only): CONFIRMED. A parameter with `space` labels 101-104, then
+  an input with labels 0-3: no error; the process's `inflow` buffer
+  is not the `Input`'s buffer; after one step the process reads
+  `[nan, nan, nan, nan]` while the `Input` holds `[1.0, 1.0, 1.0,
+  1.0]`, and `storage` is nan.
 
 ### 3.4 `write_restart` before the first step stamps the file with the step that has not run
 
@@ -194,6 +222,11 @@ between serial and MPI (3.7-3.13), then cost, messages and upkeep.
   with `:2646-2647`; the resume index is at `:1639`. The same holds
   after the new `reset()` (`:1350`): a `write_restart` then stamps
   the initial state with `times[0]`.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_03_model_serial.py`, env pwpx2; serial cases only): the serial cold-start case is CONFIRMED. `write_restart`
+  before any step writes `2000-01-01_restart_space.nc`, and a model
+  warm-started from it resumes at index 1. The warm-start and MPI
+  cases are not run.
 
 ### 3.5 `_read_restart` skips a process's python-attribute state without a message when the file has none under the process's current name
 
@@ -224,6 +257,12 @@ between serial and MPI (3.7-3.13), then cost, messages and upkeep.
 - Outcome: open
 - At 055b38c: still present at `:1588-1589`, `:1612-1620`,
   `:1577-1578`. The code is unchanged.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_03_model_serial.py`, env pwpx2; serial cases only): CONFIRMED. A process with `get_restart_state` written
+  under the key `written_as` (the file holds `written_as__count`):
+  read under the same key, `set_restart_state` receives `count`;
+  read under the key `read_as`, it is never called and there is no
+  message.
 
 ### 3.6 Under MPI the units loop reconciles a parameter once per declaring process, so a patched parameter is converted once per declarer
 
@@ -337,6 +376,12 @@ between serial and MPI (3.7-3.13), then cost, messages and upkeep.
   `n_global` is at `:2058`. The new path for parameters from
   `process_dict` checks its extent (`:2091-2097`); supplied state
   and restart variables are still not checked.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_03_model_serial.py`, env pwpx2; serial cases only): the serial part is CONFIRMED. Supplied state of length 1,
+  and a 0-d array, fill the whole variable (`[5.0, 5.0, 5.0,
+  5.0]`); length 3 for 4 raises numpy's `could not broadcast input
+  array from shape (3,) into shape (4,)`. The MPI part (a hang) and
+  the cast are not run.
 
 ### 3.9 `ModelMPI` declares every state variable as float64 on `(mpi_grid,)` with a nan fill and no attrs
 
@@ -450,6 +495,15 @@ between serial and MPI (3.7-3.13), then cost, messages and upkeep.
   `"parameters"` is now used (`:2064-2106`) and raises when it is
   not an `xr.Dataset` or is also in `input_file`. Forcing arrays in
   such an entry are still ignored.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_03_model_serial.py`, env pwpx2; serial cases only): the serial bullets are CONFIRMED. A misspelled key
+  (`storge`) builds with no message. A value for a variable without
+  `restart=True` is ignored (the variable stays nan). Order: with
+  the consumer `Lower` listed first and `flow = 777` supplied to
+  it, `flow` is an `Input`, `Upper` writes into that same array,
+  and `Lower` reads 777.0 at steps 1 and 2; with `Upper` listed
+  first the supplied array is ignored (`Lower` reads 1.0, 1.95).
+  The MPI bullets and the two-declarers bullet are not run.
 
 ### 3.12 A key of `control` that the Model does not know is ignored
 
@@ -483,6 +537,10 @@ between serial and MPI (3.7-3.13), then cost, messages and upkeep.
   `mpi_window_steps`, `start_time` after `end_time`, a store with
   no `output_var_names` (`:1866-1878`). An unknown key is still
   ignored.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_03_model_serial.py`, env pwpx2; serial cases only): CONFIRMED. `control = {"restart_reed": ..., "budgets":
+  "error", "unit": "check"}` builds with no message, and so does a
+  `units_patch` name that matches no array.
 
 ### 3.13 `ModelMPI.run` ignores `n_steps`, and nothing stops a second call
 
@@ -626,6 +684,11 @@ between serial and MPI (3.7-3.13), then cost, messages and upkeep.
   and through `:2182`). A consumer's units are still not compared
   with the declaration of a process that produces the input: the
   lookup at `:653` holds supplied inputs only.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_03_model_serial.py`, env pwpx2; serial cases only): the first case is CONFIRMED. Two processes on one grid
+  that declare `leak_coef` as `fraction` and as `inches` build under
+  `control["units"] = "check"` with no message. The producer /
+  consumer and Map cases are not run.
 
 ### 3.17 Build checks that `Model` and `ModelMPI` do not share
 
@@ -684,6 +747,10 @@ between serial and MPI (3.7-3.13), then cost, messages and upkeep.
     `control["input_file"]` absent is a bare `KeyError` (`:1862`);
     `time_chunk_size` absent warns in serial (`:220`) and is silent
     under MPI (`:2399`).
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_03_model_serial.py`, env pwpx2; serial cases only): the first bullet is CONFIRMED. The serial `Model` builds
+  with a `parameter` declared on `("time", "space")` and keeps it
+  resident, shape `(6, 4)`. The other bullets need MPI.
 
 ### 3.18 `inputs_dict` is keyed by the input's name alone, so the error for a name supplied on two grids blames the wrong array
 
@@ -710,6 +777,10 @@ between serial and MPI (3.7-3.13), then cost, messages and upkeep.
   the merge (023239d): `_input_units` (`:631`, `:685`) is keyed by
   the name alone too, so the declared units of two grids' inputs of
   one name are compared with each other.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_03_model_serial.py`, env pwpx2; serial cases only): CONFIRMED. With `inflow` supplied on `hru` and on
+  `segment`: `process 'on_seg': input 'inflow' arrives on dims
+  ('hru',) but grid 'segment' expects ('segment',)`.
 
 ### 3.19 The MPI run loop looks up each input and output variable in the dataset on every step
 
@@ -859,6 +930,26 @@ between serial and MPI (3.7-3.13), then cost, messages and upkeep.
   - No process on `mpi_grid`: `:1880-1903`. The new coordinate check
     (`:1933`) runs only when the file has the dim.
   - Restart file names: `:1554`, `:1579-1584`, `:2609-2613`.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_03_model_serial.py`, env pwpx2; serial cases only): five bullets run; four CONFIRMED, one NOT as written.
+  - A file as `str`: confirmed, and the message is the wrong one:
+    `process 'bucket' declares parameter 'leak_coef' but it is in
+    neither ...` (the string is searched, `pp in parameters`).
+  - A class by its name: `AttributeError: 'str' object has no
+    attribute 'discretization'`.
+  - A process with no parameter and no input: `KeyError: 'space'`.
+  - Two restart writes to one directory: the read raises `needs
+    exactly one *_restart_space.nc`, as written.
+  - `Discretization(["nsegment"])` under the key `"segment"`: NOT
+    as written. The weights check does not raise; the model builds.
+    A Map's target buffer is on the dim named by the grid's KEY
+    (`maps.py:247-249`, `dims=[self.target_grid]`), so the segment
+    grid's dataset gets both dims, `{'nsegment': 2, 'segment': 2}`,
+    with `flow` on `('segment',)`. The fault is then silent: a
+    second dim of the same length, the case of 3.1. Not tried
+    without a Map-fed input on that grid.
+  - `dt`: every probe of this script runs a daily axis with
+    `dt = 1.0`. The MPI bullet is not run.
 
 ### 3.23 `ModelMPI` repeats parts of `Model` instead of sharing them, and the copies have drifted
 
