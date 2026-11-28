@@ -511,6 +511,17 @@ then comments and style (17.11).
   merge: `Model.reset()` and `set_parameters()` raise on a
   warm-started model (`pws_phoenix/model.py:1363-1366`), tested at
   `tests/test_init_replay.py:489-491`.
+- At 055b38c, by the coverage run of step 0b
+  (`coverage_serial_055b38c.txt`, compared 2026-11-26): the serial
+  part is confirmed line by line. Missed: the four quoted raises
+  (`pws_phoenix/model.py:1622`, `:1627`, `:1634`, `:1641`), the two
+  `continue` for a grid with no restart content (`:1552` in
+  `write_restart`, `:1578` in `_read_restart`), and the branch
+  `pws_phoenix/process.py:497->exit`. The raise for
+  `len(found) != 1` (`:1580`) and the variable-set raise (`:1590`)
+  are run. The MPI part cannot be read off this report
+  (`:2600-2628` is missed by the serial tests, as all of
+  `ModelMPI`).
 
 ### 17.9 Classes and configurations that no restart test runs
 

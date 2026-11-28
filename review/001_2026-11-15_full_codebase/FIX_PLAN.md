@@ -367,7 +367,12 @@ come before the scripts per slice:
      `:1634`, `:1641`), two of `set_parameters` (`:1475`,
      `:1489-1490`) and the close of a file an `Input` opened
      (`data_io.py:233`).
-   - Not yet done: the cited lines of 17.8, 18.1
+   - Slice 17, compared 2026-11-26: 17.8 is confirmed line by line
+     for the serial model (the four raises of `restart_read`, the
+     two `continue`, `process.py:497->exit`). They are the restart
+     lines listed as new under 16.3: 17.8 already names them. No
+     other finding of slice 17 cites the report.
+   - Not yet done: the cited lines of 18.1
      and 18.7, and of every other "no test reaches this" finding,
      compared one by one with the new report.
 2. The mypy pre-commit hook (15.19, Q42).

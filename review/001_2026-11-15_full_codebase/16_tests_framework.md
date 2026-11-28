@@ -325,7 +325,8 @@ slice does not reach (16.9-16.16); then comments and style (16.17).
   - `pws_phoenix/model.py:1622`, `:1627`, `:1634`, `:1641`: four
     raises of `restart_read` (no restart file and no restart
     variable; state times that differ between grid files; a state
-    time not on the time axis; a state time that is the last step).
+    time not on the time axis; a state time that is the last step). Added
+    2026-11-26: 17.8 names these four, and `:1552` and `:1578`.
   - `pws_phoenix/model.py:1475`, `:1489-1490`: two raises of
     `set_parameters` (a name on two grids without `grid=`; an array
     that cannot be made writeable).
