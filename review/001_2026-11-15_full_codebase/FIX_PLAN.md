@@ -547,10 +547,18 @@ the result is a dated line under each finding):
   port's release equals that of the right parameters, and
   `nor_midpoint_initial_storage` returns `-inf`. No finding is
   refuted.
+- Slice 7, 2026-11-28 (`confirm_07_small_ports.py`, env pwpx2, small
+  Models made in the script): 7.1, 7.2, 7.4, 7.5 and 7.7 to 7.9
+  confirmed; 7.1 and 7.2 in pywatershed's canopy kernel too. 7.3
+  (topic T6): in pywatershed's drb_2yr answers `pkwater_ante` and
+  `pk_ice_prev + freeh2o_prev` fall on opposite sides of 2.23e-16 on 4
+  HRU-days, and on none of the 19,843 where the test decides
+  something; the port's own snow was not run. 7.6 needs `ModelMPI`.
+  7.10 to 7.12 are reading. No finding is refuted.
 - Still to write: ONE script for the cases that need MPI, run under
   `mpirun` in env pwpx_mpi2 with a time limit (2.5, 3.7 and 3.8 are
   hangs): 1.7, 2.5, 2.12, 3.6, 3.7, 3.9, 3.10, 3.13, 3.14, 3.19,
-  3.20, 4.4, 5.6 and the MPI halves of 3.1, 3.8, 3.11, 3.17; later slices add
+  3.20, 4.4, 5.6, 7.6 and the MPI halves of 3.1, 3.8, 3.11, 3.17; later slices add
   to this list.
 - For a later "review transparency" pass (JLM, 2026-11-28; not this
   session, it edits `tests/`): results that the code relies on and

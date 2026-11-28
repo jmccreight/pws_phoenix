@@ -71,6 +71,13 @@
   `prms_channel.py` the lines up to `:444` hold and the kernel moved
   down by 3; in `prms_hydraulic_geometry.py` the kernel moved down
   by 2. Result: 12 still present as written, none fixed.
+- Confirmation runs 2026-11-28 (step 0b of `FIX_PLAN.md`,
+  `confirm_07_small_ports.py`, env pwpx2, small Models made in the
+  script and pywatershed's drb_2yr answer files): the dated line under
+  each finding gives the result. 7.1, 7.2, 7.4, 7.5 and 7.7 to 7.9
+  confirmed; 7.1 and 7.2 in pywatershed's canopy kernel too. 7.3: the
+  two tests never differ on drb where the test decides. 7.6 needs
+  `ModelMPI`. 7.10 to 7.12 are reading, not run.
 
 ## Findings
 
@@ -124,6 +131,14 @@
   (the quoted line), `:83` ("hardwired LAND here, as upstream").
   Runoff still declares `hru_type` at
   `pws_phoenix/hydrology/prms_runoff.py:1003`
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_07_small_ports.py`, env pwpx2): confirmed, in the port and
+  in pywatershed (its `PRMSCanopy._calculate_numpy`, called directly).
+  Three HRUs of trees, cover 0.5, one inch of rain: the port gives
+  `net_rain` 0.95 and `intcp_stor` 0.1 on all three; pywatershed gives
+  the same on the LAND HRU and `net_rain` 1.0, `intcp_stor` 0.0 on the
+  LAKE HRU. `hru_type` is not a field of the port's `PRMSCanopy`; it
+  is in pywatershed's `get_parameters()`.
 
 ### 7.2 Groundwater and canopy compute inactive HRUs; pywatershed masks them and skips them
 
@@ -178,6 +193,14 @@
   of `_INACTIVE` is now at
   `pws_phoenix/hydrology/prms_soilzone_ag.py:1387` (others at
   `:1165`, `:1170`, `:1216`)
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_07_small_ports.py`, env pwpx2): confirmed for the canopy
+  in both codes: on the HRU with `hru_type == 0` the port gives
+  `net_rain` 0.95, and pywatershed's kernel does not visit it (the
+  value stays nan). `hru_type` is not a field of the port's
+  `PRMSGroundwater` and is in pywatershed's `get_parameters()`.
+  pywatershed's groundwater masking is in its `__init__`; that side
+  was read, not run.
 
 ### 7.3 Canopy tests the snowpack with `pk_ice_prev + freeh2o_prev`; pywatershed's input is `pkwater_ante`
 
@@ -218,6 +241,19 @@
   `pws_phoenix/hydrology/prms_canopy.py:155-168`, `:464-466`. No
   file in `pws_phoenix/` contains `pkwater_ante` (text scan). The
   snow entry of `docs/MAINTENANCE.md` now starts at `:26`
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_07_small_ports.py`, env pwpx2): the comparison named under
+  "Not run" was made, on pywatershed's drb_2yr answer files (731 days,
+  765 HRUs, 61 of them grass). `pkwater_ante < 2.23e-16` and
+  `pk_ice_prev + freeh2o_prev < 2.23e-16` differ on 4 HRU-days (for
+  example `pkwater_ante` 1.768e-15 against a sum of 1.798e-16), 1 of
+  them on a grass HRU, and on none of the 19,843 HRU-days where the
+  test decides something (grass, rain, no snowfall). The two
+  quantities differ by up to 1.116e-07 inches, on 45,334 HRU-days. So
+  in these answers the two tests can fall on opposite sides, and on
+  drb they never do where it matters. These are pywatershed's snow
+  values; the port's own snow (which departs in `freeh2o`) was not
+  run.
 
 ### 7.4 PRMSCanopy declares no state group, so `intcp_stor` can be supplied without `hru_intcpstor` and `intcp_transp_on`
 
@@ -257,6 +293,15 @@
   `state_groups` in the file.
   `Model._raise_if_partial_state_group` is at
   `pws_phoenix/model.py:829`
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_07_small_ports.py`, env pwpx2): confirmed.
+  `PRMSCanopy.state_groups` is `()`; a Model with `intcp_stor` = 0.08
+  supplied alone builds. With `control["budget"] = "error"` the first
+  step raises (`PRMSCanopy budget imbalanced ... 3 location(s)`); with
+  no budget `hru_intcpstor_change` is 0.04 (= 0.08 x cover 0.5) on a
+  day with no precipitation. With `covden_sum` 0.5 and `covden_win`
+  0.8, `intcp_changeover` is 0.024 with `intcp_stor` alone and 0.0
+  with all three supplied.
 
 ### 7.5 PRMSChannel takes `segment_order` and `tosegment` on trust; an order that is not upstream-first drops flow without a message
 
@@ -322,6 +367,16 @@
   only the three on `nhru` are read (`:723`, `:780`) and no process
   off `nhru` is kept, so no `segment_order` is taken there
   (`assemble.py:833` is `verify_translation`; see 14.8)
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_07_small_ports.py`, env pwpx2): confirmed, on the
+  5-segment network of the slice 5 script (not drb), 10 cfs of inflow
+  on each segment, day 30. With `topo_order=` the order is `[0, 1, 3,
+  2, 4]` and `seg_outflow` is `[10, 10, 30, 10, 50]`. The same order
+  reversed, supplied as the grid's `segment_order`: accepted, no
+  warning, `seg_outflow` `[10, 10, 10, 10, 10]` (40 of the outlet's 50
+  cfs lost). An order that is not a permutation (`[0, 0, 0, 0, 0]`):
+  accepted, no warning, `[51.3, 0, 0, 0, 0]`. The out-of-range
+  `tosegment` was not run (a write past the end of an array).
 
 ### 7.6 Nothing stops PRMSChannel on the distributed grid
 
@@ -390,6 +445,14 @@
 - Outcome: open
 - At 055b38c: still present at
   `pws_phoenix/hydrology/prms_channel.py:158-173`
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_07_small_ports.py`, env pwpx2): confirmed. On segment 0 of
+  the same network, a `seg_slope` of 0.0, of -0.01, and a nan `mann_n`
+  each build with the coefficients of a lake segment (`tsi` 24, `c0`
+  0.2308, `c1` 0.5385, `c2` 0.2308) and no `UserWarning`; the negative
+  slope gives numpy's `RuntimeWarning: invalid value encountered in
+  sqrt` only. A slope of 5e-8 builds with no warning. pywatershed's
+  message was read, not run.
 
 ### 7.8 Intercepted snow evaporates at the rain rate unless snow falls the same day; the quirk is pywatershed's and has no comment
 
@@ -422,6 +485,12 @@
 - Outcome: open
 - At 055b38c: still present at
   `pws_phoenix/hydrology/prms_canopy.py:407-409`, `:493-506`
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_07_small_ports.py`, env pwpx2): confirmed. Trees,
+  `snow_intcp` 0.1, `potet` 0.02, `potet_sublim` 0.5; one inch of snow
+  on day 1 leaves `intcp_stor` 0.1. On day 2 `intcp_evap` is 0.02 on
+  an HRU with no precipitation and 0.01 on an HRU with 5e-7 inches of
+  snow.
 
 ### 7.9 A nan or negative `seg_outflow` becomes zero geometry; the quirk is pywatershed's and has no comment
 
@@ -449,6 +518,10 @@
 - At 055b38c: still present at
   `pws_phoenix/hydrology/prms_hydraulic_geometry.py:194-200`; the
   docstring at `:13`
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_07_small_ports.py`, env pwpx2): confirmed. `seg_outflow`
+  of `[10, 0, nan, -5]`: width, depth, area, velocity and residence
+  time are all 0.0 on the last three segments.
 
 ### 7.10 The "Deliberately NOT ported" lists say budgets and restart are not ported; the classes declare both
 
