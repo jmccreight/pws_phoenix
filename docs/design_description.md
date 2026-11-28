@@ -1154,8 +1154,18 @@ Terms:
   - Call `finalize()`: without it the last partial chunk is never
     written.
   - The path in `control["output_serial_zarr"]` is used verbatim.
-- **Where:** `Output` in `pws_phoenix/data_io.py`; `CLAUDE.md` "Serial
-  path"; `benchmarks/bench_output.py`.
+  - `control["output_serial_zarr_compressor"]` is `"lz4"` (the
+    default since Nov 28, 2026: blosc's lz4 on shuffled bytes),
+    `"zstd"` (zarr's default, and this writer's before) or `None`.
+    Each is lossless. On three segment variables of 58,260 segments
+    over 366 days (512 MB), one core on Hovenweep: zstd 10.5 ms per
+    step and a 445 MB store, lz4 4.7 ms and 462 MB. Without a
+    compressor zarr writes every chunk whole, the last partial one
+    too. Under MPI every rank waits for rank 0's write, so the same
+    numbers are in the whole step (`dag_research.md` section 13.5).
+- **Where:** `Output` and `zarr_compressors` in
+  `pws_phoenix/data_io.py`; `CLAUDE.md` "Serial path";
+  `benchmarks/bench_output.py`; `tests/test_output_compressor.py`.
 - **Left unfinished** (moved from memory Nov 12, 2026):
   - `Model.run()` after a restart: `Output` labels rows from
     `time_values[0]` whatever the start index.

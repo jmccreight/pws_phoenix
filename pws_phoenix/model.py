@@ -37,6 +37,7 @@ from pws_phoenix.data_io import (
     open_xr,
     slow_order_note,
     warn_slow_order,
+    zarr_compressors,
 )
 from pws_phoenix.discretization import Discretization
 from pws_phoenix.clock import Time
@@ -229,6 +230,9 @@ class Model:
                     variable_names=control["output_var_names"],
                     output_store=pl.Path(control["output_serial_zarr"]),
                     time_values=self.times.values,
+                    compressor=control.get(
+                        "output_serial_zarr_compressor", "lz4"
+                    ),
                 )
                 # assigned only once its store exists: _release()
                 # finalizes self.output, and a store never created
@@ -1752,6 +1756,9 @@ class ModelMPI(Model):
                           output vars are requested, and created only
                           then
         time_chunk_size   serial-grid Output time chunking (default 365)
+        output_serial_zarr_compressor
+                          "lz4" (default), "zstd" or None, for the
+                          zarr store (data_io.zarr_compressors)
         mpi_grid          name of the distributed grid/dim (default "space")
         mpi_window_steps  depth of the time window in steps (default 1;
                           None = the whole stream). The streamed inputs
@@ -2407,12 +2414,16 @@ class ModelMPI(Model):
                     "grids: control['output_serial_zarr'] (a .zarr path) "
                     "is required for the rank-0 zarr Output."
                 )
+            # judged on every rank, so that a bad name raises on all
+            compressor = control.get("output_serial_zarr_compressor", "lz4")
+            zarr_compressors(compressor)
             if comm.rank == 0:
                 output = Output(
                     time_chunk_size=control.get("time_chunk_size", 365),
                     variable_names=serial_out_names,
                     output_store=pl.Path(control["output_serial_zarr"]),
                     time_values=ds_window["time"].values,
+                    compressor=compressor,
                 )
                 # Track serial-grid processes only: their _obj is
                 # persistent. (Distributed-grid procs are rebound to each

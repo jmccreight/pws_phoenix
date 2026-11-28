@@ -117,12 +117,21 @@ def mpi_run(request, mpi_paths, two_grid_toy, two_grid_weights):
 
 
 def _run(
-    style, serial_grids_all_ranks, comm, mpi_paths, toy, two_grid_weights
+    style,
+    serial_grids_all_ranks,
+    comm,
+    mpi_paths,
+    toy,
+    two_grid_weights,
+    extra_control=None,
 ):
     """One build + run + finalize; new process_dict, maps and control
-    each time (a MapMPI is bound to its model)."""
+    each time (a MapMPI is bound to its model). `extra_control` is
+    added to the control, and the run then has stores of its own."""
     data_dir = mpi_paths["data_dir"]
     tag = f"{style}_all_ranks" if serial_grids_all_ranks else style
+    if extra_control:
+        tag += "_extra_control"
 
     if style == "yaml":
         process_dict, control, maps, _ = load_model_yaml(
@@ -181,11 +190,15 @@ def _run(
             "mpi_grid": "hru",
         }
     # the yaml names its own stores: both styles get per-run ones here
-    control = control | {
-        "output_parallel_netcdf": data_dir / f"hru_output_{tag}.nc",
-        "output_serial_zarr": data_dir / f"segment_output_{tag}.zarr",
-        "serial_grids_all_ranks": serial_grids_all_ranks,
-    }
+    control = (
+        control
+        | {
+            "output_parallel_netcdf": data_dir / f"hru_output_{tag}.nc",
+            "output_serial_zarr": data_dir / f"segment_output_{tag}.zarr",
+            "serial_grids_all_ranks": serial_grids_all_ranks,
+        }
+        | (extra_control or {})
+    )
 
     model = ModelMPI(process_dict, control, maps=maps)
     seg_ds = model.discretizations["segment"].dataset
@@ -325,6 +338,33 @@ class TestTwoGridMPI:
 # every step, through the normal path; each name must map to ONE
 # address. A failure means a buffer was reallocated under a name --
 # a reference cache would then compute on stale data.
+
+
+@pytest.fixture(scope="module")
+def unknown_compressor_build(mpi_paths, two_grid_toy, two_grid_weights):
+    """A build with an unknown zarr compressor: on each rank, whether
+    it raised the ValueError that names the key. Only rank 0 would
+    create the store, so the name must be judged on every rank."""
+    comm = MPI.COMM_WORLD
+    raised = False
+    try:
+        _run(
+            "mixed",
+            False,
+            comm,
+            mpi_paths,
+            two_grid_toy,
+            two_grid_weights,
+            extra_control={"output_serial_zarr_compressor": "gzip"},
+        )
+    except ValueError as err:
+        raised = "output_serial_zarr_compressor" in str(err)
+    return comm.allgather(raised)
+
+
+@pytest.mark.mpi(min_size=2)
+def test_unknown_compressor_raises_on_every_rank(unknown_compressor_build):
+    assert all(unknown_compressor_build), unknown_compressor_build
 
 
 class UpperProbe(Upper):

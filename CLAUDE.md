@@ -370,6 +370,10 @@ Rules:
   verbatim), created once at init and pre-sized along `time`. Each
   full buffer is a region write, with the partial tail at
   `finalize`. Peak memory = the chunk buffers.
+  `control["output_serial_zarr_compressor"]` is `"lz4"` (default),
+  `"zstd"` or `None`, each lossless (`data_io.zarr_compressors`).
+  `ModelMPI`'s rank-0 store takes the same key, judged on every rank
+  (`tests/test_output_compressor.py`).
 
 ## MPI path (`ModelMPI`)
 

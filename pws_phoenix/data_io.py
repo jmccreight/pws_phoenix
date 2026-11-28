@@ -22,6 +22,7 @@ from typing import Any, Dict, List, Union
 import numpy as np
 import xarray as xr
 import zarr
+import zarr.codecs
 
 
 def open_xr(
@@ -302,6 +303,36 @@ class ResultCollector:
         self.n_collected = 0
 
 
+def zarr_compressors(name: str | None) -> Any:
+    """What zarr's ``create_array(compressors=...)`` takes for
+    ``control["output_serial_zarr_compressor"]``. Each is lossless: a
+    store reads back the float64 values bit for bit.
+
+    - ``"lz4"`` (the default): blosc's lz4 on shuffled bytes.
+    - ``"zstd"``: zarr's own default.
+    - ``None``: no compressor. zarr then writes every chunk whole: a
+      run that ends inside a time chunk still stores all of it.
+
+    Measured on three segment variables of 58,260 segments, 366 days
+    (512 MB), one core on Hovenweep, Nov 28, 2026: zstd 10.5 ms per
+    step and a 445 MB store, lz4 4.7 ms and 462 MB
+    (dag_research.md section 13.5).
+
+    Raises:
+        ValueError: a name that is none of the three.
+    """
+    if name == "lz4":
+        return zarr.codecs.BloscCodec(cname="lz4", shuffle="shuffle")
+    if name == "zstd":
+        return "auto"
+    if name is None:
+        return None
+    raise ValueError(
+        f"control['output_serial_zarr_compressor'] = {name!r}: "
+        "expected 'lz4', 'zstd' or None."
+    )
+
+
 class Output:
     """Buffered, time-chunked serial writer to a single zarr store.
 
@@ -329,6 +360,7 @@ class Output:
         variable_names: List[str],
         output_store: pl.Path,
         time_values: np.ndarray,
+        compressor: str | None = "lz4",
     ) -> None:
         """Initialize Output manager for buffered, time-chunked zarr writing.
 
@@ -341,6 +373,10 @@ class Output:
                 carry the ".zarr" suffix and is used verbatim.
             time_values: 1-D datetime coordinate for the full run (sizes
                 the store's time axis).
+            compressor: "lz4", "zstd" or None (see zarr_compressors).
+
+        Raises:
+            ValueError: an unknown compressor.
 
         Note:
             Tailored to read Model.model_dict (key -> Process instance),
@@ -357,6 +393,7 @@ class Output:
             )
         self.output_store.parent.mkdir(parents=True, exist_ok=True)
         self.time_values = time_values
+        self._compressors = zarr_compressors(compressor)
 
         # Track variable references and data
         self.variable_refs: Dict[str, xr.DataArray] = {}
@@ -417,6 +454,7 @@ class Output:
                 chunks=(self.time_chunk_size,) + var_ref.shape,
                 dtype=var_ref.dtype,
                 dimension_names=("time", str(var_ref.dims[0])),
+                compressors=self._compressors,
             )
 
     def _initialize_buffers(self) -> None:

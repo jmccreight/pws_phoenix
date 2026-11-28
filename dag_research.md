@@ -807,6 +807,70 @@ The divided channel's `calculate` on rank 0, without output / with:
   is 18 ms more than without output: the NetCDF write of the 31 hru
   variables, 10.44 GB.
 
+**Rank 0's zarr write, alone** (Nov 28, 2026).
+`scratch/segment_output_timing.py` does what `data_io.Output` does
+(a row per variable copied at each step, the full buffer written as a
+region) on pywatershed's ucb_2yr answers for the same three
+variables, set side by side 30 times, each copy times its own factor:
+58,260 segments, 366 days, 512 MB. One core on Hovenweep, as a rank
+has, the second of two repeats:
+
+| the zarr array                                   | ms per step | store, MB |
+| ------------------------------------------------ | ----------- | --------- |
+| as `Output` created it (zstd, 365 days by all segments) | 10.5 | 445       |
+| blosc lz4 on shuffled bytes                      | 4.7         | 462       |
+| blosc zstd on shuffled bytes                     | 16.0        | 430       |
+| no compressor                                    | 4.9         | 1021      |
+| no compressor, stored as float32                 | 2.8         | 510       |
+| zstd, stored as float32                          | 5.6         | 221       |
+| zstd, 16 chunks along `nsegment`                 | 11.1        | 444       |
+| zstd, a chunk of 30 days                         | 9.0         | 445       |
+
+- The copy of the rows is 0.2 ms per step. The rest is the write of
+  each full chunk, and with zstd most of that is the compression,
+  which saves 13% of the bytes. The store is 445 MB as on CONUS
+  (0.44 GB), and the 10.5 ms are near the 8.9 ms of the CONUS run.
+- Without a compressor zarr writes the last partial chunk whole: 366
+  days in chunks of 365 store twice the bytes.
+- 16 chunks along `nsegment` gain nothing on one core. With 8 cores
+  (`srun -c 8`) they take 6.2 ms against 17.4 for one chunk, zarr
+  compressing the chunks on threads; that whole run was slower than
+  the one on one core, cause not known.
+- A rank cannot write its own segments: a zarr chunk is one
+  contiguous range of them and a rank's rows are scattered.
+- **Done, JLM's decision, Nov 28, 2026:**
+  `control["output_serial_zarr_compressor"]`, `"lz4"` by default
+  (`"zstd"` or `None` otherwise), in `Model` and in `ModelMPI`. The
+  CONUS step with output is not timed again with it; these numbers
+  give about 5 ms less of its 42.72 ms.
+
+**The messages of the three `MapMPI.apply`, alone** (Nov 28, 2026).
+`scratch/map_message_timing.py`, no model: on each of 16 ranks a
+partial product on 58,489 segments for each of three Maps, nonzero on
+3,664 to 4,020 of them; a segment's owner drawn at random. Hovenweep,
+ms per step for the three Maps, two runs:
+
+|                                                   | run 1 | run 2 |
+| ------------------------------------------------- | ----- | ----- |
+| 3 `Allreduce` (what `MapMPI.apply` does)          | 1.53  | 1.72  |
+| 1 `Allreduce` of the three                        | 1.57  | 1.76  |
+| 3 `Reduce` to rank 0                              | 1.08  | 1.16  |
+| each rank sends each owner its segments' values (one `Alltoallv`) | 0.59 | 0.93 |
+| of it: the copies, without the message            | 0.43  | 0.65  |
+
+- The bare messages are 1.5 to 1.7 ms of the 3.2 to 3.7 ms the model
+  spends in the three `apply`. The rest is not timed apart (the
+  partial products, the wait for the slowest rank's hru kernels).
+- Sending to the owners saves 0.8 to 0.9 ms as scripted; its message
+  is 0.15 to 0.29 ms and its copies (the whole grid zeroed on every
+  rank) could be leaner. It needs a Map that knows the channel's cut,
+  and a segment's lateral inflow would be held only where it is
+  routed.
+- One `Allreduce` for the three gains nothing.
+- **JLM's decision, Nov 28, 2026: the Maps stay as they are.**
+- LaNueva's MPICH 5.0.2 (`ch4:ofi`) cannot time this: an `Allreduce`
+  of 1,000 values takes 12 ms at 8 ranks (0.44 ms for 58,489 at 4).
+
 The commands, with the scripts copied to
 `domains_pws_phoenix/scratch/` and the package pulled:
 
@@ -823,14 +887,22 @@ srun -n 1 -c 1 --mem=0 python ${DOMAINS}/scratch/conus_mpi_output_run.py --same-
 (inside an `salloc` allocation with `pwpx_mpi` active; the last line
 is under `srun` because the script imports mpi4py.) For the pieces,
 add `--time-pieces` to each `EXTRA`, and `--tag pieces` to the two
-runs with output when their stores exist.
+runs with output when their stores exist. The two scripts of Nov 28,
+with `REPO` the pws_phoenix clone (its `test_data` populated):
+
+```
+srun -n 16 -c 1 --mem=0 python ${DOMAINS}/scratch/map_message_timing.py
+srun -n 1 -c 1 --mem=0 python ${DOMAINS}/scratch/segment_output_timing.py ${REPO}/test_data/ucb_2yr/output ${OUT}
+```
 
 ### 13.6 Not done, and to decide
 
 - **What is left of the step, by size** (section 13.5, 16 ranks).
   With output: the NetCDF write of the hru variables (18 ms), rank
-  0's zarr collect that every rank waits for (8.9 ms), the gather of
-  the output names (2.7 ms). Without: the hru kernels (5.5 ms) and
+  0's zarr collect that every rank waits for (8.9 ms with zstd; lz4
+  is the default since Nov 28, 2026, 4.7 ms in the script where zstd
+  is 10.5), the
+  gather of the output names (2.7 ms). Without: the hru kernels (5.5 ms) and
   the three `MapMPI.apply` (3.2 to 3.7 ms). None of these is the
   channel's kernel.
 - **The gather at each step** costs more than a block's kernel
@@ -851,7 +923,9 @@ runs with output when their stores exist.
   values) though it uses only its block's. The earlier idea of a
   `Reduce` to rank 0 no longer fits; a rank needs its own rows. The
   three `apply` are 3.2 to 3.7 ms of the 13.59 ms divided step on
-  CONUS (section 13.5), more than the channel.
+  CONUS (section 13.5), more than the channel. Timed alone on Nov
+  28, 2026 (section 13.5): sending each rank only its rows saves
+  about 1 ms. Left as it is, JLM's decision.
 - **The balance of the blocks** counts each segment as one unit, as
   the scripts do. Section 8.1 found the slowest block within 7% of
   the typical one on CONUS.
