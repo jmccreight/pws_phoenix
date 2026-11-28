@@ -60,6 +60,16 @@
   `pad_weights` a branch for `SparseWeights`. Result: 13 still
   present as written, 2 still present with a part fixed or changed
   (5.13, 5.15), none fixed.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_05_flow_graph.py`, env pwpx2; the dated line under each
+  finding has what was seen): 5.1 to 5.5, 5.7 and 5.9 to 5.14 were
+  run on small graphs made in the script; 5.6 needs `ModelMPI`, 5.8
+  and 5.15 are reading. All confirmed; none refuted. One part is not
+  as written: a `node_type` code that no type has (5.5) gives nan,
+  and `control["budget"] = "error"` raises on it, so the statement in
+  the checklist section that the budget cannot see 5.5 holds only
+  for a code that is valid and belongs to another type. 5.3 was run
+  in pywatershed too.
 
 The numerics of the kernel and of the four node types agree with
 pywatershed line for line, except where a finding or the checklist
@@ -108,6 +118,17 @@ the checklist section).
   offers 1 is at `pws_phoenix/flow_graph.py:377-380`; the daily
   node's raise is still at
   `pws_phoenix/hydrology/starfit_daily_flow_node.py:245`
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_05_flow_graph.py`, env pwpx2; a 5-segment network
+  made in the script, not drb):
+  CONFIRMED. With `tsi = [1, 2, 4, 8, 12]` and an inflow of 10 cfs per
+  segment, `n_substeps=24` gives `node_outflows = [10, 10, 30, 10,
+  50]` on day 30. `n_substeps=1` gives `[10, 0, 0, 0, 0]`: only the
+  segment with `tsi = 1` routes, and 40 of the 50 cfs are gone, with
+  no error under `control["budget"] = "error"`. `n_substeps=12`
+  reaches the same steady state as 24 and differs before it: on day 1
+  `[8.83, 6.85, 7.43, 0.90, 0.28]` against `[9.42, 8.42, 17.18, 3.79,
+  2.48]`, also with no error.
 
 ### 5.2 `splice_flow_graph` fills a channel parameter it cannot find with nan instead of raising
 
@@ -143,6 +164,14 @@ the checklist section).
   `pws_phoenix/hydrology/prms_channel.py:172`). The array filled
   with nan now also gets the declared units as its `units` attr
   (`:360`)
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_05_flow_graph.py`, env pwpx2; a 5-segment network
+  made in the script, not drb):
+  CONFIRMED. Without `mann_n` in `channel_params` the splice fills
+  `[nan, nan, nan, nan, nan]`, the Model builds and runs, and the
+  outflows are finite and wrong before the steady state: day 1
+  `[0.096, 0.096, 0.098, 0.096, 0.098]` against `[9.42, 8.42, 17.18,
+  3.79, 2.48]`. Without `x_coef` every outflow is nan on every day.
 
 ### 5.3 `SourceSinkFlowNode` accepts a nan `flow_min` and a nan request; pywatershed raises on both, and the "verbatim" comment hides the difference
 
@@ -190,6 +219,19 @@ the checklist section).
 - At 055b38c: still present at
   `pws_phoenix/hydrology/source_sink_flow_node.py:56`, `:64-78`,
   `:141-147` (`init_from_params_type`, which checks nothing)
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_05_flow_graph.py`, env pwpx2; a 5-segment network
+  made in the script, not drb):
+  CONFIRMED, in both codes. `NewNode(SourceSinkFlowNode, flows_to=30,
+  node_id=999)` with no `parameters` leaves `flow_min` nan on its row.
+  In pws_phoenix, with an inflow of 10: a nan `flow_min` and a request
+  of -25 give `node_outflows = -15`, `node_sink_source = -25`; a nan
+  request with `flow_min = 20` gives an outflow of 10 and an applied
+  amount of 0; both with no error under `budget="error"`. A nan
+  request with `flow_min = 5` gives a nan outflow. pywatershed's
+  `SourceSinkFlowNode.calculate_subtimestep`, called with the same
+  three cases, raises `UnboundLocalError: cannot access local variable
+  'outflow'` in each.
 
 ### 5.4 The channel type's flow fields and the pass-through accumulator declare `units="cfs"`, not the `io flow units` placeholder
 
@@ -223,6 +265,13 @@ the checklist section).
   `pws_phoenix/hydrology/prms_channel_flow_node.py:177-213`;
   `pws_phoenix/hydrology/pass_through_flow_node.py:65-72`.
   `tests/test_units.py:157-187` is as it was
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_05_flow_graph.py`, env pwpx2; a 5-segment network
+  made in the script, not drb):
+  CONFIRMED. In a graph composed with `io_in_cfs=False` the declared
+  units are `node_outflows: cms` and `seg_inflow`, `seg_outflow`,
+  `inflow_ts`, `outflow_ts`, `inflow_ts_prev`, `accum_inflow`: `cfs`.
+  The run with `control["units"]` was not made.
 
 ### 5.5 The codes in a supplied `node_type` array are never compared with the composition
 
@@ -250,6 +299,21 @@ the checklist section).
 - Outcome: open
 - At 055b38c: still present at `pws_phoenix/flow_graph.py:494` (the
   attr is now written in `init_from_params()`), `:313-318`
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_05_flow_graph.py`, env pwpx2; a 5-segment network
+  made in the script, not drb):
+  CONFIRMED, with one part NOT as written. A pass-through chain `0 ->
+  1 -> 2` with the codes `[0, 7, 0]` and an inflow of 10 per node runs
+  with no error when no budget is asked for, and `node_outflows = [10,
+  nan, nan]` where the right codes give `[10, 20, 30]`: the unwritten
+  row holds nan, so the wrong answer is nan from that row down, not a
+  finite number. With `control["budget"] = "error"` the same graph
+  RAISES on the first step ("budget imbalanced ... 2 location(s)"), so
+  the checklist's statement that the budget cannot see 5.5 does not
+  hold for a code outside the range. A code that is valid and belongs
+  to another type was not run. The attr: a supplied `node_type_names =
+  ['written_for_another_graph']` reads `['pass_through']` after the
+  build.
 
 ### 5.6 Nothing stops a FlowGraph on the distributed grid; the kernel would index one rank's block with global indices, in njit code
 
@@ -310,6 +374,13 @@ the checklist section).
   `pws_phoenix/flow_graph_build.py:176-181`, `:202-214`.
   `tests/test_flow_graph_build.py` has the duplicate `nhm_seg` case
   at `:165` and still no duplicate `NewNode` case
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_05_flow_graph.py`, env pwpx2; a 5-segment network
+  made in the script, not drb):
+  CONFIRMED (pws_phoenix only; pywatershed's `assert` was read, not
+  run). A flows to segment 30, B and C both flow to A: no error. With
+  `new_nodes = [A, B, C]` the result is `B -> C -> A`; with `[A, C,
+  B]` it is `C -> B -> A`.
 
 ### 5.8 Each step looks arrays up in the dataset, and the class holds every array reference twice
 
@@ -395,6 +466,13 @@ the checklist section).
   reads "zeros on the new nodes' rows (what init_from_params_type
   writes there)" (2d58f37), and the zeros are written by
   `init_state_type`
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_05_flow_graph.py`, env pwpx2; a 5-segment network
+  made in the script, not drb):
+  CONFIRMED. On the row of a pass-through node spliced above segment
+  30, after 30 days: `node_outflows = 20.0`, `seg_outflow = 0.0`,
+  `seg_inflow = 0.0`, `ts = 24.0`, `tsi = 24.0`; and `accum_inflow` on
+  a channel row is 0.0.
 
 ### 5.10 A name in a node type's `time_context` is never compared with the fields the graph serves
 
@@ -422,6 +500,13 @@ the checklist section).
   `starfit_source_sink_flow_node.py:158` and
   `starfit_daily_flow_node.py:212`; the last also names
   `"itime_step"`, which is always served
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_05_flow_graph.py`, env pwpx2; a 5-segment network
+  made in the script, not drb):
+  the composition part is CONFIRMED: a type with `time_context =
+  ("epi_week",)` and one with `("doy",)` both pass `make_flow_graph`
+  with no error. What a kernel that reads the name then does was not
+  run.
 
 ### 5.11 Composition resolves the placeholder in `units` and leaves it in `description`
 
@@ -445,6 +530,16 @@ the checklist section).
 - At 055b38c: still present at `pws_phoenix/flow_graph.py:438-442`;
   the descriptions are at the same lines; the Model writes the
   description at `pws_phoenix/model.py:1055`
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_05_flow_graph.py`, env pwpx2; a 5-segment network
+  made in the script, not drb):
+  CONFIRMED. In a cms graph 8 fields keep a placeholder in
+  `description` (`node_gwres_flow_vol`, `node_lateral_inflow`,
+  `node_outflows`, `node_sink_source`, `node_sroff_vol`,
+  `node_ssres_flow_vol`, `node_storage_changes`,
+  `node_upstream_inflows`); for example `node_gwres_flow_vol` has
+  `units = 'cubic meters'` and `description = 'Groundwater discharge
+  volume at nodes [io flow units x s]'`.
 
 ### 5.12 Every composition compiles its own kernel
 
@@ -468,6 +563,13 @@ the checklist section).
 - Outcome: open
 - At 055b38c: still present at `pws_phoenix/flow_graph.py:280-283`,
   `:448-450`, `:474`
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_05_flow_graph.py`, env pwpx2; a 5-segment network
+  made in the script, not drb):
+  CONFIRMED and measured. Two compositions of the same two types
+  (pass-through, obsin), 3 nodes: the first step of the first takes
+  0.62 s and its second step 0.00018 s; the first step of the second
+  composition takes 0.59 s again.
 
 ### 5.13 `splice_flow_graph`: smaller cases that pass without a message
 
@@ -510,6 +612,17 @@ the checklist section).
   given to `pad_weights` still gets a second dense matrix
   (`:144-148`), and a 1-D one still fails at `weights.shape[1]`
   (`:145`)
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_05_flow_graph.py`, env pwpx2; a 5-segment network
+  made in the script, not drb):
+  CONFIRMED for every bullet run. A `dis_seg` variable on `(nsegment,
+  two)` is not on the graph grid, with no warning. An integer
+  parameter of a new type is 0 where not given and 2 where given as
+  2.7. A new type's parameter named as a padded `dis_seg` variable
+  (`seg_cum_area`) raises `KeyError: 'seg_cum_area'`. The initial
+  state of a variable declared int64 comes back float64 (`[nan, nan,
+  nan, nan, nan, 3.]`). `pad_weights` of a 1-D array raises
+  `IndexError: tuple index out of range`.
 
 ### 5.14 A nan observation makes an obsin node pass its inflow through; the port keeps this and does not say so
 
@@ -535,6 +648,12 @@ the checklist section).
 - At 055b38c: still present at
   `pws_phoenix/hydrology/obsin_flow_node.py:55-61` (docstring
   `:16-17`, `:26-27`)
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_05_flow_graph.py`, env pwpx2; a 5-segment network
+  made in the script, not drb):
+  CONFIRMED. Observations `[nan, 25]` with an inflow of 10 at both
+  nodes give `node_outflows = [10, 25]`, with no error under
+  `budget="error"`.
 
 ### 5.15 Docstrings and comments that no longer match the code
 

@@ -532,10 +532,17 @@ the result is a dated line under each finding):
   `topo_one_base` is silent or raises, by the data) and 4.8 (two
   kinds of key give a drawing without the node and exit code 0). No
   finding is refuted.
+- Slice 5, 2026-11-28 (`confirm_05_flow_graph.py`, env pwpx2, on a
+  5-segment network made in the script): 5.1 to 5.5, 5.7 and 5.9 to
+  5.14 confirmed; 5.3 in pywatershed too. 5.6 needs `ModelMPI`. The
+  numbers of 5.1: with `n_substeps=1`, 40 of 50 cfs are lost and the
+  budget closes. Not as written: a `node_type` code that no type has
+  (5.5) gives nan and `budget="error"` raises on it. No finding is
+  refuted.
 - Still to write: ONE script for the cases that need MPI, run under
   `mpirun` in env pwpx_mpi2 with a time limit (2.5, 3.7 and 3.8 are
   hangs): 1.7, 2.5, 2.12, 3.6, 3.7, 3.9, 3.10, 3.13, 3.14, 3.19,
-  3.20, 4.4 and the MPI halves of 3.1, 3.8, 3.11, 3.17; later slices add
+  3.20, 4.4, 5.6 and the MPI halves of 3.1, 3.8, 3.11, 3.17; later slices add
   to this list.
 - For a later "review transparency" pass (JLM, 2026-11-28; not this
   session, it edits `tests/`): results that the code relies on and
