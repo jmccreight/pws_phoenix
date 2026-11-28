@@ -1,6 +1,5 @@
 <!-- START doctoc generated TOC please keep comment here to allow auto update -->
 <!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
-**Table of Contents**  *generated with [DocToc](https://github.com/thlorenz/doctoc)*
 
 - [The channel over MPI processes: research on branch `dag_research`](#the-channel-over-mpi-processes-research-on-branch-dag_research)
   - [1. Result](#1-result)
@@ -66,12 +65,12 @@ outlet. On CONUS (58,489 segments) with the messages between ranks
 and one output array gathered to rank 0:
 
 | ranks | ms per step | against 25.7 ms on one core |
-|---|---|---|
-| 1 | 28.71 | 0.9 |
-| 8 | 3.77 | 6.8 |
-| 16 | 1.76 | 14.6 |
-| 32 | 1.24 | 20.7 |
-| 64 | 1.17 | 21.9 |
+| ----- | ----------- | --------------------------- |
+| 1     | 28.71       | 0.9                         |
+| 8     | 3.77        | 6.8                         |
+| 16    | 1.76        | 14.6                        |
+| 32    | 1.24        | 20.7                        |
+| 64    | 1.17        | 21.9                        |
 
 Every array the kernel writes, for every segment, equals the present
 kernel on the whole network bit for bit (CONUS at 16 and 64 blocks;
@@ -85,17 +84,18 @@ from the package. A first version of the same cut IN the package,
 `PRMSChannelMPI` under `ModelMPI`, is section 13: it gives the
 reference's answers bit for bit on drb, ucb and CONUS. On CONUS at 16
 ranks it takes the whole model's step from 46.5 to 14.9 ms without
-output and from 66.3 to 41.7 ms with output (section 13.5).
+output and from 66.3 to 41.7 ms with output, and the channel's own
+part of the step on rank 0 from 29.9 to 2.1 ms (section 13.5).
 
 ## 2. Where the channel's time is today
 
 CONUS, Hovenweep, one core, per step:
 
-| part | ms |
-|---|---|
-| six hru kernels | 50.6 (366-day mean) to 72.4 (January) |
-| channel `calculate` | 25.7 to 35.6 |
-| three Maps | 1.3 to 1.8 |
+| part                | ms                                    |
+| ------------------- | ------------------------------------- |
+| six hru kernels     | 50.6 (366-day mean) to 72.4 (January) |
+| channel `calculate` | 25.7 to 35.6                          |
+| three Maps          | 1.3 to 1.8                            |
 
 The hru part divides over processes (measured Nov 19, 2026 as
 independent serial Models, one per block of hrus, no channel: 6.65 ms
@@ -161,13 +161,13 @@ ways to divide the work over P workers:
 CONUS: 58,489 segments, 1,155 outlets, 391 levels; the largest basin
 holds 39% of the segments.
 
-| workers | levels | basins | subtrees |
-|---|---|---|---|
-| 8 | 7.7 | 2.5 | 7.9 |
-| 16 | 14.8 | 2.5 | 14.9 (cut 3,632, main stem 300) |
-| 32 | 27.3 | 2.5 | 24.8 |
-| 64 | 46.9 | 2.5 | 31.2 |
-| 128 | 72.7 | 2.5 | 31.9 |
+| workers | levels | basins | subtrees                        |
+| ------- | ------ | ------ | ------------------------------- |
+| 8       | 7.7    | 2.5    | 7.9                             |
+| 16      | 14.8   | 2.5    | 14.9 (cut 3,632, main stem 300) |
+| 32      | 27.3   | 2.5    | 24.8                            |
+| 64      | 46.9   | 2.5    | 31.2                            |
+| 128     | 72.7   | 2.5    | 31.9                            |
 
 - Whole basins are useless on CONUS: the Mississippi is 39%.
 - Levels and subtrees agree to 16 workers. Past 32 the levels bound
@@ -222,11 +222,11 @@ Within a block the segments keep their present order in
 On CONUS:
 
 | blocks | main stem segments | subtree outlets that drain into it |
-|---|---|---|
-| 8 | 132 | not recorded |
-| 16 | 291 | 249 |
-| 32 | 548 | not recorded |
-| 64 | 962 | 884 |
+| ------ | ------------------ | ---------------------------------- |
+| 8      | 132                | not recorded                       |
+| 16     | 291                | 249                                |
+| 32     | 548                | not recorded                       |
+| 64     | 962                | 884                                |
 
 ## 7. The kernel copy, and why the answers are the same
 
@@ -301,13 +301,13 @@ the PACKAGE kernel on its block for 20 s at the same time; the main
 stem without its tributaries' rows. CONUS, Hovenweep, Nov 24, 2026,
 ms per step:
 
-| processes | main stem segments | slowest block | main stem | sum | speedup | bound | core ms |
-|---|---|---|---|---|---|---|---|
-| 1 | 0 | 25.719 | 0 | 25.719 | 1.0 | 1.0 | 25.7 |
-| 8 | 132 | 3.163 | 0.043 | 3.206 | 8.0 | 7.9 | 24.9 |
-| 16 | 291 | 1.393 | 0.086 | 1.480 | 17.4 | 14.8 | 21.0 |
-| 32 | 548 | 0.578 | 0.150 | 0.729 | 35.3 | 24.7 | 17.5 |
-| 64 | 962 | 0.268 | 0.276 | 0.544 | 47.3 | 31.2 | 16.4 |
+| processes | main stem segments | slowest block | main stem | sum    | speedup | bound | core ms |
+| --------- | ------------------ | ------------- | --------- | ------ | ------- | ----- | ------- |
+| 1         | 0                  | 25.719        | 0         | 25.719 | 1.0     | 1.0   | 25.7    |
+| 8         | 132                | 3.163         | 0.043     | 3.206  | 8.0     | 7.9   | 24.9    |
+| 16        | 291                | 1.393         | 0.086     | 1.480  | 17.4    | 14.8  | 21.0    |
+| 32        | 548                | 0.578         | 0.150     | 0.729  | 35.3    | 24.7  | 17.5    |
+| 64        | 962                | 0.268         | 0.276     | 0.544  | 47.3    | 31.2  | 16.4    |
 
 `sum` = the slowest block + the main stem. `bound` =
 `n_seg / (largest block + main stem)`. `core ms` = the blocks and the
@@ -328,12 +328,12 @@ another.
 `campaign --copy`, Nov 25, 2026. `sum` ms:
 
 | processes | package kernel | kernel copy | copy / package |
-|---|---|---|---|
-| 1 | 25.72 | 28.61 | 1.11 |
-| 8 | 3.21 | 3.57 | 1.11 |
-| 16 | 1.48 | 1.65 | 1.12 |
-| 32 | 0.73 | 0.93 | 1.27 |
-| 64 | 0.54 | 0.70 | 1.28 |
+| --------- | -------------- | ----------- | -------------- |
+| 1         | 25.72          | 28.61       | 1.11           |
+| 8         | 3.21           | 3.57        | 1.11           |
+| 16        | 1.48           | 1.65        | 1.12           |
+| 32        | 0.73           | 0.93        | 1.27           |
+| 64        | 0.54           | 0.70        | 1.28           |
 
 One campaign each, a day apart. The 11% is steady from 1 to 16
 processes; Claude takes it as the cost of the two added index reads
@@ -350,13 +350,13 @@ array, which rank 0 then puts into the whole network's order. CONUS,
 Hovenweep, Nov 25, 2026, one run per count, `seg_outflow` gathered,
 rank 0's medians in ms per step:
 
-| ranks | step | block | outlet message | main stem | output gather | against 25.7 ms |
-|---|---|---|---|---|---|---|
-| 1 | 28.71 | 28.57 | 0.009 | 0.008 | 0.118 | 0.9 |
-| 8 | 3.77 | 3.40 | 0.104 | 0.066 | 0.195 | 6.8 |
-| 16 | 1.76 | 1.36 | 0.030 | 0.124 | 0.240 | 14.6 |
-| 32 | 1.24 | 0.66 | 0.058 | 0.229 | 0.290 | 20.7 |
-| 64 | 1.17 | 0.32 | 0.114 | 0.425 | 0.309 | 21.9 |
+| ranks | step  | block | outlet message | main stem | output gather | against 25.7 ms |
+| ----- | ----- | ----- | -------------- | --------- | ------------- | --------------- |
+| 1     | 28.71 | 28.57 | 0.009          | 0.008     | 0.118         | 0.9             |
+| 8     | 3.77  | 3.40  | 0.104          | 0.066     | 0.195         | 6.8             |
+| 16    | 1.76  | 1.36  | 0.030          | 0.124     | 0.240         | 14.6            |
+| 32    | 1.24  | 0.66  | 0.058          | 0.229     | 0.290         | 20.7            |
+| 64    | 1.17  | 0.32  | 0.114          | 0.425     | 0.309         | 21.9            |
 
 - The bit-for-bit check passed at every count.
 - The outlet message is cheap. Its time includes the wait for the
@@ -434,23 +434,19 @@ any answer ("Do this before breaking the DAG"; its experiments 1 and
 
 ## 11. What is not measured
 
-- More than one output array gathered per step, timed by itself, or
-  a gather per window. (Section 13.5 has the whole step with three
-  names gathered, not the gather alone.)
-- What the 14.9 ms of the 16-rank CONUS step with the channel divided
-  are spent on (section 13.5): the hru kernels, the three `MapMPI`,
-  the read and the divided channel are not timed apart there.
+- A gather per window. (Section 13.5 has the gather of three names
+  at each step: 2.72 ms on rank 0 on CONUS at 16 ranks.)
+- Within that gather, the receive and the reordering on rank 0.
+- Within rank 0's collect of the segment output (8.9 ms per CONUS
+  step), the copy and the write of a full chunk.
+- The read of the forcing file by the first run of an allocation
+  against a later run (section 13.5 infers about 4 ms per step).
 - Other processes on the segment grid (stream temperature, a
   FlowGraph).
 - A second cut of the main stem, which is what a gain past 32 ranks
   needs (Mizukami's Strahler branches, or the levels of section 4
   inside the main stem).
 - The latest-level order of Yang 2024 in `network_speedup_bound.py`.
-- The package's block kernel (section 13) on CONUS, by itself. It
-  has no added line inside the loop over segments, so it should not
-  carry the 11% of section 8.2; on LaNueva it is 2% (drb) and 7%
-  (ucb) slower than the package kernel on the whole network, where
-  the kernel copy of the scripts is 20% slower.
 - Any rank count but 16 for the package class on CONUS.
 
 ## 12. How to run the scripts
@@ -478,22 +474,37 @@ srun -n 16 -c 1 --mem=0 python channel_subtree_mpi.py conus_channel_args.npz
 ## 13. Design in `ModelMPI`
 
 Written and built by Claude on Nov 24-25, 2026 while JLM was away
-("You may implement and run checks"). EVERY choice below is a
-proposal for JLM to accept or change. Nothing is committed. The
-serial path and the default MPI path are unchanged: the divided
-channel is used only when the caller names its class.
+("You may implement and run checks"), each choice a proposal, and
+committed as one on Nov 25. The default MPI path is unchanged: the
+divided channel is used only when the caller names its class.
+
+**JLM's decisions, Nov 27, 2026,** after the CONUS timings of section
+13.5:
+
+| choice                                      | decision                                                                                                                                            |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| who makes the messages (13.2, 1)            | as built: hand-written, the segment grid stays a serial grid                                                                                        |
+| what rank 0 is given, and when (13.2, 2)    | as built: at each step. A window would give up a channel that something on the hru grid reads at each step                                          |
+| restart (13.2, 3)                           | as built                                                                                                                                            |
+| "rank 0 only" (13.2, 4)                     | as built: the rule, with the one exception                                                                                                          |
+| the other segment processes (13.2, 5)       | as built                                                                                                                                            |
+| what a rank holds (13.3)                    | as built: copies of its block's rows. A view is not possible: the rows are scattered through the segment dim                                        |
+| one kernel or two (13.3)                    | ONE: `PRMSChannel._calculate` takes the four block arguments (changed Nov 27; the serial path's kernel is edited)                                   |
+| how it is asked for (13.1)                  | as built: the caller names the class. Whether the MPI one-liners should choose it themselves, as they turn each `Map` into a `MapMPI`, is for later |
+| a threaded channel for installs without MPI | no (section 5)                                                                                                                                      |
 
 ### 13.1 What is built
 
-| file | what |
-|---|---|
-| `pws_phoenix/hydrology/prms_channel_mpi.py` (new) | `subtree_blocks`, `sent_columns` (the cut); `_calculate_block` (the kernel); `PRMSChannelMPI(PRMSChannel)` |
-| `pws_phoenix/model.py` | `ModelMPI._decompose_processes` (new, called last in `_build`); three places in `run()`; one in `write_restart()` |
-| `pws_phoenix/prms_translate/assemble_mpi.py` | `replace_classes={slot: class}` on `mpi_model_from_control` and `mpi_model_from_translation` |
-| `tests/test_prms_channel_blocks.py` (new, serial) | the cut, the kernel, the order of the adds, the build's raises |
-| `tests/test_prms_channel_divided_mpi.py` (new, MPI) | the class under `ModelMPI` against `PRMSChannel` on rank 0 |
-| `tests/test_benchmark_coverage.py` | `PRMSChannelMPI` listed as not benchmarked |
-| `scratch/conus_mpi_output_run.py` | `--channel-divided`, `--same-store A B` |
+| file                                                | what                                                                                                              |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `pws_phoenix/hydrology/prms_channel_mpi.py` (new)   | `subtree_blocks`, `sent_columns` (the cut); `PRMSChannelMPI(PRMSChannel)`                                         |
+| `pws_phoenix/hydrology/prms_channel.py`             | `_calculate` takes four more arguments, empty in a serial run (Nov 27)                                            |
+| `pws_phoenix/model.py`                              | `ModelMPI._decompose_processes` (new, called last in `_build`); three places in `run()`; one in `write_restart()` |
+| `pws_phoenix/prms_translate/assemble_mpi.py`        | `replace_classes={slot: class}` on `mpi_model_from_control` and `mpi_model_from_translation`                      |
+| `tests/test_prms_channel_blocks.py` (new, serial)   | the cut, the kernel, the order of the adds, the build's raises                                                    |
+| `tests/test_prms_channel_divided_mpi.py` (new, MPI) | the class under `ModelMPI` against `PRMSChannel` on rank 0                                                        |
+| `tests/test_benchmark_coverage.py`                  | `PRMSChannelMPI` listed as not benchmarked                                                                        |
+| `scratch/conus_mpi_output_run.py`                   | `--channel-divided`, `--same-store A B`                                                                           |
 
 How it is asked for:
 
@@ -549,10 +560,10 @@ and every other process read the dataset exactly as today.
 - Measured in the scripts: 0.2 to 0.3 ms per variable per CONUS
   step with one `Gatherv` per variable, of which about 0.1 is the
   reordering on rank 0. The package sends all names in one message.
-  On CONUS the step with three names gathered and written is 7.0 ms
-  further from the step without output than it is with the channel
-  on rank 0 (section 13.5), against 0.6 to 0.9 ms for three names by
-  the scripts' number: from single runs, and not explained.
+  On CONUS at 16 ranks the gather of three names is 2.72 ms per
+  step on rank 0 (section 13.5), against 0.6 to 0.9 ms for three
+  names by the scripts' number. Not explained: the package's message
+  is `(rows, names)`, so each name is read and written with a stride.
 - Per window: each rank would keep `(depth, rows)` of each name and
   send once per window. It saves the message, not the reordering,
   and the zarr `Output` would need a way to take a window at once.
@@ -561,9 +572,9 @@ and every other process read the dataset exactly as today.
 - In order only at the write: `Output` would keep the gathered rows
   in block order and permute a whole chunk when it writes. It saves
   the 0.1 ms per variable per step, for output-only names.
-- Neither is built. With three output names at 16 ranks the gather
-  is Claude's estimate of 0.5 to 0.8 ms of a step whose hru part is
-  about 3 ms: worth doing after a CONUS timing says so.
+- Neither is built. On CONUS at 16 ranks the gather of three output
+  names is 2.72 ms of a 42.72 ms step with output (section 13.5),
+  where the two writes are about 27 ms.
 
 **3. Restart. Chosen: the file format and `write_restart` /
 `restart_read` are unchanged.** `ModelMPI.write_restart` first calls
@@ -615,35 +626,58 @@ What raises at the build:
   its own rows, but every whole-array line of the kernel
   (`seg_upstream_inflow[:] = _ZERO_CFS`, 24 times a step) would have
   to become a loop over the rank's segments. Not measured.
-- The kernel is `_calculate_block`: `PRMSChannel._calculate` with
-  three short loops added, all OUTSIDE the loop over segments.
+- The kernel is `PRMSChannel._calculate`, ONE kernel for the whole
+  network and for a block. It has four more arguments and three
+  short loops over them, all OUTSIDE the loop over segments:
 
 ```python
 for ihr in range(24):
     seg_upstream_inflow[:] = _ZERO_CFS
-    # ADDED (the main stem only)
+    # BLOCK (the main stem only)
     for kk in range(given_rows.shape[0]):
         seg_lateral_inflow[given_rows[kk]] = outflow_given[kk, ihr]
     for jseg in segment_order:
-        ...  # PRMSChannel._calculate's lines, unchanged
-    # ADDED (a block of subtrees only)
+        ...  # the routing lines, as before
+    # BLOCK (a block of subtrees only)
     for kk in range(sent_rows.shape[0]):
         outflow_sent[kk, ihr] = outflow_ts[sent_rows[kk]]
 ```
 
-  A given row (section 7) is no longer a branch in the loop. It is
-  data: its `tsi = -1` and `ts = 1.0` make the kernel's own lines
-  compute `outflow_ts = inflow_ts`, and each hour its lateral inflow
-  is set to the outflow it was given. The row then adds exactly that
-  value to the segment it drains into, at its place in the order.
-- Two kernels with one body is a hazard: a change to one must be made
-  to the other. `tests/test_prms_channel_blocks.py` fails on any bit
-  of difference. The alternative is ONE kernel, `PRMSChannel
-  ._calculate` with four more arguments that are empty in serial. It
-  was not done here because it touches the serial path, the kernel
-  units test and the benchmarks; the LaNueva cost quoted in section
-  11 (2% and 7%) is what the serial channel might pay, and it should
-  be measured on Hovenweep before choosing.
+A given row (section 7) is no longer a branch in the loop. It is
+data: its `tsi = -1` and `ts = 1.0` make the kernel's own lines
+compute `outflow_ts = inflow_ts`, and each hour its lateral inflow
+is set to the outflow it was given. The row then adds exactly that
+value to the segment it drains into, at its place in the order.
+
+- Until Nov 27, 2026 this was a second kernel (`_calculate_block`)
+  with the same body. JLM chose one kernel if the serial run does not
+  pay for it. Measured that day, the kernel with the four arguments
+  EMPTY against the kernel without them, each on the same two copies
+  of the arrays, ms per call:
+
+| network                                   | segments | machine   | without | with, empty | ratio |
+| ----------------------------------------- | -------- | --------- | ------- | ----------- | ----- |
+| drb_2yr                                   | 456      | LaNueva   | 0.0360  | 0.0396      | 1.10  |
+| ucb_2yr                                   | 1,942    | LaNueva   | 0.2464  | 0.2632      | 1.07  |
+| ucb 30 times                              | 58,260   | LaNueva   | 22.49   | 22.40       | 1.00  |
+| ucb 30 times, segments numbered at random | 58,260   | LaNueva   | 31.81   | 31.68       | 1.00  |
+| CONUS                                     | 58,489   | Hovenweep | 25.97   | 26.01       | 1.00  |
+
+On the second copy of the arrays the ratios are 1.10, 1.07, 0.99,
+0.99 and 1.00. The cost is on the small networks only, where the
+kernel takes 0.04 and 0.25 ms per step. There no single added loop
+is the cause: each alone costs 0 to 4%, the four arguments without
+a loop 1 to 2%. Holding the routing lines once in helper functions
+under two drivers was also tried: 3 to 6% in serial on the same
+two networks.
+
+- A caution for any such timing: on the large networks the SAME
+  kernel differs by up to 12% between two copies of the same arrays
+  (where they sit in memory). A kernel timed on its own copy only is
+  credited with that; the first run of this comparison was, and
+  showed the merged kernel 9 to 12% faster.
+- The kernel units test (`tests/test_kernel_units.py`) has a given
+  row and a sent row, so the three loops' lines run under pint.
 
 ### 13.4 What is checked
 
@@ -683,13 +717,13 @@ Hovenweep, Nov 26, 2026 (JLM's runs), one node, 16 ranks, 366 days
 from the start of the record, window depth 183, the whole model
 (114,958 hrus, 58,489 segments), one run each, all in one allocation:
 
-| | channel on rank 0 | channel divided | |
-|---|---|---|---|
-| no output, ms per step | 46.52 | 14.85 | 3.1 times, 31.7 ms less |
-| with output, ms per step | 66.33 | 41.68 | 1.6 times, 24.7 ms less |
-| with output less no output | 19.81 | 26.83 | 7.0 ms more |
-| build, s (no output / with) | 62.3 / 65.0 | 57.9 / 64.5 | |
-| largest rank's peak memory, MB | 7,728 | 7,730 | |
+|                                | channel on rank 0 | channel divided |                         |
+| ------------------------------ | ----------------- | --------------- | ----------------------- |
+| no output, ms per step         | 46.52             | 14.85           | 3.1 times, 31.7 ms less |
+| with output, ms per step       | 66.33             | 41.68           | 1.6 times, 24.7 ms less |
+| with output less no output     | 19.81             | 26.83           | 7.0 ms more             |
+| build, s (no output / with)    | 62.3 / 65.0       | 57.9 / 64.5     |                         |
+| largest rank's peak memory, MB | 7,728             | 7,730           |                         |
 
 - The output is 31 hru variables to the NetCDF file (10.44 GB) and
   `seg_outflow`, `seg_lateral_inflow`, `seg_upstream_inflow` to the
@@ -704,12 +738,74 @@ from the start of the record, window depth 183, the whole model
 - The same run with the channel on rank 0 and no output took 38.5 ms
   per step on Nov 24 and 46.52 here: compare within one allocation.
 - Claude's inference before the runs was 6 to 8 ms for the divided
-  step without output; it is 14.85. What those are spent on is not
-  measured (section 11).
-- The 7.0 ms is a difference of four single runs, and the same run
-  differed by 8 ms between two days, so it is not yet a measurement
-  of the gather. If it holds, the per-step gather of three names
-  costs four times the divided channel of section 8.3 (1.76 ms).
+  step without output; it is 14.85. The pieces are below.
+
+**The pieces of the step.** The same four runs again on Nov 27, 2026
+(one allocation, in the order of the columns), with `--time-pieces`:
+`scratch/conus_mpi_output_run.py` then times each call `ModelMPI.run`
+makes at a step, on every rank. ms per step, rank 0 / the median of
+the 16 ranks (for a row of several calls, the sum of their medians):
+
+|                                        | no output, rank 0 | no output, divided | output, rank 0 | output, divided |
+| -------------------------------------- | ----------------- | ------------------ | -------------- | --------------- |
+| the 7 `advance`                        | 0.11 / 0.43       | 0.50 / 0.37        | 0.12 / 0.41    | 0.14 / 0.32     |
+| the 6 hru `calculate`                  | 4.51 / 5.55       | 5.46 / 5.52        | 3.75 / 5.31    | 4.96 / 5.32     |
+| the 3 `MapMPI.apply`                   | 7.03 / 31.89      | 3.17 / 3.70        | 3.59 / 39.84   | 3.12 / 13.17    |
+| `prms_channel.calculate`               | 29.85 / 0         | 2.09 / 1.67        | 31.04 / 0      | 4.57 / 2.31     |
+| of it: the gather at each step         |                   | 0.005 / 0.002      |                | 2.72 / 0.74     |
+| `gather_all` after the last step       |                   | 0.01 / 0.00        |                | 0.42 / 0.10     |
+| rank 0's collect of the segment output |                   |                    | 8.74 / 0       | 8.86 / 0        |
+| the rest of `run()`                    | 3.34 / 6.78       | 2.37 / 2.35        | 20.12 / 21.44  | 20.65 / 21.24   |
+| `run()`                                | 44.83             | 13.59              | 67.36          | 42.72           |
+
+A call that ends in a message includes the wait for the slowest rank:
+with the channel on rank 0 the other ranks wait for it in the next
+step's first `apply` (29.4 and 37.2 ms). "The rest of `run()`" is the
+run less the pieces: the window reads, the refill of the input
+buffers, the copy of each hru output row and the window writes.
+
+The divided channel's `calculate` on rank 0, without output / with:
+
+|                                     | ms per step  |
+| ----------------------------------- | ------------ |
+| the block: `take_inputs`            | 0.09 / 0.09  |
+| the block: the kernel               | 1.50 / 1.43  |
+| the main stem: `take_inputs`        | 0.05 / 0.02  |
+| the main stem: the kernel           | 0.25 / 0.18  |
+| the outlets' `Gatherv` and the rest | 0.20 / 0.13  |
+| the gather at each step             | 0.005 / 2.72 |
+
+- **The channel** goes from 29.85 ms on rank 0 to 2.09 ms, 14.3
+  times, as the scripts found (section 8.3). A block's kernel takes
+  1.43 to 1.63 ms over the ranks: 16 to 19 ns per segment per
+  routing hour, against 18.3 on one core (section 2).
+- **The 13.59 ms of the divided step without output** are the hru
+  kernels (5.5), the three `MapMPI.apply` (3.2 to 3.7), the rest of
+  `run()` (2.4), the channel (2.1) and the `advance` calls (0.4 to
+  0.5). The channel is 15% of the step; the three `apply`, each an
+  `Allreduce` of 58,489 values, are more.
+- **The gather of three names at each step** is 2.72 ms on rank 0,
+  where the scripts' number gives 0.6 to 0.9 (section 13.2). Rank 0
+  reaches that `Gatherv` last (it routes the main stem first), so
+  the 2.72 ms are its own work: the receive from 15 ranks and the
+  reordering of three arrays. Which of the two is not timed.
+- **The 7.0 ms of Nov 26** (6.6 here) are not the gather alone.
+  About 3.1 ms are the gather (2.72 at each step, 0.42 for
+  `gather_all`). About 4 ms are in the FIRST run of the allocation,
+  the one with the channel on rank 0 and no output: there the other
+  ranks' rest of `run()` is 6.78 ms where the next run's is 2.35,
+  and rank 0 spends 4.5 ms in the first `apply` where it spends 0.9
+  to 1.0 in the other runs. Claude's reading, not measured: the
+  first run reads the forcing file before the machine holds it in
+  memory. So that run's 44.83 ms hold about 4 ms that are not the
+  channel, on Nov 26 as well (it was first there too).
+- **With output and the channel divided**, rank 0's collect of the
+  three segment variables into the zarr store is 8.86 ms per step,
+  and the other ranks wait for it (10.9 ms in their first `apply`).
+  The copy is 1.4 MB per step; the write of each full chunk is
+  inside the same call and is not timed apart. The rest of `run()`
+  is 18 ms more than without output: the NetCDF write of the 31 hru
+  variables, 10.44 GB.
 
 The commands, with the scripts copied to
 `domains_pws_phoenix/scratch/` and the package pulled:
@@ -725,29 +821,37 @@ srun -n 1 -c 1 --mem=0 python ${DOMAINS}/scratch/conus_mpi_output_run.py --same-
 ```
 
 (inside an `salloc` allocation with `pwpx_mpi` active; the last line
-is under `srun` because the script imports mpi4py.)
+is under `srun` because the script imports mpi4py.) For the pieces,
+add `--time-pieces` to each `EXTRA`, and `--tag pieces` to the two
+runs with output when their stores exist.
 
 ### 13.6 Not done, and to decide
 
-- **Time the pieces of the divided step on CONUS** (section 13.5):
-  where the 14.85 ms go, and whether the gather of three names is
-  7 ms. Repeats of the four runs, or a timer around the gather and
-  around the channel, would say.
+- **What is left of the step, by size** (section 13.5, 16 ranks).
+  With output: the NetCDF write of the hru variables (18 ms), rank
+  0's zarr collect that every rank waits for (8.9 ms), the gather of
+  the output names (2.7 ms). Without: the hru kernels (5.5 ms) and
+  the three `MapMPI.apply` (3.2 to 3.7 ms). None of these is the
+  channel's kernel.
+- **The gather at each step** costs more than a block's kernel
+  (2.72 against 1.5 ms). Not timed apart: the receive and the
+  reordering on rank 0. A gather per window (section 13.2) would
+  remove the message from the step, not the reordering.
 - **`mpi_model_from_translation` cannot warm start.** Found while
   writing the test: it always supplies the translation's initial
   state, and `ModelMPI` raises on supplied state with
   `control["restart_read"]`. The test builds its warm start from the
   kit. Not changed.
-- **Documentation, if the design is accepted:** `CLAUDE.md` "MPI
-  path" (the exception to rank 0 only, the three raises, "No
+- **Documentation, now that the design is accepted:** `CLAUDE.md`
+  "MPI path" (the exception to rank 0 only, the three raises, "No
   FlowGraph MPI code"), an entry in `docs/design_description.md`,
-  the two-kernel hazard in `docs/MAINTENANCE.md`, a kernel units test
-  for `_calculate_block`, and the README of the benchmarks. None is
-  edited yet.
+  and the README of the benchmarks. None is edited yet.
 - **Every rank still receives the whole segment grid's lateral
   inflows** (each `MapMPI` ends in an `Allreduce` of `nsegment`
   values) though it uses only its block's. The earlier idea of a
-  `Reduce` to rank 0 no longer fits; a rank needs its own rows.
+  `Reduce` to rank 0 no longer fits; a rank needs its own rows. The
+  three `apply` are 3.2 to 3.7 ms of the 13.59 ms divided step on
+  CONUS (section 13.5), more than the channel.
 - **The balance of the blocks** counts each segment as one unit, as
   the scripts do. Section 8.1 found the slowest block within 7% of
   the typical one on CONUS.
@@ -788,11 +892,11 @@ What is different, and would have to be built:
 
 1. **The given row.** `PassThroughFlowNode`'s substep is already what
    a given row needs (`node_outflow_substep = node_upstream_inflow_sub
-   + node_lateral_inflow`). The main stem's graph would hold each
-   given outlet as a pass-through node whose lateral inflow is set
-   each substep, by the same two added loops as in section 13.3, in
-   `_build_graph_kernel`. A graph composed without the pass-through
-   type would need it added for the main stem.
+   - node_lateral_inflow`). The main stem's graph would hold each
+given outlet as a pass-through node whose lateral inflow is set
+each substep, by the same two added loops as in section 13.3, in
+`_build_graph_kernel`. A graph composed without the pass-through
+     type would need it added for the main stem.
 2. **The blocks' arrays.** A composed class's fields are `(nnodes,)`
    arrays in a namedtuple (`graph_state`); a block is a second
    namedtuple of its rows, with `to_graph_index` and `node_order`

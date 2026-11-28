@@ -87,6 +87,12 @@ ARG_FIELDS = {
 # (None = passed plain)
 NON_FIELD_UNITS: dict[str, str | None] = {
     "s_per_time": "seconds",  # the channel's dt
+    # the channel's arguments for a block of the network
+    # (PRMSChannelMPI): row indices, and hourly outflows (rows, 24)
+    "given_rows": None,
+    "outflow_given": "cfs",
+    "sent_rows": None,
+    "outflow_sent": "cfs",
     "intcp_changeover_in_net_rain": None,  # runoff's bool option
     # the soilzone Ag family's bool options (pref_flow_flag is a field
     # of PRMSSoilzone but an attribute there), its iteration counter,

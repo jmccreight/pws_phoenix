@@ -6,9 +6,9 @@ ranks. The same fields and the same answers, bit for bit, as
 PRMSChannel on the whole network. The measurements and the reasons
 are in ``dag_research.md`` (repo root).
 
-PROPOSAL (Nov 2026, branch dag_research): written by Claude while JLM
-was away; every design choice here is listed in ``dag_research.md``
-section 13 for JLM to accept or change.
+DESIGN (Nov 2026, branch dag_research): every choice made here, with
+its alternative, is in ``dag_research.md`` section 13; JLM went
+through them on Nov 27, 2026.
 
 The segment grid stays what it is under ModelMPI: a serial grid, held
 whole by every rank and fed by MapMPI. This class is to PRMSChannel
@@ -28,10 +28,13 @@ routes the main stem. Within a block the segments keep their order in
 WHAT A RANK HOLDS: its block's rows of every array the kernel takes,
 cut out once at ``set_decomposition`` and numbered again
 (``_Block.arrays``; rank 0 holds two blocks, its own and the main
-stem). These are the working arrays: the measured gain depends on
-them being small (18.3 ns per segment-hour on the whole CONUS
-network, about 12 in a block of 900). They are a second set of arrays
-for the same names, of block size, allocated once.
+stem). These are the working arrays, a second set of arrays for the
+same names, of block size, allocated once. They are copies because a
+block's rows are scattered through the segment dim (numpy has no view
+of them), and they are numbered again so that the kernel is
+PRMSChannel's own, run on a small network. (CONUS, per segment-hour:
+18.3 ns on the whole network, 16 to 19 in a block of 3,600 at 16
+ranks, about 12 in a block of 900.)
 
 ONE STEP (``calculate``):
 1. Every rank takes its rows of the three Map-fed inputs from the
@@ -64,12 +67,11 @@ matters to the last bit where three or more segments meet
 (``tests/test_prms_channel_blocks.py`` has a network where a wrong
 order shows).
 
-THE KERNEL (``_calculate_block``) is ``PRMSChannel._calculate`` with
-three short loops added OUTSIDE the loop over segments, marked ADDED.
-Two kernels with one body: a change to one must be made to the other,
-and ``tests/test_prms_channel_blocks.py`` fails if they differ in any
-bit. (One kernel with four more arguments is the alternative; see
-``dag_research.md``.)
+THE KERNEL is ``PRMSChannel._calculate``, the one kernel of the whole
+network and of a block: its last four arguments are a block's given
+rows and sent rows (its docstring), empty in a serial run.
+``tests/test_prms_channel_blocks.py`` checks the blocks against the
+whole network bit for bit.
 
 NOT handled, each raises at the build (ModelMPI): an input that only
 rank 0 computes; ``control["serial_grids_all_ranks"]``; another
@@ -81,17 +83,10 @@ import heapq
 from collections.abc import Callable
 from typing import Any
 
-import numba
 import numpy as np
 
-from pws_phoenix import NUMBA_CACHE
 from pws_phoenix.clock import Time
-from pws_phoenix.hydrology.prms_channel import (
-    _ROUTING_STEP_HOURS,
-    _ZERO_CFS,
-    _ZERO_CUBIC_FEET,
-    PRMSChannel,
-)
+from pws_phoenix.hydrology.prms_channel import PRMSChannel
 
 # the array arguments of PRMSChannel._calculate, in its order
 _KERNEL_ARGS = (
@@ -168,108 +163,6 @@ def sent_columns(
     return column
 
 
-@numba.njit(cache=NUMBA_CACHE)
-def _calculate_block(
-    seg_lateral_inflow: np.ndarray,
-    seg_upstream_inflow: np.ndarray,
-    seg_inflow: np.ndarray,
-    seg_outflow: np.ndarray,
-    seg_stor_change: np.ndarray,
-    channel_outflow_vol: np.ndarray,
-    inflow_ts: np.ndarray,
-    outflow_ts: np.ndarray,
-    inflow_ts_prev: np.ndarray,
-    seg_current_sum: np.ndarray,
-    seg_sroff_vol: np.ndarray,
-    seg_ssres_flow_vol: np.ndarray,
-    seg_gwres_flow_vol: np.ndarray,
-    segment_order: np.ndarray,
-    tosegment0: np.ndarray,
-    ts: np.ndarray,
-    tsi: np.ndarray,
-    c0: np.ndarray,
-    c1: np.ndarray,
-    c2: np.ndarray,
-    s_per_time: np.float64,
-    given_rows: np.ndarray,
-    outflow_given: np.ndarray,
-    sent_rows: np.ndarray,
-    outflow_sent: np.ndarray,
-) -> None:
-    """PRMSChannel._calculate on one block. The lines are that
-    kernel's, but for the three loops marked ADDED (THE KERNEL in the
-    module docstring). Keep the two in step."""
-    n_seg = seg_outflow.shape[0]
-
-    for jj in range(n_seg):
-        seg_lateral_inflow[jj] = (
-            seg_sroff_vol[jj] + seg_ssres_flow_vol[jj] + seg_gwres_flow_vol[jj]
-        ) / s_per_time
-
-    seg_inflow[:] = _ZERO_CFS
-    seg_outflow[:] = _ZERO_CFS
-    inflow_ts[:] = _ZERO_CFS
-    seg_current_sum[:] = _ZERO_CFS
-
-    for ihr in range(24):
-        seg_upstream_inflow[:] = _ZERO_CFS
-
-        # ADDED (the main stem only): a row that stands for a subtree
-        # outlet routed by another block is given that outlet's
-        # outflow of this hour as its lateral inflow. Its tsi = -1 and
-        # ts = 1 make the lines below pass it on unchanged.
-        for kk in range(given_rows.shape[0]):
-            seg_lateral_inflow[given_rows[kk]] = outflow_given[kk, ihr]
-
-        for jseg in segment_order:
-            seg_current_inflow = (
-                seg_lateral_inflow[jseg] + seg_upstream_inflow[jseg]
-            )
-            seg_inflow[jseg] += seg_current_inflow
-            inflow_ts[jseg] += seg_current_inflow
-            seg_current_sum[jseg] += seg_upstream_inflow[jseg]
-
-            remainder = (ihr + 1) % tsi[jseg]
-            if remainder == 0:
-                inflow_ts[jseg] /= ts[jseg] / _ROUTING_STEP_HOURS
-                if tsi[jseg] > 0:
-                    outflow_ts[jseg] = (
-                        inflow_ts[jseg] * c0[jseg]
-                        + inflow_ts_prev[jseg] * c1[jseg]
-                        + outflow_ts[jseg] * c2[jseg]
-                    )
-                else:
-                    outflow_ts[jseg] = inflow_ts[jseg]
-                inflow_ts_prev[jseg] = inflow_ts[jseg]
-                inflow_ts[jseg] = _ZERO_CFS
-
-            seg_outflow[jseg] += outflow_ts[jseg]
-            to_seg = tosegment0[jseg]
-            if to_seg >= 0:
-                seg_upstream_inflow[to_seg] += outflow_ts[jseg]
-
-        # ADDED (a block of subtrees only): this hour's outflow of
-        # each subtree outlet that drains into the main stem
-        for kk in range(sent_rows.shape[0]):
-            outflow_sent[kk, ihr] = outflow_ts[sent_rows[kk]]
-
-    for jj in range(n_seg):
-        seg_outflow[jj] /= 24.0
-        seg_inflow[jj] /= 24.0
-        seg_upstream_inflow[jj] = seg_current_sum[jj] / 24.0
-        seg_stor_change[jj] = (seg_inflow[jj] - seg_outflow[jj]) * s_per_time
-        if tosegment0[jj] < 0:
-            channel_outflow_vol[jj] = seg_outflow[jj] * s_per_time
-        else:
-            channel_outflow_vol[jj] = _ZERO_CUBIC_FEET
-
-    # ADDED (a block of subtrees only): within its block a subtree
-    # outlet that drains into the main stem has no downstream segment
-    # (tosegment0 < 0), but it is not an outlet of the domain
-    for kk in range(sent_rows.shape[0]):
-        channel_outflow_vol[sent_rows[kk]] = _ZERO_CUBIC_FEET
-
-
 @dataclasses.dataclass
 class _Block:
     """One block's rows of the kernel's arrays, numbered again."""
@@ -299,7 +192,7 @@ class _Block:
     def run(self, s_per_time: np.float64) -> None:
         # (typed loosely: mypy cannot count the arguments of a numba
         # dispatcher behind a starred tuple)
-        kernel: Callable[..., None] = _calculate_block
+        kernel: Callable[..., None] = PRMSChannel._calculate
         kernel(
             *self._args,
             s_per_time,

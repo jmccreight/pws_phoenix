@@ -1,6 +1,6 @@
 """The pieces of PRMSChannelMPI (hydrology/prms_channel_mpi.py) that
-need no MPI: the cut of the network into blocks, the block kernel,
-and ModelMPI's checks of a divided process.
+need no MPI: the cut of the network into blocks, PRMSChannel's kernel
+run on a block, and ModelMPI's checks of a divided process.
 
 The reference is PRMSChannel in a serial Model of the channel alone,
 on the real segment parameters of drb_2yr (456 segments) and ucb_2yr
@@ -280,12 +280,18 @@ def test_in_a_serial_model_it_is_prms_channel(network):
 
 
 def test_kernel_args_are_the_package_kernels():
-    """The block kernel takes PRMSChannel._calculate's arguments, in
-    its order, then four more; the written ones are the class's
-    variables."""
+    """_KERNEL_ARGS, by which a block passes its arrays, is
+    PRMSChannel._calculate's array arguments in its order; s_per_time
+    and the four arguments of a block follow. The written ones are
+    the class's variables."""
     package = PRMSChannel._calculate.py_func.__code__
-    assert package.co_varnames[: len(_KERNEL_ARGS)] == _KERNEL_ARGS
-    assert package.co_varnames[len(_KERNEL_ARGS)] == "s_per_time"
+    assert package.co_varnames[: package.co_argcount] == _KERNEL_ARGS + (
+        "s_per_time",
+        "given_rows",
+        "outflow_given",
+        "sent_rows",
+        "outflow_sent",
+    )
     assert sorted(_WRITTEN) == sorted(PRMSChannel.get_var_names())
     assert _INPUTS == PRMSChannel.get_inputs()
 

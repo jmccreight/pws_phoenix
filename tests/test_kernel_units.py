@@ -298,20 +298,30 @@ CHANNEL_PATCHES = {
 
 @pytest.fixture
 def channel_data() -> dict[str, Any]:
-    """Five segments, one day, every kernel line run (the harness
-    enforces it)::
+    """Five segments and two rows of a block, one day, every kernel
+    line run (the harness enforces it)::
 
         0 --> 2 --> 4 --> outlet
         1 --'      ^
         3 ---------'
+        5 ---------'     (a GIVEN row)
+        6 --> another block (a SENT row)
 
     tsi: 0 within-hour (-1: outflow = inflow), 1 hourly, 2 every two
     hours (the off hours skip routing), 3 every four, 4 every six.
+
+    Rows 5 and 6 are what PRMSChannelMPI gives the kernel for a block
+    of the network (one call here has both; a block has one kind).
+    Row 5 stands for a segment routed elsewhere: tsi = -1, ts = 1, no
+    lateral volumes, and each hour it is given ``outflow_given``.
+    Row 6 drains out of the block (tosegment0 < 0) without being an
+    outlet of the domain: its hourly outflow is recorded in
+    ``outflow_sent``.
     """
-    nseg = 5
+    nseg = 7
     s_per_time = np.float64(86400.0)
-    lateral_cfs = np.array([1.0, 2.0, 0.5, 3.0, 0.25])
-    tsi = np.array([-1, 1, 2, 4, 6], dtype=np.int64)
+    lateral_cfs = np.array([1.0, 2.0, 0.5, 3.0, 0.25, 0.0, 1.5])
+    tsi = np.array([-1, 1, 2, 4, 6, -1, 3], dtype=np.int64)
     zeros = np.zeros(nseg)
     return {
         # outputs, state and work buffers
@@ -322,22 +332,27 @@ def channel_data() -> dict[str, Any]:
         "seg_stor_change": zeros.copy(),
         "channel_outflow_vol": zeros.copy(),
         "inflow_ts": zeros.copy(),
-        "outflow_ts": np.array([1.0, 2.0, 3.0, 3.0, 6.0]),
-        "inflow_ts_prev": np.array([1.0, 2.0, 3.0, 3.0, 6.0]),
+        "outflow_ts": np.array([1.0, 2.0, 3.0, 3.0, 6.0, 0.0, 1.5]),
+        "inflow_ts_prev": np.array([1.0, 2.0, 3.0, 3.0, 6.0, 0.0, 1.5]),
         "seg_current_sum": zeros.copy(),
         # Map-fed inputs [cubic feet]
         "seg_sroff_vol": 0.5 * lateral_cfs * s_per_time,
         "seg_ssres_flow_vol": 0.3 * lateral_cfs * s_per_time,
         "seg_gwres_flow_vol": 0.2 * lateral_cfs * s_per_time,
         # topology + coefficients (set directly; c0 + c1 + c2 = 1)
-        "segment_order": np.array([0, 1, 3, 2, 4], dtype=np.int64),
-        "tosegment0": np.array([2, 2, 4, 4, -1], dtype=np.int64),
+        "segment_order": np.array([0, 1, 3, 2, 5, 4, 6], dtype=np.int64),
+        "tosegment0": np.array([2, 2, 4, 4, -1, 4, -1], dtype=np.int64),
         "ts": tsi.clip(1).astype(np.float64),
         "tsi": tsi,
-        "c0": np.array([0.0, 0.25, 0.2, 0.1, 0.05]),
-        "c1": np.array([1.0, 0.5, 0.5, 0.6, 0.55]),
-        "c2": np.array([0.0, 0.25, 0.3, 0.3, 0.4]),
+        "c0": np.array([0.0, 0.25, 0.2, 0.1, 0.05, 0.0, 0.1]),
+        "c1": np.array([1.0, 0.5, 0.5, 0.6, 0.55, 1.0, 0.6]),
+        "c2": np.array([0.0, 0.25, 0.3, 0.3, 0.4, 0.0, 0.3]),
         "s_per_time": s_per_time,
+        # a block's rows: given [cfs] per hour, sent [cfs] per hour
+        "given_rows": np.array([5], dtype=np.int64),
+        "outflow_given": np.linspace(0.5, 1.0, 24)[np.newaxis, :].copy(),
+        "sent_rows": np.array([6], dtype=np.int64),
+        "outflow_sent": np.zeros((1, 24)),
     }
 
 
@@ -352,6 +367,13 @@ def test_channel_kernel_units(channel_data):
     assert np.all(out["channel_outflow_vol"][:4] == 0.0)
     # seg 2 is fed by 0 and 1
     assert out["seg_upstream_inflow"][2] > 0.0
+    # the given row passes on what it is given, hour by hour
+    assert out["seg_outflow"][5] == sum(out["outflow_given"][0]) / 24.0
+    # the sent row: its hourly outflow is recorded, and it is not an
+    # outlet of the domain though it drains to no row here
+    assert out["tosegment0"][6] < 0
+    assert sum(out["outflow_sent"][0]) / 24.0 == out["seg_outflow"][6] > 0.0
+    assert out["channel_outflow_vol"][6] == 0.0
 
 
 @pytest.mark.parametrize(

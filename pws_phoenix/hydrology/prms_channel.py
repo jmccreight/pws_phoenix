@@ -31,6 +31,19 @@ SEPARATED along framework seams (design decisions w/ JLM):
 
 dt is SECONDS (s_per_time = dt = 86400.0 for daily PRMS).
 
+**ONE kernel for the whole network and for a block of it.** The
+kernel's last four arguments (``given_rows``, ``outflow_given``,
+``sent_rows``, ``outflow_sent``) serve ``PRMSChannelMPI``
+(``prms_channel_mpi.py``), which routes a block of the network on each
+MPI rank: a block is GIVEN the hourly outflow of segments routed
+elsewhere, or SENDS the hourly outflow of its own. Here they are
+empty arrays (``allocate()``), and the three short loops over them,
+all outside the loop over segments, do nothing. Measured Nov 27, 2026
+against the kernel without them, on the same arrays: within 1% on
+CONUS (58,489 segments, Hovenweep) and on a network of that size on
+an arm64 laptop; 7 to 10% slower on drb and ucb (456 and 1,942
+segments), where the kernel takes 0.04 and 0.25 ms per step.
+
 **Mass budget: deliberately NOT declared (decided Oct 23, 2026).**
 pywatershed's is the one ``basis="global"`` budget (inputs on nhru,
 outputs/storage on nsegment; only the basin sums compare)::
@@ -444,6 +457,15 @@ class PRMSChannel(Process):
     # Initialization (derived parameters + initial values)
     # ------------------------------------------------------------------
 
+    def allocate(self) -> None:
+        # The kernel's four arguments for a block of the network
+        # (module docstring): the whole network is given no rows and
+        # sends none. Writable: the kernel's signature writes
+        # outflow_sent, and numba will not compile that for a
+        # read-only array.
+        self._no_rows = np.zeros(0, dtype=np.int64)
+        self._no_outflow = np.zeros((0, 24), dtype=np.float64)
+
     def init_from_params(self) -> None:
         """Compute the Muskingum coefficients, replicating pywatershed
         _initialize_channel_data numerics (and order) exactly.
@@ -530,7 +552,23 @@ class PRMSChannel(Process):
         c1: np.ndarray,
         c2: np.ndarray,
         s_per_time: np.float64,
+        given_rows: np.ndarray,
+        outflow_given: np.ndarray,
+        sent_rows: np.ndarray,
+        outflow_sent: np.ndarray,
     ) -> None:
+        """The arrays are the whole network's, or one block's rows of
+        them numbered again (PRMSChannelMPI). The last four are empty
+        for the whole network; the three loops over them are marked
+        BLOCK.
+
+        given_rows: rows that stand for a segment routed elsewhere.
+            Each has tsi = -1 and ts = 1, so the lines below pass on
+            what it is given: outflow_given[kk, hour] [cfs].
+        sent_rows: rows whose outflow of each hour is recorded in
+            outflow_sent[kk, hour] [cfs]. Such a row drains to a
+            segment outside its block (tosegment0 < 0 here), and it
+            is not an outlet of the domain."""
         n_seg = seg_outflow.shape[0]
 
         # lateral inflow: mapped volumes summed -> cfs. (Float-order
@@ -554,6 +592,11 @@ class PRMSChannel(Process):
 
         for ihr in range(24):
             seg_upstream_inflow[:] = _ZERO_CFS
+
+            # BLOCK: a given row's lateral inflow is this hour's
+            # outflow of the segment it stands for
+            for kk in range(given_rows.shape[0]):
+                seg_lateral_inflow[given_rows[kk]] = outflow_given[kk, ihr]
 
             for jseg in segment_order:
                 # current inflow: upstream avg + lateral
@@ -587,6 +630,10 @@ class PRMSChannel(Process):
                 if to_seg >= 0:
                     seg_upstream_inflow[to_seg] += outflow_ts[jseg]
 
+            # BLOCK: this hour's outflow of each sent row
+            for kk in range(sent_rows.shape[0]):
+                outflow_sent[kk, ihr] = outflow_ts[sent_rows[kk]]
+
         for jj in range(n_seg):
             seg_outflow[jj] /= 24.0
             seg_inflow[jj] /= 24.0
@@ -599,6 +646,11 @@ class PRMSChannel(Process):
                 channel_outflow_vol[jj] = seg_outflow[jj] * s_per_time
             else:
                 channel_outflow_vol[jj] = _ZERO_CUBIC_FEET
+
+        # BLOCK: a sent row has tosegment0 < 0 within its block, but
+        # it is not an outlet of the domain
+        for kk in range(sent_rows.shape[0]):
+            channel_outflow_vol[sent_rows[kk]] = _ZERO_CUBIC_FEET
 
     def calculate(self, dt: np.float64, time: Time) -> None:
         # dt is SECONDS (s_per_time); 86400.0 for daily PRMS
@@ -624,4 +676,9 @@ class PRMSChannel(Process):
             self._refs["c1"],
             self._refs["c2"],
             dt,
+            # the whole network: no given rows, no sent rows
+            self._no_rows,
+            self._no_outflow,
+            self._no_rows,
+            self._no_outflow,
         )
