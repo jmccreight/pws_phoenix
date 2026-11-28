@@ -394,9 +394,24 @@ come before the scripts per slice:
      `drb_2yr/output_transp_frost`, where `transp_on` turns off and
      on, would reach the block (that directory holds the full
      set of answers, `hru_intcpstor.nc` among them).
+   - Slice 20, 2026-11-27: 20.2 and 20.12 are confirmed line by
+     line (recorded under each). Answered: 10.4 (no regression run
+     reaches the capped branch `prms_soilzone_ag.py:2131`), 9.3
+     path 1 (`pref_flow_infil_frac` is zero on all of drb_2yr), and
+     the "not read" of 20.2 (no test anywhere builds a model with
+     closed depressions: `prms_runoff.py:1945`, `:2082-2093`). New:
+     `prms_runoff.py:3027`, PRMSRunoffAg's budget line for the
+     changeover flag False, is run by nothing. Cases the regression
+     domains lack and only the units tests run: a swale, a lake or
+     inactive HRU in the Ag soil zone, a non-LAND HRU in runoff,
+     impervious evaporation above the available ET, the
+     contributing area at `carea_max`, an Ag iteration that ends
+     other than by convergence. These account for most of the 243
+     statements of runoff and the two soil zones that only the units
+     tests run.
    - Not yet done: the "no test reaches this" statements of the
-     other slices (the code slices 1 to 14 and the test slices 19
-     to 22), compared one by one with the new report and, for the
+     other slices (the code slices 1 to 14 and the test slices 21
+     and 22), compared one by one with the new report and, for the
      kernels, with `coverage_run1_055b38c.txt`.
 2. The mypy pre-commit hook (15.19, Q42).
 

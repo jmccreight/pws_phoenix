@@ -247,6 +247,42 @@ guards (20.12) and the text (20.13).
   merge; the domains are the same two, and whether a new test
   (`tests/test_init_replay.py`) sets closed depressions or a
   preferential reservoir was not read.
+- 2026-11-27, by the coverage run of step 0b
+  (`coverage_serial_055b38c.txt`, the sum of both runs, and
+  `coverage_run1_055b38c.txt`, the tests without the units tests):
+  confirmed, and the "not read" above is answered.
+  - Closed depressions: `prms_runoff.py:1945` and `:2082-2093` are
+    run by no test at all, so no test anywhere (the new files
+    included) builds a model with `dprst_area_clos_max > 0`. In the
+    kernels' helpers the closed half is run by the units tests only:
+    `:386-388`, `:401-403`, `:415-417`, `:440-451`, `:475-484`,
+    `:515-521`, `:533` (and the same lines of the Ag copy,
+    `:792-794` to `:924-930`).
+  - Preferential flow: run by the units tests only, in all three
+    soil-zone kernels: `prms_soilzone.py:1298-1317`, `:1387-1398`,
+    `:1447-1448` (the NoDprst copy `:1755-1774`, `:1844-1855`,
+    `:1904-1905`); `prms_soilzone_ag.py:1423-1448`, `:1510`,
+    `:1534-1546`, `:1659-1661`, `:1667`, `:1691`. `:1297` is
+    `if pref_flow_infil_frac[hh] != 0.0:`, so that parameter is zero
+    on every HRU of drb_2yr (this answers 9.3 path 1 in the list at
+    the end of this file).
+  - New, same kind (the regression domains do not have the case; the
+    units tests alone run the lines):
+    - No swale in any regression run: `prms_soilzone.py:1371-1372`,
+      `:1457-1467`; `prms_soilzone_ag.py:1522`, `:1669-1678`.
+    - No lake and no inactive HRU in the Ag soil zone:
+      `prms_soilzone_ag.py:1388`, `:1397-1399`.
+    - No HRU that is not LAND in runoff: the branches `201->204`,
+      `1490->1496`, `2316->2322`, `2905->2914` are never taken.
+    - Impervious evaporation never exceeds the available ET, in all
+      three runoff kernels: `prms_runoff.py:1509-1516`, `:2335-2342`,
+      `:2927-2934`.
+    - The contributing area never reaches `carea_max`: `:133`, `:583`.
+    - Open depressions never reach their limits: `:406`, `:435`,
+      `:466`, `:494-495`, `:512`; in `init_state`, `:2070`, `:2072`,
+      `:2079` are run by no test at all.
+    - Interflow: `prms_soilzone.py:179-180` (no linear coefficient
+      and no inflow), `:205`, `:208`, `:211`; `:297-298`.
 
 ### 20.3 The Ag soil-zone tests compare 11 soil-zone variables on non-ag HRUs only; pywatershed's file comparison of the same variables has no mask
 
@@ -624,6 +660,36 @@ guards (20.12) and the text (20.13).
     supplied state in `tests/test_restart_processes_ag.py` (outside
     the slice; 17.10), so "supplied state for runoff or the soil
     zones" now holds for the non-Ag classes only.
+- 2026-11-27, by the coverage run of step 0b: confirmed line by
+  line. In the sum of both runs the guards `prms_runoff.py:1963`,
+  `prms_soilzone.py:1007`, `:1019`, `prms_soilzone_ag.py:925`,
+  `:940`, `:945` are missed, and so are `:2241` and the branch
+  `2128->2119`. More, from the two reports:
+  - The changeover with the flag False is run by the units tests
+    only (`prms_runoff.py:208-211`, `:646-648`), and the class's
+    own line for it is run by nothing:
+
+        else:
+            refs["intcp_changeover_budget"][:] = refs["intcp_changeover"]   # :3027
+
+    Not checked: whether `:208-211` is unrun in the non-Ag kernels
+    because of the flag or because `intcp_changeover` is zero in the
+    drb inputs (`transp_on` there is 1.0 on every day, 19.10).
+  - 10.4 is answered: the capped branch `prms_soilzone_ag.py:2131`
+    is run by the units tests only, so the ObsET run does not reach
+    it. The same holds for the end statuses 1, 2 and -9 (`:2178-2183`)
+    and for the branches `2126->2119` and `2128->2119`: in every
+    regression run the iteration ends by convergence or by
+    `transp_on == 0`.
+  - 10.7, a part answered: `:2091` (a negative `aet_observed` that
+    is not -1.0, on an ag HRU, set to zero) is run by the units
+    tests only. Whether `aet_observed.nc` holds -1.0 on an ag HRU
+    is still not read; coverage cannot show it (the -1.0 case takes
+    no line of its own).
+  - With a dynamic `ag_frac` the redistribution of
+    `prms_soilzone_ag.py:1179-1198` (decrease, increase, to zero) IS
+    run by a model test. Not run by one: `:1211-1212` (the pervious
+    area going to zero).
 
 ### 20.13 Comments and docstrings that do not match the code, conventions, side effects
 
@@ -711,6 +777,8 @@ only what the slice adds.
 - 10.4: whether the ObsET run reaches the capped branch
   (`prms_soilzone_ag.py:2063`) cannot be told from
   `coverage_serial.txt`, which merges the units test.
+  2026-11-27: `coverage_run1_055b38c.txt` tells: it does not
+  (`:2131` now; see 20.12).
 - 10.5: no MPI test of ObsET in the slice (20.5).
 - 10.7: whether `aet_observed.nc` holds -1.0 on an ag HRU was not
   read.
