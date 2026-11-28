@@ -555,6 +555,18 @@ the result is a dated line under each finding):
   HRU-days, and on none of the 19,843 where the test decides
   something; the port's own snow was not run. 7.6 needs `ModelMPI`.
   7.10 to 7.12 are reading. No finding is refuted.
+- Slice 8, 2026-11-28 (`confirm_08_runoff.py`, env pwpx2, on
+  fgr_ag_2yr and three HRUs of drb_2yr): 8.1, 8.2, 8.4, 8.6 and 8.7
+  confirmed. The numbers of 8.1: in the model built from
+  `spinup.control` the canopy puts out 5897.29 acre-inches of
+  changeover water on 7 days and runoff receives none of it. The fix
+  of 8.5 (aaa8862) holds in the case no test reaches: `ag_frac`
+  changed on a day with rain on all 177 agricultural HRUs, four ways,
+  budget in error mode. Not as written: the division by zero of 8.6
+  reaches the caller as a `SystemError` that carries the
+  `ZeroDivisionError` (kernels compiled `parallel=True`); the same
+  must hold for every hru kernel. None needs MPI. No finding is
+  refuted.
 - Still to write: ONE script for the cases that need MPI, run under
   `mpirun` in env pwpx_mpi2 with a time limit (2.5, 3.7 and 3.8 are
   hangs): 1.7, 2.5, 2.12, 3.6, 3.7, 3.9, 3.10, 3.13, 3.14, 3.19,

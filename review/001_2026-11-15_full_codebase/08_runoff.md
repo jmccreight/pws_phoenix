@@ -64,6 +64,12 @@
   order of operations, on restart variables and on inactive HRUs,
   and the note for slice 17 on 8.3) describe the code before
   aaa8862.
+- Confirmation runs 2026-11-28 (step 0b of `FIX_PLAN.md`,
+  `confirm_08_runoff.py`, env pwpx2, on fgr_ag_2yr and three HRUs of
+  drb_2yr): the dated line under each finding gives the result. 8.1,
+  8.2, 8.4, 8.6 and 8.7 confirmed; the fix of 8.5 holds with rain on
+  the changed HRUs. Not as written: the error of 8.6 arrives as a
+  `SystemError`. 8.3 and 8.8 to 8.11 are reading, not run.
 
 ## Findings
 
@@ -131,6 +137,17 @@
   so it adds no test with a computed canopy. `docs/MAINTENANCE.md`
   now has a runoff entry (`:122-146`, the areas of 8.5), none for
   the flag.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_08_runoff.py`, env pwpx2): confirmed, on the whole
+  fgr_ag_2yr model built by `model_from_control` from `spinup.control`
+  (731 days, 612 HRUs; runoff is `PRMSRunoffAg`, the flag is True).
+  The canopy's `intcp_changeover` is positive on 219 HRU-days of 7
+  days, largest 0.01128 inches, total 5897.29 acre-inches (the same
+  total as GSFLOW's answer file). Runoff's `intcp_changeover_budget`
+  totals 0. On those HRU-days GSFLOW's `net_rain` exceeds the port
+  canopy's `net_rain` by 5897.29 acre-inches in sum: the water is in
+  GSFLOW's `net_rain` and in neither `net_rain` nor any other input of
+  the port's runoff.
 
 ### 8.2 `dprst_comp_ag` lacks the changeover inflow that pywatershed at ba3974b has; its docstring calls the old form verbatim
 
@@ -172,6 +189,14 @@
   docstring line at `:777-778`, the inflow at `:784`). The kernel
   units test of both options is now at
   `tests/test_kernel_units.py:966-982` (`runoff_both_options`).
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_08_runoff.py`, env pwpx2): confirmed. `PRMSRunoffAg` alone
+  on fgr_ag_2yr, fed from the answer files as its regression test is,
+  with a subclass that sets `_intcp_changeover_in_net_rain = False`:
+  the mass residual is above 1e-10 on 114 HRU-days of 7 days (largest
+  2.1e-4 inches) and equals `intcp_changeover * dprst_frac` to 1.1e-15
+  on every HRU-day of the 731 days. With the flag True the budget
+  closes on every day.
 
 ### 8.3 PRMSRunoffAg's first-step block is applied on top of supplied `hru_perv`, `hru_frac_perv` and `ag_area`
 
@@ -259,6 +284,17 @@
   `advance` at `:1376`, `:1497`, `:1518`, `:1526-1528`; the dprst
   group at `:1876-1884`. The 0 of `hru_impervstor` is now written
   by `init_state` (`:1364`).
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_08_runoff.py`, env pwpx2): confirmed, on three HRUs of
+  drb_2yr. `imperv_stor` = 0.02 supplied alone builds; with
+  `control["budget"] = "error"` the first step raises (`PRMSRunoff
+  budget imbalanced ... 3 location(s)`); the step-1 residual equals
+  `imperv_stor * hru_percent_imperv` on each HRU (1.66e-4, 1.09e-4,
+  4.01e-4; 1e-16 without the supplied state). `hru_impervstor` = 0.5
+  supplied alone is still 0.5 after three days with no water. Detail
+  not in the text: on a day with rain it is overwritten even where the
+  day ends with `imperv_stor` 0, because the test `imperv_stor[ii] >
+  0.0` is made before the evaporation.
 
 ### 8.5 PRMSRunoffAg's mass budget cannot close on a day `ag_frac` changes
 
@@ -314,6 +350,13 @@
   mode) does not reach the case with rain on a changed HRU.
   `docs/design_description.md:929-931` still says "the budget is
   the check".
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_08_runoff.py`, env pwpx2): the case the re-check names as
+  reached by no test was run, and the fix holds. `PRMSRunoffAg` on
+  fgr_ag_2yr with an `ag_frac` that changes on day 130 (the wettest
+  day; rain or melt on all 177 agricultural HRUs), four cases: halved,
+  doubled, to zero, from zero. Each runs the 731 days with
+  `control["budget"] = "error"` and no raise.
 
 ### 8.6 A zero pervious or agricultural fraction divides by zero inside the njit helpers
 
@@ -357,6 +400,19 @@
   with `ag_frac == 0` at `:844` is not reachable). The only check
   is in `init_from_params()` (`:1962-1965`); still no
   `check_initial_state` in the file.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_08_runoff.py`, env pwpx2): confirmed for the first and
+  third inputs, on three HRUs of drb_2yr. `hru_percent_imperv` 0.5
+  with `dprst_frac` 0.5 on one HRU (`hru_frac_perv` exactly 0.0)
+  builds and stops at step 0; so does a supplied `dprst_vol_open` of
+  1.0 on an HRU with `dprst_frac_open` 0. Not as written: the error
+  that reaches the caller is `SystemError: CPUDispatcher(<function
+  PRMSRunoff._calculate ...>) returned a result with an exception
+  set`, with the `ZeroDivisionError: division by zero` as its context
+  (the kernel is compiled `parallel=True`). Also: `hru_percent_imperv
+  = 1 - dprst_frac` with the HRU's own `dprst_frac` (0.024655) gives
+  `hru_frac_perv` -4.6e-17, not 0, and the run completes with no
+  error.
 
 ### 8.7 On an HRU that is not LAND, the spill of the open depressions leaves storage and enters no flux
 
@@ -389,6 +445,14 @@
 - At 055b38c: still present at `prms_runoff.py:2312-2319`,
   `:2901-2909`; the comments at `:1857`, `:2617-2618`; `:1296-1302`
   holds.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_08_runoff.py`, env pwpx2): confirmed, with a condition not
+  in the text. One of three drb_2yr HRUs set to `hru_type` 2, 3 or 0,
+  open depressions supplied full, `control["budget"] = "error"`: over
+  731 days `dprst_sroff_hru` sums to 7.3e-4 inches, `sroff` to 0, and
+  the budget closes (as LAND: 7.86 and 16.99). From a cold start the
+  same HRU spills nothing in 731 days: without runoff from the
+  pervious part its depressions do not reach the spill threshold.
 
 ### 8.8 The module docstring and several comments contradict the code, or describe an earlier pywatershed
 
