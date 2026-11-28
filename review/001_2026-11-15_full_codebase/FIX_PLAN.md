@@ -435,8 +435,13 @@ come before the scripts per slice:
      `discretization.py:85`, `maps.py:232`, `data_io.py:354`,
      `units.py:276`. The serial identity of
      `Discretization.decompose` is still run by no serial test.
+   - Code slices 4 to 6, 2026-11-27: every statement confirmed;
+     nothing new. `model_contract_graph.py` and the three STARFIT
+     node files have the old rows, number for number; `config.py`
+     is at 61% (was 17%), and no serial test loads a yaml that
+     names a process (`config.py:155-170`).
    - The eight test slices (15 to 22) are done. Not yet done: the
-     "no test reaches this" statements of the code slices 4 to
+     "no test reaches this" statements of the code slices 7 to
      14, compared one by one with the new report and, for the
      kernels, with `coverage_run1_055b38c.txt`.
 2. The mypy pre-commit hook (15.19, Q42).

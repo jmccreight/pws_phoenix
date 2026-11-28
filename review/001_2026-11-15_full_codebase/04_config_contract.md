@@ -53,6 +53,16 @@
   test alone; the loop body of `_load_discretizations` and the raise
   for an unknown process class are still reached by no test (by a
   text scan for `load_model_yaml` under `tests/`; no coverage run).
+- 2026-11-27, by the coverage run of step 0b
+  (`coverage_serial_055b38c.txt`): confirmed, and more. `config.py`
+  is at 61% in the serial tests (was 17%). Missed: `:126-132` (the
+  loop body of `_load_discretizations`), `:155-170` (the whole loop
+  body over `processes:`, the raise for an unknown class at `:159`
+  in it, so no serial test loads a yaml that names a process),
+  `:175` (a path key of `control`), `:180` (the raise for an
+  unknown Map class). The same lines are under 16.9. In
+  `model_contract_graph.py` the row is the old one, number for
+  number: `:156`, `:166`, `:180`, `:188` (4.7), `:399`.
 
 Neither file runs inside a time step. `config.py` decides what the
 Model is built from, so its findings come first (4.1-4.6, ordered by

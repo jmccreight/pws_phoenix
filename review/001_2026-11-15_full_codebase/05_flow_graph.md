@@ -689,6 +689,11 @@ only when asked for.
   `n_substeps < 1`, duplicate type names, one field declared twice
   differently). `docs/PORTS.md:70` gives budget tolerances of
   1e-8 / 1e-9 for the graph; the default is 1e-10.
+  2026-11-27, by the coverage run of step 0b
+  (`coverage_serial_055b38c.txt`): confirmed. `flow_graph.py:395`,
+  `:419`, `:426` are still missed, and `:487` (18.7).
+  `flow_graph_build.py` misses the one branch it missed before
+  (`395->397`, was `375->377`).
 - Fix phase, runs that confirm before fixing: a drb channel graph
   with `n_substeps=1` (5.1); `splice_flow_graph` without `mann_n`
   (5.2); a source/sink node with no `flow_min` and a sink larger than

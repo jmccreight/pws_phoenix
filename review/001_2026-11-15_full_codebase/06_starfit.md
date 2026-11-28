@@ -455,6 +455,10 @@ test.
   (`:90`) and a sink with storage below the minimum (`:94`). No test
   gives a nan STARFIT parameter (6.2), a zero divisor (6.3) or a nan
   minimum storage (6.4).
+  2026-11-27, by the coverage run of step 0b
+  (`coverage_serial_055b38c.txt`): confirmed. The three rows are
+  the old rows, number for number (`:246`; `257->259`, `:380`;
+  `:90`, `:94`).
 - Fix phase, runs that confirm before fixing: a daily graph warm
   start, looking at `lake_release` on the first resumed day (6.1);
   one reservoir with nan `NORhi_alpha`, port vs pywatershed (6.2);
