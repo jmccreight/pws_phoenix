@@ -128,6 +128,17 @@
   (`:23-25`). Still no entry in `docs/MAINTENANCE.md`. The lines
   `coverage_serial.txt` lists as `:806` and `:809-818` are now
   `:821` and `:824-833`.
+- 2026-11-27, by the coverage run of step 0b
+  (`coverage_serial_055b38c.txt`): a part changed. A serial test
+  now starts in a month that is not `transp_beg` and takes the
+  `elif` (`:824-829` are run; missed are `:821`, the branch
+  `825->817` and the `else`, `:830-833`). "Every test starts on day
+  1-10 of a month equal to `transp_beg`" no longer holds. The case
+  of this finding is still in no test: `:821`, `transp_on[ii] = 1.0`
+  for a start after day 10 of the `transp_beg` month, is not run,
+  and no run starts on day 1-10 of a `transp_beg` month other than
+  January (`transp_beg` is 1 on every HRU of the three domains,
+  19.10).
 
 ### 12.2 Three temperature differences are declared with the absolute unit `degF`
 
@@ -219,6 +230,8 @@
 - At 055b38c: still present at `prms_atmosphere.py:732-744`,
   `:778-784`, now in `init_from_params()`. The branch
   `coverage_serial.txt` lists as `:779` is now `:782`.
+- 2026-11-27, by the coverage run of step 0b: confirmed; `:782`
+  is missed in `coverage_serial_055b38c.txt`.
 
 ### 12.4 In `compute_soltab` `t3 = t7` and `t2 = t6` are the same arrays, not copies, so the two "second daylight period" blocks can never run; pywatershed's quirk, kept with no comment
 
@@ -586,6 +599,16 @@
   negative radiation (`:204-205`). Why no test caught 12.1: every
   run starts on a day where the two tests agree. 12.4 cannot be
   caught by a comparison with pywatershed.
+  2026-11-27, by the coverage run of step 0b: confirmed but for
+  the first-step block (see 12.1: a serial test now takes its
+  `elif`). In `coverage_serial_055b38c.txt`: the guard `:433`,
+  `ccov = 1.0` `:708`, the `temp_units` branch `:782`, `:821`,
+  `:830-833`, the end of the season `:857-859`. The row of
+  `prms_solar_geometry.py` is the old row, number for number
+  (`:141`, `:169-170`, `:178-182`, `:186-190`, `:204-205`; 12.4).
+  The end of the season cannot run on drb: `transp_end` is 13 on
+  every HRU (19.10). No units test of either file exists, so
+  `coverage_run1_055b38c.txt` has the same rows.
 - Fix phase, to confirm before fixing: read `transp_tindex.f90`
   (12.1) and `soltab.f90` (12.4); a one-process PRMSAtmosphere Model
   started on day 5 of the `transp_beg` month beside pywatershed

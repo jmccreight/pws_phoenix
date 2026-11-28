@@ -859,6 +859,11 @@
   pywatershed's (14.6)? `readers.py` has 100% coverage and 14.3 was
   not caught: no test control has an unknown `dyn_*_flag` or a name
   line with trailing whitespace.
+  2026-11-27, by the coverage run of step 0b: confirmed line by
+  line; `readers.py` is still at 100% and
+  `utils/addtl_domain_files.py` at 24% (the same 38 statements;
+  14.13). The detail, and what is unrun in the code added since
+  the review, is under 22.8 and 22.4.
 - Fix phase, to read before fixing: pyPRMS's parameter metadata for
   the strings `precip_units`, `temp_units`, `elev_units` (14.1) and
   for `tmax_cbh_adj`, `tmin_cbh_adj`, `tmax_allrain_offset`,

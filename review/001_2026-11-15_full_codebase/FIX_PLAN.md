@@ -444,10 +444,17 @@ come before the scripts per slice:
      nothing beyond what slices 19 and 20 recorded. The question of
      10.4 ("by which test" the capped branch runs) is answered
      under it: the units tests alone.
-   - The eight test slices (15 to 22) are done. Not yet done: the
-     "no test reaches this" statements of the code slices 11 to
-     14, compared one by one with the new report and, for the
-     kernels, with `coverage_run1_055b38c.txt`.
+   - Code slices 11 to 14, 2026-11-27: confirmed. The rows of
+     `prms_snow.py` and `prms_solar_geometry.py` are the old rows,
+     number for number; slices 13 and 14 point to 21 and 22. One
+     part changed, under 12.1: a serial test now starts in a month
+     that is not `transp_beg`, so "every test starts on day 1-10 of
+     a month equal to `transp_beg`" no longer holds; the case of
+     12.1 itself is still in no test (`prms_atmosphere.py:821`).
+   - Done 2026-11-27: every "no test reaches this" statement of the
+     22 findings files is compared with the two reports. No finding
+     is refuted. Corrections made on the way: under 22.8
+     (2026-11-24), 16.8, 19.10 and 12.1.
 2. The mypy pre-commit hook (15.19, Q42).
 
    Run 2026-11-24, both in the environment `pwpx2`, from the clone's

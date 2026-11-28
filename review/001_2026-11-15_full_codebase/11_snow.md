@@ -513,6 +513,14 @@
   (`docs/PORTS.md:143-144`; the test file itself was not read here).
   Why no test caught 11.1, 11.2, 11.5: one domain (drb), cold start
   with no pack, parameters from the pywatershed files.
+  2026-11-27, by the coverage run of step 0b: confirmed. The row
+  of `prms_snow.py` in `coverage_serial_055b38c.txt` is the old
+  row, number for number after the line shifts (33 statements
+  missed, 92%): the guards are `:1939`, `:1944` (11.1; the re-check
+  had this from a text scan), the `LAKE` skip `:2106`, `:2322`,
+  `:2329-2330`; the lines before `:1317` did not move. There is no
+  units test of snow, so `coverage_run1_055b38c.txt` has the same
+  row. The tests new since the review reach nothing more in snow.
 - Fix phase, runs that confirm before fixing: a one-process snow
   Model with `pkwater_equiv` supplied alone and `control["budget"] =
   "error"` (11.1); one HRU with a zero row in `soltab_horad_potsw`

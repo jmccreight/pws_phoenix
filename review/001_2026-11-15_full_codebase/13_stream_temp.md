@@ -762,3 +762,6 @@
   constant-shade leaf has no parity test (`docs/PORTS.md:85`). All
   parity tests compare against pywatershed, which shares 13.1,
   13.2, 13.4 and 13.6.
+  2026-11-27, by the coverage run of step 0b: confirmed; both
+  rows are the old rows after the line shifts. The detail is under
+  21.2, 21.3 and 21.8.
