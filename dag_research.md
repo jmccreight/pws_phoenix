@@ -930,6 +930,23 @@ srun -n 1 -c 1 --mem=0 python ${DOMAINS}/scratch/segment_output_timing.py ${REPO
   the scripts do. Section 8.1 found the slowest block within 7% of
   the typical one on CONUS.
 - **Past 32 ranks** the main stem needs its own cut (section 11).
+  Until then `PRMSChannelMPI.n_blocks_max` (Nov 28, 2026; `None` =
+  one block per rank, the default) cuts the network into fewer blocks
+  than ranks: the first ranks route a block each and the others hold
+  a block without segments, so the hru grid can have 128 ranks and
+  the channel 32 blocks. `conus_mpi_output_run.py --channel-blocks K`
+  sets it. Not timed yet at any count, and its default waits for
+  that.
+- **A rule for the number of blocks, from the network alone** (JLM's
+  question, Nov 28, 2026; not built). The rows one step makes a rank
+  wait for are the largest block, then the main stem with the
+  outlets it is given. `nsegment` over that sum is 14.0 at 16 blocks
+  (3,652 + 291 + 249) and 21.2 at 64 (about 913 + 962 + 884, the
+  largest block taken from the bound of section 8.1); the scripts
+  under MPI measured 14.6 and 21.9 times (section 8.3). If the
+  128-rank runs agree, the pre-process can tabulate the sum by block
+  count and the build can take the count with the smallest sum that
+  the ranks allow.
 - **The cut is recomputed at every build** by python loops over the
   segments (`subtree_blocks`): not timed by itself; the CONUS build
   is not slower with it (section 13.5).

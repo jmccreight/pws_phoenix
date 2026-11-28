@@ -23,7 +23,10 @@ segments upstream of and including it. The subtrees that drain into
 it, and the basins without a main stem, are given largest first to
 the least loaded of N blocks. Rank r routes block r; rank 0 also
 routes the main stem. Within a block the segments keep their order in
-``segment_order``.
+``segment_order``. N is the number of ranks, or
+``PRMSChannelMPI.n_blocks_max`` when that is smaller: the ranks past
+the last block then hold a block without segments (more blocks make a
+longer main stem, which one rank routes).
 
 WHAT A RANK HOLDS: its block's rows of every array the kernel takes,
 cut out once at ``set_decomposition`` and numbered again
@@ -269,12 +272,17 @@ class PRMSChannelMPI(PRMSChannel):
     the module docstring). In a serial Model it is PRMSChannel."""
 
     _comm: Any = None
+    # The most blocks the network is cut into; None = one per rank.
+    # With fewer blocks than ranks, the first ranks route a block each
+    # and the others hold a block without segments. Set it in a
+    # subclass.
+    n_blocks_max: int | None = None
 
     def set_decomposition(
         self, comm: Any, names_each_step: tuple[str, ...]
     ) -> None:
-        """Cut the network for ``comm.size`` ranks and copy this
-        rank's rows. Called ONCE by ModelMPI, on every rank, after the
+        """Cut the network for ``comm.size`` ranks (into at most
+        ``n_blocks_max`` blocks) and copy this rank's rows. Called ONCE by ModelMPI, on every rank, after the
         starting state is in place (init hooks, then supplied state or
         a restart): the blocks' state is copied from the grid dataset
         here. No collective: every rank computes the same cut from the
@@ -292,7 +300,16 @@ class PRMSChannelMPI(PRMSChannel):
                 f"({list(_WRITTEN)})."
             )
         refs = self._refs
-        n_blocks = comm.size
+        n_ranks = comm.size
+        n_blocks = n_ranks
+        if self.n_blocks_max is not None:
+            if self.n_blocks_max < 1:
+                # the same class on every rank: all ranks raise
+                raise ValueError(
+                    f"{type(self).__name__}.n_blocks_max = "
+                    f"{self.n_blocks_max}: expected None or at least 1."
+                )
+            n_blocks = min(n_ranks, self.n_blocks_max)
         on_root = comm.rank == 0
         block_of = subtree_blocks(
             refs["tosegment0"], refs["segment_order"], n_blocks
@@ -300,7 +317,9 @@ class PRMSChannelMPI(PRMSChannel):
         column = sent_columns(refs["tosegment0"], block_of, n_blocks)
 
         self._comm = comm
-        self._block = make_block(refs, block_of, column, n_blocks, comm.rank)
+        # block n_blocks is the main stem; n_blocks + 1 holds no segment
+        block = comm.rank if comm.rank < n_blocks else n_blocks + 1
+        self._block = make_block(refs, block_of, column, n_blocks, block)
         self._main: _Block | None = None
         if on_root:
             self._main = make_block(refs, block_of, column, n_blocks, n_blocks)
@@ -313,10 +332,13 @@ class PRMSChannelMPI(PRMSChannel):
         self._given_spec: list[Any] | None = None
         # rank 0: the segment of each row of a _Gather's recv
         self._recv_rows: np.ndarray | None = None
-        row_counts = np.bincount(block_of, minlength=n_blocks + 1)[:n_blocks]
+        # one count per RANK for each Gatherv: zero past the last block
+        row_counts = np.bincount(
+            block_of[block_of < n_blocks], minlength=n_ranks
+        )
         if self._main is not None:
             sent_counts = 24 * np.bincount(
-                block_of[column >= 0], minlength=n_blocks
+                block_of[column >= 0], minlength=n_ranks
             )
             self._given_spec = [
                 self._main.outflow_given,

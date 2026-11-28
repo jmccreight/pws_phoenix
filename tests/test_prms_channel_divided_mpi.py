@@ -12,9 +12,12 @@ over the ranks, 456 segments, for two control files:
   among this case's output names: rank 0 is given it at every step
   because another process reads it.
 
-Each run is made twice: with PRMSChannel, which rank 0 runs alone on
-the whole network (the reference), and with PRMSChannelMPI in its
-slot (replace_classes={"prms_channel": PRMSChannelMPI}).
+Each run is made three times: with PRMSChannel, which rank 0 runs
+alone on the whole network (the reference); with PRMSChannelMPI in its
+slot (replace_classes={"prms_channel": PRMSChannelMPI}), one block per
+rank; and with a subclass whose n_blocks_max is 2, so that at 4 ranks
+two ranks route a block each and two hold a block without segments
+(rank 2's number is the main stem's block index).
 
 Two periods, at window depth 7:
 
@@ -27,7 +30,8 @@ Two periods, at window depth 7:
   here from the kit with the initial state taken out
   (_warm_model_from_translation).
 
-Compared between the two classes, on rank 0, byte for byte:
+Compared between the reference and each divided class, on rank 0,
+byte for byte:
 
 - every step of the segment variables in the rank-0 zarr store;
 - every variable of every segment-grid process after run() (for the
@@ -37,8 +41,9 @@ Compared between the two classes, on rank 0, byte for byte:
 The second period also tests that a rank's blocks start from the
 state of the restart, not from the cold start.
 
-One build must raise on every rank: PRMSChannelMPI with
-control["serial_grids_all_ranks"]. The other raises of
+Two builds must raise on every rank: PRMSChannelMPI with
+control["serial_grids_all_ranks"], and a subclass whose n_blocks_max
+is 0. The other raises of
 ModelMPI._decompose_processes are tested without MPI, in
 tests/test_prms_channel_blocks.py.
 
@@ -89,9 +94,31 @@ CASES: dict[str, tuple[str, tuple[str, ...]]] = {
         ("seg_stor_change", "seg_tave_water"),
     ),
 }
-CLASSES = {"reference": PRMSChannel, "divided": PRMSChannelMPI}
+N_BLOCKS_MAX = 2
+
+
+class _TwoBlocks(PRMSChannelMPI):
+    n_blocks_max = N_BLOCKS_MAX
+
+
+class _NoBlocks(PRMSChannelMPI):
+    n_blocks_max = 0
+
+
+CLASSES = {
+    "reference": PRMSChannel,
+    "divided": PRMSChannelMPI,
+    "two_blocks": _TwoBlocks,
+}
+DIVIDED = ("divided", "two_blocks")
 PERIODS = ("first", "second")
 TESTED = [(case, period) for case in CASES for period in PERIODS]
+TESTED_DIVIDED = [
+    (case, tag, period)
+    for case in CASES
+    for tag in DIVIDED
+    for period in PERIODS
+]
 STREAMED_NAME = "gwres_flow"
 CHANNEL_NAMES = PRMSChannel.get_var_names()
 
@@ -194,8 +221,8 @@ def _run(model: ModelMPI, restart_dir: pl.Path | None) -> dict[str, Any]:
 @pytest.fixture(scope="module")
 def divided_runs():
     """Per case: the translation (rank 0), then the two periods for
-    each class. Then the build that must raise (all ranks). Every
-    collective lives here."""
+    each class. Then the two builds that must raise (all ranks).
+    Every collective lives here."""
     comm = MPI.COMM_WORLD
     tmp = tempfile.mkdtemp() if comm.rank == 0 else None
     tmp = comm.bcast(tmp, root=0)
@@ -255,8 +282,20 @@ def divided_runs():
     except NotImplementedError as err:
         error = str(err)
     comm.Barrier()
+    no_blocks_error = None
+    try:
+        mpi_model_from_translation(
+            yaml_paths["nhm"], {}, replace_classes={"prms_channel": _NoBlocks}
+        )
+    except ValueError as err:
+        no_blocks_error = str(err)
+    comm.Barrier()
 
-    yield {"runs": runs, "all_ranks_error": error}
+    yield {
+        "runs": runs,
+        "all_ranks_error": error,
+        "no_blocks_error": no_blocks_error,
+    }
     if comm.rank == 0:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -285,24 +324,42 @@ class TestPRMSChannelDivided:
         assert "seg_outflow" in stream_temp["read_by_others"]
         assert "seg_outflow" not in CASES["stream_temp"][1]
 
-    @pytest.mark.parametrize(("case", "period"), TESTED)
-    def test_the_segments_are_divided(self, divided_runs, case, period):
+    @pytest.mark.parametrize(("case", "tag", "period"), TESTED_DIVIDED)
+    def test_the_segments_are_divided(self, divided_runs, case, tag, period):
         """Every segment is routed by one rank's block or by the main
-        stem, and more than one rank routes segments."""
-        run = divided_runs["runs"][(case, "divided", period)]
+        stem, and more than one rank routes segments. With
+        n_blocks_max, the ranks past the last block route none."""
+        run = divided_runs["runs"][(case, tag, period)]
         n_seg = run["state"]["seg_outflow"].shape[0]
         sizes = run["block_sizes"]
         assert len(sizes) == MPI.COMM_WORLD.size
         assert sum(sizes) + run["main_stem_size"] == n_seg
         assert sum(size > 0 for size in sizes) >= 2
         assert run["main_stem_size"] > 0
+        if tag == "two_blocks":
+            assert all(size > 0 for size in sizes[:N_BLOCKS_MAX])
+            assert all(size == 0 for size in sizes[N_BLOCKS_MAX:])
 
-    @pytest.mark.parametrize(("case", "period"), TESTED)
-    def test_rank_0_is_given_what_it_reads(self, divided_runs, case, period):
+    def test_fewer_blocks_is_another_cut(self, divided_runs):
+        """At more than 2 ranks the two divided classes cut the
+        network differently, and give the same answers (the tests
+        below)."""
+        runs = divided_runs["runs"]
+        per_rank = runs[("nhm", "divided", "first")]
+        two = runs[("nhm", "two_blocks", "first")]
+        if MPI.COMM_WORLD.size > N_BLOCKS_MAX:
+            assert per_rank["block_sizes"] != two["block_sizes"]
+        else:
+            assert per_rank["block_sizes"] == two["block_sizes"]
+
+    @pytest.mark.parametrize(("case", "tag", "period"), TESTED_DIVIDED)
+    def test_rank_0_is_given_what_it_reads(
+        self, divided_runs, case, tag, period
+    ):
         """At each step: the channel's variables that are written or
         that another segment-grid process reads, in the order of the
         class's declarations."""
-        run = divided_runs["runs"][(case, "divided", period)]
+        run = divided_runs["runs"][(case, tag, period)]
         read = set(CASES[case][1]) | set(run["read_by_others"])
         assert run["names_each_step"] == tuple(
             name for name in CHANNEL_NAMES if name in read
@@ -327,7 +384,11 @@ class TestPRMSChannelDivided:
             assert reference.shape[0] == n_days
             # the run wrote something that varies
             assert np.unique(reference[-1]).shape[0] > 10
-            assert _same_bytes(stores["divided"][name].values, reference), name
+            for tag in DIVIDED:
+                assert _same_bytes(stores[tag][name].values, reference), (
+                    tag,
+                    name,
+                )
 
     @pytest.mark.parametrize(("case", "period"), TESTED)
     def test_every_variable_after_run(self, divided_runs, case, period):
@@ -337,11 +398,12 @@ class TestPRMSChannelDivided:
         if MPI.COMM_WORLD.rank != 0:
             return
         reference = divided_runs["runs"][(case, "reference", period)]["state"]
-        divided = divided_runs["runs"][(case, "divided", period)]["state"]
         assert set(CHANNEL_NAMES) <= set(reference)
-        assert sorted(divided) == sorted(reference)
-        for name in reference:
-            assert _same_bytes(divided[name], reference[name]), name
+        for tag in DIVIDED:
+            divided = divided_runs["runs"][(case, tag, period)]["state"]
+            assert sorted(divided) == sorted(reference)
+            for name in reference:
+                assert _same_bytes(divided[name], reference[name]), (tag, name)
 
     @pytest.mark.parametrize("case", list(CASES))
     def test_restart_file(self, divided_runs, case):
@@ -354,12 +416,13 @@ class TestPRMSChannelDivided:
             found[tag] = xr.load_dataset(path)
         names = sorted(map(str, found["reference"].data_vars))
         assert set(PRMSChannel.get_restart_variables()) <= set(names)
-        assert sorted(map(str, found["divided"].data_vars)) == names
-        for name in names:
-            assert _same_bytes(
-                found["divided"][name].values, found["reference"][name].values
-            ), name
-        assert found["divided"].attrs == found["reference"].attrs
+        for tag in DIVIDED:
+            assert sorted(map(str, found[tag].data_vars)) == names
+            for name in names:
+                assert _same_bytes(
+                    found[tag][name].values, found["reference"][name].values
+                ), (tag, name)
+            assert found[tag].attrs == found["reference"].attrs
 
     def test_all_ranks_option_raises(self, divided_runs):
         """On every rank (a rank that did not raise would hang)."""
@@ -367,3 +430,9 @@ class TestPRMSChannelDivided:
         assert error is not None
         assert "serial_grids_all_ranks" in error
         assert "PRMSChannelMPI" in error
+
+    def test_n_blocks_max_below_1_raises(self, divided_runs):
+        """On every rank."""
+        error = divided_runs["no_blocks_error"]
+        assert error is not None
+        assert "_NoBlocks.n_blocks_max = 0" in error
