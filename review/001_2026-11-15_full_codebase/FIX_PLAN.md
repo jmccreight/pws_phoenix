@@ -539,6 +539,14 @@ the result is a dated line under each finding):
   budget closes. Not as written: a `node_type` code that no type has
   (5.5) gives nan and `budget="error"` raises on it. No finding is
   refuted.
+- Slice 6, 2026-11-28 (`confirm_06_starfit.py`, env pwpx2, three
+  reservoirs of the STARFIT test data): 6.1 to 6.6, 6.8 and 6.9
+  confirmed; 6.2, 6.3 and 6.4 in pywatershed too. 6.7 and 6.10 are
+  reading. None needs MPI. Detail not in the text: `NORhi_min` is
+  `-inf` in the test data, so with a nan NOR parameter (6.2) the
+  port's release equals that of the right parameters, and
+  `nor_midpoint_initial_storage` returns `-inf`. No finding is
+  refuted.
 - Still to write: ONE script for the cases that need MPI, run under
   `mpirun` in env pwpx_mpi2 with a time limit (2.5, 3.7 and 3.8 are
   hangs): 1.7, 2.5, 2.12, 3.6, 3.7, 3.9, 3.10, 3.13, 3.14, 3.19,

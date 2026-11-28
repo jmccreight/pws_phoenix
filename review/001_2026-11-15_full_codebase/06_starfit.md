@@ -52,6 +52,11 @@
   moved; the new ones are in the `At 055b38c:` lines. No STARFIT
   type defines `init_state_type` or `allocate_type`. Result: 10
   still present as written, none fixed.
+- Confirmation runs 2026-11-28 (step 0b of `FIX_PLAN.md`,
+  `confirm_06_starfit.py`, env pwpx2, three reservoirs of the STARFIT
+  test data, 10 days): the dated line under each finding gives the
+  result. 6.1 to 6.6, 6.8 and 6.9 confirmed; 6.2, 6.3 and 6.4 in
+  pywatershed too. 6.7 and 6.10 are reading, not run.
 
 The numerics of `istarf_release`, the hourly pre- and post-release
 steps, the daily substep and the source/sink diversion agree with
@@ -114,6 +119,14 @@ test.
   at `tests/test_restart_processes.py:70`. The new
   `tests/test_init_replay.py:876` replays a graph with each STARFIT
   class from step 0, not from a restart, so it does not reach this
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_06_starfit.py`, env pwpx2): confirmed. A daily graph of
+  three reservoirs, run 5 days, restarted, run 5 more: on the first
+  resumed day `lake_release` and `lake_spill` are nan on every
+  reservoir (one run of 10 days gives 136.63, 52.53, 4.04 and 0.0);
+  the later days and `node_outflows` on all 5 days equal the one run
+  bit for bit. `lake_storage_sub` holds the supplied storage on every
+  day of the run.
 
 ### 6.2 A nan NOR parameter gives a finite release without a message; pywatershed gives nan
 
@@ -151,6 +164,18 @@ test.
 - At 055b38c: still present at
   `pws_phoenix/hydrology/starfit_flow_node.py:131-148`, `:378-385`,
   `:458-475`. `docs/MAINTENANCE.md` still has no entry for it
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_06_starfit.py`, env pwpx2): confirmed, in the port and in
+  pywatershed (its hourly node, same reservoirs and inflow; with the
+  file's parameters the two agree bit for bit over 10 days).
+  `numba.njit` `max(nan, 0.0)` = nan, `max(0.0, nan)` = 0.0, `min` the
+  same. A nan `NORhi_alpha` or a nan `NORhi_min` on one reservoir: the
+  port's `lake_release` and `lake_storage` are finite on all 10 days,
+  pywatershed's are nan, with no warning. Detail not in the text:
+  `NORhi_min` is `-inf` in the test data, so the bound that takes over
+  is `-inf`; the port's numbers here equal those of the unedited
+  parameters, and `nor_midpoint_initial_storage` with a nan `NORhi_mu`
+  returns `-inf` (not nan, and not finite with these data).
 
 ### 6.3 A zero divisor stops the run with `ZeroDivisionError` inside the graph kernel; pywatershed continues with inf or nan
 
@@ -182,6 +207,14 @@ test.
 - At 055b38c: still present at
   `pws_phoenix/hydrology/starfit_flow_node.py:157`, `:170-172`,
   `:379`. Still no `error_model` in `pws_phoenix/` (text scan)
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_06_starfit.py`, env pwpx2): confirmed, in the port and in
+  pywatershed. `Obs_MEANFLOW_CUMECS = 0.0`, `GRanD_CAP_MCM = 0.0`, and
+  the four NOR bounds all 50: each builds, and the first step raises
+  `ZeroDivisionError: division by zero` (no node named). pywatershed
+  runs the 10 days with RuntimeWarnings: nan release and storage in
+  the first two cases, finite in the third (release 19.70, storage
+  815.0 on day 10).
 
 ### 6.4 `source_sink_storage_min` and the request are never checked for nan, and with nan the port and pywatershed take different branches
 
@@ -223,6 +256,15 @@ test.
 - Outcome: open
 - At 055b38c: still present at
   `pws_phoenix/hydrology/starfit_source_sink_flow_node.py:85-103`
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_06_starfit.py`, env pwpx2): confirmed, in the port and in
+  pywatershed (its `StarfitSourceSinkFlowNode`; reservoirs with finite
+  values agree bit for bit). nan `source_sink_storage_min` with a sink
+  of 0.5 m^3/s: on day 1 `lake_storage_after_source_sink` is 805.10458
+  in the port and 805.10638 in pywatershed (the difference is one
+  hour's sink); both report a diversion of -0.5. A nan request with
+  storage below the minimum: the port gives a diversion of 0.0 and
+  finite storage and release, pywatershed gives nan for all four.
 
 ### 6.5 In a cfs graph the hourly types write `lake_storage_old` 35.3 times too large; the comment calls the double conversion harmless
 
@@ -251,6 +293,12 @@ test.
 - At 055b38c: still present at
   `pws_phoenix/hydrology/starfit_flow_node.py:336-342`, `:350`,
   `:433`
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_06_starfit.py`, env pwpx2): confirmed. In a cfs graph
+  (`n_substeps=1`), for the `starfit` and the `starfit_source_sink`
+  type, `lake_storage_old` after each step is 35.31466672 times the
+  day before's `lake_storage` on every day and reservoir; the ratio is
+  1 in a cms graph. The budget (`"error"`) closes.
 
 ### 6.6 Four unit declarations do not match the values
 
@@ -287,6 +335,15 @@ test.
   `pws_phoenix/hydrology/starfit_flow_node.py:522-534`, `:557-569`,
   `:650-667`, `:720-726`, `:741-747`;
   `pws_phoenix/hydrology/starfit_daily_flow_node.py:194-195`
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_06_starfit.py`, env pwpx2): confirmed, all three bullets.
+  The composed graph declares `NORhi_mu` `percent` and the four alpha
+  / beta `fraction`; with `control["units"] = "convert"` a
+  `NORhi_alpha` whose attrs say `percent` is divided by 100 in the
+  model (-16.3 becomes -0.163). `io_to_cms` = 0.0283168, `cms_to_io` =
+  35.3147, declared `fraction`. Daily type: `lake_release_sub` after
+  each step in a cfs graph is 35.31466672 times that of the cms graph
+  of the same reservoirs, under a declaration of `cms`.
 
 ### 6.7 The kernels use bare `0.0` for zeros of MCM and m^3/s
 
@@ -339,6 +396,14 @@ test.
 - At 055b38c: still present at
   `pws_phoenix/hydrology/starfit_flow_node.py:423-433`;
   `pws_phoenix/flow_graph.py:516-518`
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_06_starfit.py`, env pwpx2): confirmed. Graph of two
+  `starfit` rows, one `starfit_source_sink` row and one pass-through
+  row, after 3 days: `lake_storage - lake_storage_old` is -10.0,
+  -2.28, -0.19 before `advance()`, and `lake_storage_change` is 0.0 on
+  every row after it. With one STARFIT type it is the difference. A
+  7.0 written by hand into the pass-through row's `lake_storage` is in
+  its `lake_storage_old` after `advance()`.
 
 ### 6.9 The comment at `post_release_calculations` and the line 20 lines below it disagree about `max(x, 0.0)` and nan
 
@@ -364,6 +429,10 @@ test.
 - Outcome: open
 - At 055b38c: still present at
   `pws_phoenix/hydrology/starfit_flow_node.py:228-230`, `:251-254`
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_06_starfit.py`, env pwpx2): confirmed: `numba.njit`
+  `max(nan, 0.0)` is nan, as `max(nan, nan * 0.0)`. The comment is the
+  wrong one of the two; line 251 keeps a nan as pywatershed does.
 
 ### 6.10 The own-row lookup and the three hook wrappers are written out several times
 
