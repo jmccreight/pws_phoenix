@@ -491,6 +491,33 @@ come before the scripts per slice:
      15.12 said this from a comment in the tests; it is now shown.
      No test file uses either today (grep, step 0a).
 
+The scripts per slice (`confirm_NN_<slice>.py`, beside this file;
+the result is a dated line under each finding):
+
+- Slice 1, run 2026-11-27 (`confirm_01_foundations.py`, env pwpx2;
+  the file has no list of runs, so the findings that rest on reading
+  were run): 1.1, 1.4, 1.5, 1.8 to 1.13 confirmed. 1.6 confirmed in
+  part: a budget component that holds a `parameter` beside a
+  variable, a float32 field or a 2-D field raises a numba
+  `TypingError` at the first step, but the finding's example (an
+  input beside a variable) runs without error, because the input's
+  one-step buffer is writable. Under 1.13 one detail is corrected
+  (`degF * 2` stays in `degF`; `degF * inch` goes to kelvin). No
+  finding is refuted. Not run: 1.3 (run by JLM 2026-11-15), 1.7
+  (needs MPI), 1.14.
+- Slice 2, run 2026-11-27 (`confirm_02_grids_io.py`, env pwpx2;
+  no list of runs in the file either): 2.1, 2.2, 2.3, 2.6 (its
+  second case), 2.10, 2.11, 2.13 confirmed as written. Corrected
+  parts: under 2.9 the attrs are not lost (xarray 2026.7.0 keeps
+  them through `np.nan * first`; the scalar `time` coordinate and
+  the float64 buffer of an int64 input are confirmed); under 2.7 a
+  nan is cast to 0 on arm64, so the element flows to element 0
+  instead of becoming an outlet; under 2.14 `time_chunk_size=0`
+  now raises at build, from zarr 3.3.0, and the half-built `Output`
+  raises `ZeroDivisionError` in `__del__`. No finding is refuted.
+  Not run: 2.5 and 2.12 (need MPI; 2.5 is a hang, so its run needs
+  a time limit), 2.15.
+
 ## The groups
 
 Every finding is in exactly one group.

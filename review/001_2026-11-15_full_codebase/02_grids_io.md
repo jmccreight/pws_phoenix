@@ -42,6 +42,14 @@
   not change, so its line numbers hold. Result: 10 still present as
   written, 3 still present with a part fixed or changed (2.6, 2.9,
   2.14), 2 fixed (2.4, 2.8).
+- Confirmation runs 2026-11-27 (step 0b of `FIX_PLAN.md`):
+  `confirm_02_grids_io.py`, beside this file, run in env pwpx2.
+  The dated line under each finding gives the result. Run: 2.1 to
+  2.3, 2.6, 2.7, 2.9 to 2.11, 2.13, 2.14. No finding is refuted.
+  Three parts are corrected: the attrs of 2.9 are not lost (xarray
+  2026.7.0 keeps them), a nan in 2.7 is cast to 0 on arm64, and
+  `time_chunk_size=0` of 2.14 now raises at build, from zarr. Not
+  run: 2.4 and 2.8 (fixed), 2.5 and 2.12 (need MPI), 2.15.
 
 Findings are ordered by consequence, worst first.
 
@@ -86,6 +94,11 @@ Findings are ordered by consequence, worst first.
   `tests/test_time_window_mpi.py` now warm-starts a `ModelMPI`
   (`:291`, `:303`) and checks its streamed NetCDF output (`:407`);
   no test of that file names the zarr of a warm start.
+- 2026-11-27, by the confirmation run of step 0b
+  (`confirm_02_grids_io.py`, env pwpx2): CONFIRMED. A run of 3 days, a restart, then a warm start of
+  2 days with a zarr output: the model resumes at index 3 and runs
+  2000-01-04 and 2000-01-05; the store has `time = [2000-01-01,
+  2000-01-02]` over the values of the two later days.
 
 ### 2.2 A run that stops on a chunk boundary without `finalize` leaves rows of 0.0 and gets no warning
 
@@ -117,6 +130,10 @@ Findings are ordered by consequence, worst first.
 - Outcome: open
 - At 055b38c: still present at `pws_phoenix/data_io.py:478-479`,
   `:414-420` (no `fill_value`). The code is unchanged.
+- 2026-11-27, by the confirmation run of step 0b
+  (`confirm_02_grids_io.py`, env pwpx2): CONFIRMED. 4 of 6 steps with `time_chunk_size=2`, no
+  `finalize`, the model deleted: no warning; the store has 6 times
+  and the last two rows read 0.0.
 
 ### 2.3 The buffer a process receives for a `kind="input"` field is writable; `read_only` freezes the source array instead
 
@@ -150,6 +167,9 @@ Findings are ordered by consequence, worst first.
   receives is still writable. `tests/test_up_low_regression.py:133`
   still checks a parameter, and a search of `tests/` for
   `writeable` finds no test of an input buffer.
+- 2026-11-27, by the confirmation run of step 0b
+  (`confirm_02_grids_io.py`, env pwpx2): CONFIRMED. The process's buffer is writable and a write of
+  99.0 into it succeeds; the supplied array is read-only.
 
 ### 2.4 Setting the read-only flag on a file-backed input with `load=False` reads the whole variable
 
@@ -288,6 +308,12 @@ Findings are ordered by consequence, worst first.
   `self.data.close()` (`pws_phoenix/data_io.py:233`) is still run
   by no serial test: no test builds an `Input` that opens its own
   file, so a file is closed only through the Model's list.
+- 2026-11-27, by the confirmation run of step 0b
+  (`confirm_02_grids_io.py`, env pwpx2): the second case is CONFIRMED. A parameter file that holds
+  only `leak_coef`, given as a `Path`, raises `process 'bucket'
+  declares parameter 'leak_coef' but it is in neither grid 'space's
+  discretization parameters nor the supplied 'parameters'`. The
+  same file with a second variable builds.
 
 ### 2.7 `topological_order` checks nothing about the to-index values
 
@@ -327,6 +353,19 @@ Findings are ordered by consequence, worst first.
 - At 055b38c: still present at
   `pws_phoenix/discretization.py:143-154`, `:89`. The file is
   unchanged.
+- 2026-11-27, by the confirmation run of step 0b
+  (`confirm_02_grids_io.py`, env pwpx2): CONFIRMED, with the nan case corrected for this machine.
+  `[2, 3, 9, 0]`: a direct call returns `[3, 0, 1, 2, 8]` (5
+  entries for 4 elements); through `topo_order=` it raises
+  `conflicting sizes for dimension 'seg'`. Unsigned `[2, 3, 0]`
+  returns `[0, 1, 2, 4294967295]`. A cycle raises `NetworkXUnfeasible:
+  Graph contains a cycle or graph changed during iteration`. Float
+  `[3.0, nan, 0.0]` raises nothing, but on arm64 the cast of nan is
+  0, not a negative integer: the element is not made an outlet, it
+  flows to element 0 (the order returned is `[1, 0, 2]`). The
+  result of a nan therefore depends on the processor. (The first
+  nan case tried, `[2.0, nan, 0.0]`, raised the cycle error for
+  that reason.)
 
 ### 2.8 The dense weights stay in memory on every rank after `bind`, and `MapMPI.bind` compresses the global matrix only to discard the result
 
@@ -390,6 +429,17 @@ Findings are ordered by consequence, worst first.
   dbf9c41 and 023239d; `CLAUDE.md` "Serial path"): what is left of
   that part is an integer input, which still becomes float64
   whatever the field declares.
+- 2026-11-27, by the confirmation run of step 0b
+  (`confirm_02_grids_io.py`, env pwpx2): CONFIRMED except the attrs. After 3 steps the grid
+  dataset's `inflow` has the scalar coordinate `time = 2000-01-01`,
+  and the restart file `2000-01-03_restart_space.nc` holds that
+  `time` beside `attrs['state_time'] = 2000-01-03`. An input
+  declared and supplied as int64 has a float64 buffer. NOT
+  CONFIRMED: the attrs are not lost. With xarray 2026.7.0,
+  `(np.nan * da[0, :]).attrs` keeps `{'units': 'inches'}`; the
+  finding held for an xarray that dropped attrs in arithmetic. The
+  code relies on xarray's default here and does not set the attrs
+  itself.
 
 ### 2.10 A `Discretization` built from a `Path` opens a file that nothing closes, and `topo_order` writes into the caller's dataset
 
@@ -417,6 +467,12 @@ Findings are ordered by consequence, worst first.
   `pws_phoenix/discretization.py:69-71`, `:89-92` (the file is
   unchanged). `Model._release()` closes the inputs, the opened files
   and the Output only (`pws_phoenix/model.py:1673-1678`).
+- 2026-11-27, by the confirmation run of step 0b
+  (`confirm_02_grids_io.py`, env pwpx2): CONFIRMED, both parts. `Discretization` has no `close`,
+  and after `Model.finalize()` a first read of a variable of its
+  file still succeeds (the file is open). `topo_order={"order":
+  "tosegment"}` replaces the caller's `order` (`[9, 9, 9]` became
+  `[0, 1, 2]`) without a warning.
 
 ### 2.11 A `MapMPI` whose source is not the distributed grid fails in `bind` with an `AttributeError`
 
@@ -436,6 +492,9 @@ Findings are ordered by consequence, worst first.
 - Outcome: open
 - At 055b38c: still present at `pws_phoenix/maps.py:297`;
   `set_decomposition` is called at `pws_phoenix/model.py:2377-2383`.
+- 2026-11-27, by the confirmation run of step 0b
+  (`confirm_02_grids_io.py`, env pwpx2): CONFIRMED. A `MapMPI` given to the serial `Model` raises
+  `AttributeError: 'MapMPI' object has no attribute '_local'`.
 
 ### 2.12 A `MapMPI` result differs from the serial `Map` in the last bits, and changes with the number of ranks; neither class says so
 
@@ -478,6 +537,10 @@ Findings are ordered by consequence, worst first.
 - At 055b38c: still present at `pws_phoenix/data_io.py:414-420`; the
   attrs are set at `pws_phoenix/model.py:1055-1057`, and the comment
   on the MPI path is at `:2239-2242`.
+- 2026-11-27, by the confirmation run of step 0b
+  (`confirm_02_grids_io.py`, env pwpx2): CONFIRMED. In the grid dataset the variable has
+  `{'description': '', 'units': 'inches'}`; in the store its attrs
+  are `{}`.
 
 ### 2.14 Arguments that are not validated fail late, with errors that do not name them
 
@@ -506,6 +569,16 @@ Findings are ordered by consequence, worst first.
   source variable that is not 1-D (`pws_phoenix/maps.py:256`). The
   weights case is fixed by 176480b: a dense array that is not 2-D
   raises at construction and names the argument (`:128-132`).
+- 2026-11-27, by the confirmation run of step 0b
+  (`confirm_02_grids_io.py`, env pwpx2): one part CHANGED, one CONFIRMED. `time_chunk_size=0` no
+  longer reaches the first step: with zarr 3.3.0 the build raises
+  `ValueError: Chunk size must be positive, got 0` (zarr's message;
+  it does not name `time_chunk_size`), after the store's directory
+  was created. New: the `Output` that failed to build then raises
+  `ZeroDivisionError` in `__del__` (`data_io.py:478`), which python
+  prints as an ignored exception. A Map whose source variable is on
+  `(month, hru)` builds and raises a numba `TypingError` at the
+  first step, as written.
 
 ### 2.15 Docstrings that no longer match the code, and old typing aliases
 

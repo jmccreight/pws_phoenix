@@ -51,6 +51,13 @@
   `:2098` and `data_io.py:162`, `:180`. Result: of the 13 open
   findings, 12 still present as written, 1 still present with a part
   changed (1.1), none fixed. 1.2 was withdrawn at the review.
+- Confirmation runs 2026-11-27 (step 0b of `FIX_PLAN.md`):
+  `confirm_01_foundations.py`, beside this file, run in env pwpx2.
+  The dated line under each finding gives the result. Run: 1.1, 1.4,
+  1.5, 1.6, 1.8 to 1.13. All confirmed; the example of 1.6 is wrong
+  (an input beside a variable does not fail; a parameter does) and
+  one detail of 1.13 is corrected. Not run: 1.2 (withdrawn), 1.3
+  (run by JLM 2026-11-15), 1.7 (needs MPI), 1.14 (a docstring).
 
 Findings are ordered by consequence, worst first.
 
@@ -88,6 +95,10 @@ Findings are ordered by consequence, worst first.
   supplied data and their attrs are not edited), so a second build
   from the same in-memory input converts it correctly. The finding
   is now about parameters and restart state only.
+- 2026-11-27, by the confirmation run of step 0b
+  (`confirm_01_foundations.py`, env pwpx2): CONFIRMED. A parameter of 1.0, patched `feet`, declared
+  `inches`: 12.0 after the first build, 144.0 after the second,
+  attrs `inches` both times.
 
 ### 1.2 An absolute temperature converts to a temperature difference, and back, without an error
 
@@ -162,6 +173,13 @@ Findings are ordered by consequence, worst first.
 - Outcome: open
 - At 055b38c: still present at `clock.py:38-43`, `:101-102` (file
   unchanged).
+- 2026-11-27, by the confirmation run of step 0b
+  (`confirm_01_foundations.py`, env pwpx2): CONFIRMED, all four. `Time(np.arange(5))` at index 3 gives
+  year 1970, month 1, day of year 1. `set_index(-1)` selects the
+  last time. `set_index(n_time)` raises `IndexError` and leaves
+  `current_index` at `n_time`. A cftime axis raises
+  `AttributeError: 'cftime._cftime.DatetimeNoLeap' object has no
+  attribute 'astype'`.
 
 ### 1.5 A required budget component declared as an empty tuple passes validation and fails at the first step
 
@@ -191,6 +209,10 @@ Findings are ordered by consequence, worst first.
 - At 055b38c: still present at `process.py:170`,
   `budget.py:114-118`, `:156` (all hold); `Model._check_budgets` is
   at `model.py:695`.
+- 2026-11-27, by the confirmation run of step 0b
+  (`confirm_01_foundations.py`, env pwpx2): CONFIRMED. With `"inputs": ()` the declaration is accepted
+  (no `inputs_sum` field is generated) and the first step raises
+  `KeyError: 'inputs'` with `control = {}`.
 
 ### 1.6 A budget term's kind, dims and dtype are not validated, though the kernel needs identical 1-D arrays
 
@@ -221,6 +243,18 @@ Findings are ordered by consequence, worst first.
 - Outcome: open
 - At 055b38c: still present at `process.py:178-185`,
   `budget.py:56-63` (both hold).
+- 2026-11-27, by the confirmation run of step 0b
+  (`confirm_01_foundations.py`, env pwpx2): CONFIRMED in part; the example is WRONG. `_sum_terms` raises a
+  numba `TypingError` on a read-only + writable pair, on float32 +
+  float64 and on 2-D + 1-D. Through a `Model`, a component of a
+  variable and a `parameter` (frozen at `model.py:956`) is accepted
+  at declaration and raises `TypingError` at the first step. But a
+  component of an input and a variable runs without error: the
+  dataset holds the input's one-step buffer, which is writable (the
+  read-only flag of `data_io.py:163` is on the supplied `(time,
+  grid)` array, as it was at e33e217, `data_io.py:63`). So the
+  `PRMSGroundwater` example of this finding does not fail. What
+  remains: a parameter, a float32 field or a 2-D field as a term.
 
 ### 1.7 The budget warning reports positions within one rank's block under MPI, without the rank
 
@@ -273,6 +307,14 @@ Findings are ordered by consequence, worst first.
 - At 055b38c: still present at `process.py:114-118` (holds); the
   `KeyError` in `same` is at `units.py:190`; the allocation's
   `_FILL_VALUE[meta.dtype]` is at `model.py:1059`.
+- 2026-11-27, by the confirmation run of step 0b
+  (`confirm_01_foundations.py`, env pwpx2): CONFIRMED, the four cases run. `units.same("mm", "inches")`
+  raises `KeyError: 'mm'`; declared `mm` and supplied `mm` raises the
+  `ValueError` that blames the supplied units; a float32 variable
+  raises `KeyError: <class 'numpy.float32'>` at build;
+  `restart=True` on a `mutable_input` is left out of
+  `get_restart_variables()` without a message. The misspelled
+  `kind` was not run.
 
 ### 1.9 Two Process classes with the same name replace each other in the registry without a message
 
@@ -296,6 +338,9 @@ Findings are ordered by consequence, worst first.
 - At 055b38c: still present at `process.py:323` (holds);
   `config.py:165` (`resolved[key] = Process._registry[val]`);
   `flow_graph.py:374-376` holds.
+- 2026-11-27, by the confirmation run of step 0b
+  (`confirm_01_foundations.py`, env pwpx2): CONFIRMED. With warnings turned into errors, a second class
+  of the same name replaces the first in `Process._registry`.
 
 ### 1.10 The toy kernels allocate one array per step; the docstrings say they allocate none
 
@@ -321,6 +366,11 @@ Findings are ordered by consequence, worst first.
 - At 055b38c: still present at `processes_concrete.py:89`,
   `:167-171`, `:14-15` (file unchanged); `process.py:32-33`,
   `:271-272` hold.
+- 2026-11-27, by the confirmation run of step 0b
+  (`confirm_01_foundations.py`, env pwpx2): CONFIRMED, now measured. In 10 calls numba counts 50
+  allocations for `Upper._calculate` and 40 for an element loop on
+  the same four array arguments (numba counts one per array
+  argument): one allocation per call is the kernel's own.
 
 ### 1.11 `_resolved_fields` recomputes on every call, and re-validates the budgets each time
 
@@ -349,6 +399,10 @@ Findings are ordered by consequence, worst first.
 - At 055b38c: still present at `process.py:138-154`, `:116-117`
   (both hold); the calls once per parameter and per input are at
   `model.py:952`, `:968` and `:1014`.
+- 2026-11-27, by the confirmation run of step 0b
+  (`confirm_01_foundations.py`, env pwpx2): CONFIRMED. Two calls return two dicts and two different
+  generated `DataArrayMeta` objects. The build time was not
+  measured.
 
 ### 1.12 The budget kernels are compiled on every run
 
@@ -366,6 +420,10 @@ Findings are ordered by consequence, worst first.
 - Outcome: open
 - At 055b38c: still present at `budget.py:56`, `:66` (file
   unchanged).
+- 2026-11-27, by the confirmation run of step 0b
+  (`confirm_01_foundations.py`, env pwpx2): CONFIRMED. The cache of `budget._sum_terms` and of
+  `budget._balance` is numba's `NullCache`; that of
+  `Upper._calculate` is `FunctionCache`.
 
 ### 1.13 The reason given for `autoconvert_offset_to_baseunit=True` is not what the option does
 
@@ -388,6 +446,14 @@ Findings are ordered by consequence, worst first.
 - Source: checklist A (a check that cannot fail)
 - Outcome: open
 - At 055b38c: still present at `units.py:133-140`.
+- 2026-11-27, by the confirmation run of step 0b
+  (`confirm_01_foundations.py`, env pwpx2): CONFIRMED, with one detail corrected. A pint registry
+  without the option converts 50 `degF` to 10 `degC`, and raises
+  `OffsetUnitCalculusError` on `degF * 2` and on `degF * inch`. The
+  project registry raises on neither: `degF * inch` gives
+  `566.3 inch * kelvin` (converted to kelvin first, as written), but
+  `degF * 2` gives `100.0 degree_Fahrenheit` (a plain number does
+  not convert to kelvin).
 
 ### 1.14 The module docstring of `clock.py` names another file
 
