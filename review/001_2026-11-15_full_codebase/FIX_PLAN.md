@@ -524,10 +524,18 @@ the result is a dated line under each finding):
   `Discretization` whose dim is not its key is not as written (the
   model builds, and the grid's dataset holds both dims). No finding
   is refuted.
+- Slice 4, 2026-11-28 (`confirm_04_config_contract.py`, env pwpx2):
+  4.1 to 4.3 and 4.5 to 4.12 confirmed; 4.4 needs `ModelMPI`. Not
+  as written: the first bullet of 4.5 (as 3.22) and one example of
+  4.12 (`params.nc` and `./params.nc` give equal paths; a path with
+  `..` does not). New detail under 4.2 (the misspelled
+  `topo_one_base` is silent or raises, by the data) and 4.8 (two
+  kinds of key give a drawing without the node and exit code 0). No
+  finding is refuted.
 - Still to write: ONE script for the cases that need MPI, run under
   `mpirun` in env pwpx_mpi2 with a time limit (2.5, 3.7 and 3.8 are
   hangs): 1.7, 2.5, 2.12, 3.6, 3.7, 3.9, 3.10, 3.13, 3.14, 3.19,
-  3.20 and the MPI halves of 3.1, 3.8, 3.11, 3.17; later slices add
+  3.20, 4.4 and the MPI halves of 3.1, 3.8, 3.11, 3.17; later slices add
   to this list.
 - For a later "review transparency" pass (JLM, 2026-11-28; not this
   session, it edits `tests/`): results that the code relies on and

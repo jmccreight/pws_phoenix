@@ -63,6 +63,13 @@
   unknown Map class). The same lines are under 16.9. In
   `model_contract_graph.py` the row is the old one, number for
   number: `:156`, `:166`, `:180`, `:188` (4.7), `:399`.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_04_config_contract.py`, env pwpx2; the dated line under
+  each finding has what was seen): every finding but 4.4 was run
+  (4.4 needs `ModelMPI`). All confirmed; none refuted. Two examples
+  are not as written: the first bullet of 4.5 (see 3.22) and the
+  `./params.nc` example of 4.12. Dot text went through the `dot`
+  program of the environment; mermaid text was read, not parsed.
 
 Neither file runs inside a time step. `config.py` decides what the
 Model is built from, so its findings come first (4.1-4.6, ordered by
@@ -95,6 +102,12 @@ wrong or unusable pictures. 4.12 collects the late, unnamed errors.
 - At 055b38c: still present at `pws_phoenix/config.py:84-88`,
   `:172-175` (`restart_read` is read as given at
   `pws_phoenix/model.py:185-188`, `:1970-1973`, `:2423-2425`)
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_04_config_contract.py`, env pwpx2):
+  CONFIRMED. A yaml with `restart_read: restart_dir` beside
+  `output_serial_zarr: out.zarr` loads with `control["restart_read"]
+  == 'restart_dir'` (a `str`, as written) and `output_serial_zarr`
+  under the yaml's directory.
 
 ### 4.2 A key the loader does not know is dropped without a message; a map's `derivation` cannot be given at all
 
@@ -134,6 +147,19 @@ wrong or unusable pictures. 4.12 collects the late, unnamed errors.
   `:125`). `Map.__init__` takes `derivation=` at
   `pws_phoenix/maps.py:228`; `input_spec` reads it at
   `pws_phoenix/model.py:397`
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_04_config_contract.py`, env pwpx2):
+  CONFIRMED, all four bullets. With 0-based `tosegment = [3, 3, 0,
+  -1]` and `topo_one_base: false` (misspelled) there is no message and
+  the order is `[3, 0, 1, 2]`; a `Discretization` built in code with
+  `topo_one_based=False` gives `[1, 2, 0, 3]`. (With `[2, 2, 3, -1]`
+  the same misspelling raises networkx's `NetworkXUnfeasible: Graph
+  contains a cycle`, because read as 1-based segment 1 flows to
+  itself: the misspelling is silent or loud by the data.) A map
+  entry's `derivation: by hand` gives `Map.derivation = None`.
+  `not_a_control_key: 7` is in the returned `control`. Top-level
+  `map:` and `discretisations:` load as `maps = {}`, `discretizations
+  = {}`.
 
 ### 4.3 A key written twice in the yaml is accepted; the last value wins
 
@@ -152,6 +178,12 @@ wrong or unusable pictures. 4.12 collects the late, unnamed errors.
 - Source: checklist A (an error that passes silently)
 - Outcome: open
 - At 055b38c: still present at `pws_phoenix/config.py:151`
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_04_config_contract.py`, env pwpx2):
+  CONFIRMED. `upper` twice under `processes:` with `lower` between,
+  and `time_chunk_size` twice: no error; `processes = ['upper',
+  'lower']`, `upper` holds the second entry's file, `time_chunk_size =
+  9`.
 
 ### 4.4 The discretizations the loader returns cannot be passed to `ModelMPI` when the yaml lists the distributed grid
 
@@ -206,6 +238,15 @@ wrong or unusable pictures. 4.12 collects the late, unnamed errors.
 - At 055b38c: still present at `pws_phoenix/config.py:132`
   (`real_dim` at `pws_phoenix/model.py:959`, the raise at
   `:1020-1028`, `grid_ds.sizes[dd]` at `:1054`)
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_04_config_contract.py`, env pwpx2):
+  the two bullets run are CONFIRMED. `dims: hru` loads with `dims =
+  ['h', 'r', 'u']`, and a Model with an input on `hru` raises "input
+  'inflow' arrives on dims ('hru',) but grid 'hru' expects ('h',)".
+  `dims: [two, extra]` loads. The first bullet (`dims: [nsegment]`
+  under the key `segment`) is NOT as written, by the slice 3 run: the
+  model builds and the grid's dataset holds both dims (see the dated
+  line of 3.22).
 
 ### 4.6 `_load_weights` reads the weights file once per map entry, so maps that share a file each hold their own dense matrix
 
@@ -241,6 +282,12 @@ wrong or unusable pictures. 4.12 collects the late, unnamed errors.
   shares either. A full array passed to several Maps is converted
   once per Map (`SparseWeights.from_dense`, `maps.py:245`); only one
   `SparseWeights` object passed to several Maps is shared
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_04_config_contract.py`, env pwpx2):
+  CONFIRMED for what is left. Three maps naming one file: 3 calls of
+  `xr.load_dataset`, and two of the maps do not hold the same weights
+  object. A 3 x 3 matrix stored on `(n_source, n_target)` loads as
+  stored, not transposed, with no message.
 
 ### 4.7 The graph finds a Map's producer by a rule that is not the Model's, and writes `(grid)` as a node when it finds none
 
@@ -289,6 +336,15 @@ wrong or unusable pictures. 4.12 collects the late, unnamed errors.
   `pws_phoenix/hydrology/prms_soilzone.py:631-632`;
   `Model._resolve_maps` tests the source at
   `pws_phoenix/model.py:1097` and finds the owner at `:1133-1138`
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_04_config_contract.py`, env pwpx2):
+  CONFIRMED. The example's sub-model: `to_dot()` writes `(nhru) ->
+  prms_channel [label="sroff_vol>seg_sroff_vol", style=dashed];` and
+  `dot -Tsvg` returns 1, "syntax error in line 47 near '('";
+  `to_mermaid()` writes `(nhru) -. "sroff_vol>seg_sroff_vol" .->
+  prms_channel` (not parsed: no mermaid parser is installed). A
+  process that declares `flow` only as an input, placed ahead of
+  `Upper`: the Map edge into `lower` starts at that reader.
 
 ### 4.8 Process, grid and input names are written into dot and mermaid without quoting or escaping
 
@@ -321,6 +377,18 @@ wrong or unusable pictures. 4.12 collects the late, unnamed errors.
 - At 055b38c: still present at
   `pws_phoenix/model_contract_graph.py:288`, `:294`, `:299`, `:363`,
   `:371`, `:383`, `:242` (file unchanged)
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_04_config_contract.py`, env pwpx2):
+  CONFIRMED, with detail. Through `dot -Tsvg`: `prms-snow`, `a<b`,
+  `node` and `graph` return 1 (a syntax error); `2nd_channel` returns
+  0 with the warning "badly delimited number '2n' ... splits into two
+  tokens", and `my proc` returns 0 with no message: in both a drawing
+  is made that has no node of that name, which is worse than the
+  error. In mermaid, a process key `space` on the grid `space` gives
+  `subgraph space[...]` and `space[...]` under one id. An external
+  input `inflow` on two grids is listed under both grids in
+  `graph.externals` and written as the one id `ext_inflow` with an
+  edge to each consumer. Mermaid text was read, not parsed.
 
 ### 4.9 `to_dot` raises a bare `KeyError` for a Map whose target grid hosts no process
 
@@ -346,6 +414,11 @@ wrong or unusable pictures. 4.12 collects the late, unnamed errors.
   unchanged). `Model.input_spec` still lists the Maps without
   comparing them with the processes (`pws_phoenix/model.py:386-400`);
   the Model's raise on an unused Map is at `:1120-1129`
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_04_config_contract.py`, env pwpx2):
+  CONFIRMED. `{"upper": Upper}` with a Map from `space` to `segment`:
+  the graph constructs, `to_dot()` raises `KeyError: 'segment'`, and
+  `to_mermaid()` writes `weights_space_segment -.- segment`.
 
 ### 4.10 A time-varying parameter is recognized by two dim names only
 
@@ -370,6 +443,10 @@ wrong or unusable pictures. 4.12 collects the late, unnamed errors.
   `pws_phoenix/model_contract_graph.py:66`, `:124` (file unchanged;
   `pws_phoenix/processes_concrete.py` unchanged). The Model's raise
   for a parameter on `time` is at `pws_phoenix/model.py:1905-1917`
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_04_config_contract.py`, env pwpx2):
+  CONFIRMED. For `Upper` the graph holds `{'static': ['param_up_0',
+  'param_up_1', 'param_shared_name'], 'cyclic': [], 'derivable': []}`.
 
 ### 4.11 The graph classifies parameters itself instead of reading `input_spec`, and the two can disagree
 
@@ -403,6 +480,14 @@ wrong or unusable pictures. 4.12 collects the late, unnamed errors.
   unchanged). `input_spec`'s rule is at
   `pws_phoenix/model.py:412-439`; `_dict_of_kind` is at
   `pws_phoenix/process.py:226`
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_04_config_contract.py`, env pwpx2):
+  the first two bullets are CONFIRMED. A parameter `kk` declared with
+  a derivation by process `aa` and without by `bb`: the graph has it
+  `derivable` in `aa` and `static` in `bb`; `input_spec` has it once,
+  under `derivable_parameters`, for both processes. `Upper` and
+  `Lower` together: the nodes' counts add up to 5, `input_spec` lists
+  4 parameters.
 
 ### 4.12 Yaml content that is not validated fails late, with errors that do not name it
 
@@ -446,6 +531,21 @@ wrong or unusable pictures. 4.12 collects the late, unnamed errors.
   `pws_phoenix/maps.py:87`). New since the merge: a weights file that
   holds neither form raises with the file's path and not the map's
   name (`config.py:112-117`)
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_04_config_contract.py`, env pwpx2):
+  CONFIRMED except one example. A process value `flow: 3`: `TypeError:
+  argument should be a str or an os.PathLike object ..., not 'int'`.
+  An empty `maps:`: `AttributeError: 'NoneType' object has no
+  attribute 'items'`. An empty file: `TypeError: 'NoneType' object is
+  not subscriptable`. A map entry without `class:`: `KeyError:
+  'class'`. A process entry without `class:` loads, and the Model
+  raises `KeyError: 'class'`. With a relative `yaml_file` the returned
+  `output_serial_zarr` is not absolute. Inline integer weights give a
+  float64 Map (the bullet no longer applies, as the re-check said).
+  The example of the paths bullet is WRONG: `params.nc` and
+  `./params.nc` give EQUAL paths, because `pathlib` drops a `./`;
+  `params.nc` and `sub/../params.nc` give unequal paths, so the bullet
+  holds for a path with `..` in it.
 
 ## Checklist A, item by item
 
