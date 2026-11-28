@@ -425,8 +425,18 @@ come before the scripts per slice:
      without a preprocessed file (`778->785`), `verify_translation`
      without a preprocessed file or without one forcing file
      (`832->837`, `:839`).
+   - Code slices 1 to 3, 2026-11-27: slices 1 and 3 hold no
+     statement that rests on coverage (their "why did no test catch
+     this" went to slices 15 to 17, done above). Slice 2: the fix of
+     2.4 is now supported by a run (the serial tests run the lazy
+     branch of `Input.advance`); 2.6 agrees with the report
+     (`model.py:933`, `data_io.py:233` unrun). Raises run by no
+     serial test and named for the first time:
+     `discretization.py:85`, `maps.py:232`, `data_io.py:354`,
+     `units.py:276`. The serial identity of
+     `Discretization.decompose` is still run by no serial test.
    - The eight test slices (15 to 22) are done. Not yet done: the
-     "no test reaches this" statements of the code slices 1 to
+     "no test reaches this" statements of the code slices 4 to
      14, compared one by one with the new report and, for the
      kernels, with `coverage_run1_055b38c.txt`.
 2. The mypy pre-commit hook (15.19, Q42).

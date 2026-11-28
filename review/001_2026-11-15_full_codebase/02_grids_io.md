@@ -207,6 +207,12 @@ Findings are ordered by consequence, worst first.
   (`:205-209`), file-backed or not, and `CLAUDE.md` "Units mode"
   now states that rule. Question Q3 of `FIX_PLAN.md` rests on the
   old rule.
+- 2026-11-27, by the coverage run of step 0b
+  (`coverage_serial_055b38c.txt`): the serial tests now run the
+  lazy branch of `advance` (no line of `Input.advance` is missed;
+  the row of `data_io.py` misses only `231->exit`, `:233`, `:354`).
+  This is a run that supports "fixed", where the line above rests
+  on reading.
 
 ### 2.5 The `.zarr` suffix check raises on rank 0 alone under `ModelMPI`
 
@@ -276,6 +282,12 @@ Findings are ordered by consequence, worst first.
   (`pws_phoenix/data_io.py:33-34`, through
   `pws_phoenix/model.py:259-265`), `pp in parameters` is at `:940`,
   and the branch that cannot be true is at `:932-933`.
+- 2026-11-27, by the coverage run of step 0b: both parts agree
+  with the report. `pws_phoenix/model.py:933` is run by no serial
+  test (the branch that cannot be true). In `Input.close`,
+  `self.data.close()` (`pws_phoenix/data_io.py:233`) is still run
+  by no serial test: no test builds an `Input` that opens its own
+  file, so a file is closed only through the Model's list.
 
 ### 2.7 `topological_order` checks nothing about the to-index values
 
@@ -581,6 +593,18 @@ owner and each consumer declare).
   `:83`), `open_xr(load=True)` (`:37`), the serial identity of
   `decompose`, or any of `MapMPI` (expected: MPI coverage is
   deferred).
+  2026-11-27, by the coverage run of step 0b
+  (`coverage_serial_055b38c.txt`): the serial tests now run a lazy
+  input and `open_xr(load=True)`. Still not run by a serial test:
+  the whole of `Discretization.decompose`, its serial identity
+  included (`pws_phoenix/discretization.py:104-111`), and
+  `MapMPI` (`pws_phoenix/maps.py:288-308`). Also missed, raises:
+  `discretization.py:85` (`topo_order` without `parameters`),
+  `maps.py:232` (a `grid` or `variable` dict that is not one
+  entry), `data_io.py:354` (the `.zarr` suffix, 2.5),
+  `units.py:276` (a conversion in place of an array that is not
+  float). `discretization.py:161` and `units.py:194` are under
+  16.3.
 - Slice 16: `tests/test_ref_behaviors.py:126-138` explains its
   result as "Each .values access reads from disk". The run recorded
   in 2.4 shows the data are kept in memory after the first access
