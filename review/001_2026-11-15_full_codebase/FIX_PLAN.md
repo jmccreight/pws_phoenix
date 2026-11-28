@@ -379,6 +379,21 @@ come before the scripts per slice:
      report "cannot attribute the lines" of the STARFIT types to
      one test; that still holds (the report is per file, not per
      test).
+   - Slice 19, compared 2026-11-27 with both reports: 19.10 is
+     confirmed for atmosphere, snow, solar geometry and hydraulic
+     geometry. Two results beyond it, recorded under 19.10:
+     (a) the summer-to-winter changeover of canopy
+     (`prms_canopy.py:425-434`) is run by no regression test,
+     because `transp_on` in `test_data/drb_2yr/output` is 1.0 on
+     every day at every HRU (a probe of the answer files; all
+     three domains have `transp_beg == 1`, `transp_end == 13`);
+     canopy has 25 statements that only the units test runs, the
+     channel none. (b) A serial test now takes the `elif` of the
+     atmosphere's first-step block (`prms_atmosphere.py:824-829`).
+     For the fix phase: a canopy regression fed from
+     `drb_2yr/output_transp_frost`, where `transp_on` turns off and
+     on, would reach the block (that directory holds the full
+     set of answers, `hru_intcpstor.nc` among them).
    - Not yet done: the "no test reaches this" statements of the
      other slices (the code slices 1 to 14 and the test slices 19
      to 22), compared one by one with the new report and, for the

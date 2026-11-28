@@ -535,6 +535,58 @@ text (19.11).
     case of 12.1; they compare runs with each other, so a wrong
     value there still passes. Which lines they run is for the new
     coverage report (step 0b of `FIX_PLAN.md`, run 1).
+- At 055b38c, by the coverage runs of step 0b (compared 2026-11-27
+  with `coverage_serial_055b38c.txt`, the sum of both runs, and
+  `coverage_run1_055b38c.txt`, the serial tests without the units
+  tests):
+  - Confirmed line by line: `prms_atmosphere.py:433`, `:708`,
+    `:782`, `:857-859`; `prms_snow.py:1939`, `:1944`, `:2106` and
+    the rest of its row (33 missed, the same lines as at the review
+    after the shift); `prms_solar_geometry.py` (the same row);
+    `prms_hydraulic_geometry.py:204->206`.
+  - The first-step block of the atmosphere, corrected: a SERIAL
+    test now takes the `elif` (`:824-829` are run). Missed are
+    `:821` (`transp_check[ii] = 1`), the branch `825->817` and the
+    `else` (`:830-833`). The MPI files named above are not in this
+    report.
+  - Answer to 15.3 for this slice. `prms_channel.py`: 100% in run 1
+    alone, so the units test adds no line. `prms_groundwater.py`:
+    `:225` and `:309`, as known. `prms_canopy.py`: 25 statements are
+    run by the units test only, `:420`, `:425-434`, `:447`,
+    `:487-489`, `:500-506`, `:517-522`.
+  - New, and more than the finding says of canopy: the whole
+    summer-to-winter changeover (`prms_canopy.py:425-434`) is run by
+    no regression test. The finding's `426->450` is the false branch
+    of `if intcpstor > 0.0:` in THAT block (the text above calls it
+    winter-to-summer); in the sum of both runs it reads as one
+    missed branch because the units test runs the block.
+
+        if transp_on[ii] == _OFF and intcp_transp_on[ii] == _ACTIVE:
+            intcp_transp_on[ii] = _OFF
+            if intcpstor > 0.0:
+
+    The cause is the data, shown by a probe of the answer files
+    (2026-11-27, environment `pwpx2`):
+    `test_data/drb_2yr/output/transp_on.nc`, which
+    `tests/test_prms_canopy.py` feeds, is 1.0 on every one of 731
+    days at every one of 765 HRUs. The three domains have
+    `transp_beg == 1`, `transp_end == 13`, `transp_tmax == 1.0` on
+    every HRU. In `ucb_2yr/output` `transp_on` is 0 on 2.8% of the
+    values (0 on the first day at every HRU) and in
+    `fgr_ag_2yr/output_analysis` it is 1 on 23%; only
+    `drb_2yr/output_transp_frost` and `ucb_2yr/output_transp_frost`
+    turn it off and on within a year (55% and 33% on). Which test
+    feeds canopy from another directory than `drb_2yr/output` was
+    not read; none reaches `:425-434`, by the report.
+  - Also run by the units test alone in canopy: `:420` (bare soil
+    with water in the store), `:447` (winter-to-summer with
+    `cov <= 0`), `:487-489` (trace `netsnow` turned into rain, the
+    one place `pptmix` is edited: 19.5 says the edit does not fire
+    on drb, now shown), `:500-506` (evaporation of intercepted
+    snow), `:517-522` (`intcpevap * cov > potet`).
+  - The same data explain two atmosphere lines: with `transp_on`
+    never turned off in drb, the end of the tindex season
+    (`prms_atmosphere.py:857-859`) cannot run there.
 
 ### 19.11 Comments and docstrings that do not match the code, conventions, side effects
 
