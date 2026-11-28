@@ -527,6 +527,14 @@
   domain): the preferential reservoir is run by the units test alone,
   which compares the kernel with itself, and by no comparison with
   pywatershed's answers.
+  2026-11-27, by the coverage run of step 0b: confirmed. In
+  `coverage_serial_055b38c.txt` the raises (`prms_soilzone.py:194`,
+  `:1007`, `:1019`) are missed and the same branches are not taken
+  (`275->286`, `1315->1317`, `1371->1374`, `1391->1395`,
+  `1397->1411`, `1459->1467`, `1462->1467`, and the six of the
+  other kernel). The report without the units tests shows 73
+  statements that only the units tests run; no regression has a
+  swale. The detail is under 20.2 and 20.12.
 - Fix phase, runs that confirm before fixing: a one-HRU soil zone
   Model with `control["budget"] = "error"` and (a) supplied
   `pref_flow_stor` above `pref_flow_max` and no infiltration (9.1);

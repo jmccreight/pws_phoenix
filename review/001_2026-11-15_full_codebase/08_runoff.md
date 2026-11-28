@@ -647,6 +647,15 @@
   not LAND in a regression (8.7), or PRMSRunoffAg across an `ag_frac`
   change date (8.5). The Ag regressions take `net_rain` from GSFLOW
   files (8.1).
+  2026-11-27, by the coverage run of step 0b: confirmed. In
+  `coverage_serial_055b38c.txt` the closed half of the starting
+  volumes (`prms_runoff.py:1945`, `:2070`, `:2072`, `:2079`,
+  `:2082-2093`) and the raise `:1963` are missed, and the six
+  helper branches are still not taken, at the same numbers. The
+  report without the units tests (`coverage_run1_055b38c.txt`)
+  shows 109 statements of this file that only the units tests run,
+  and `:3027` is run by nothing. The detail is under 20.2 and
+  20.12.
 - Fix phase, runs that confirm before fixing: the full fgr_ag_2yr
   model from its control, comparing the sum of the canopy's
   `intcp_changeover` with what runoff receives (8.1); PRMSRunoffAg on

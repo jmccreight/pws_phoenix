@@ -440,8 +440,12 @@ come before the scripts per slice:
      node files have the old rows, number for number; `config.py`
      is at 61% (was 17%), and no serial test loads a yaml that
      names a process (`config.py:155-170`).
+   - Code slices 7 to 10, 2026-11-27: every statement confirmed;
+     nothing beyond what slices 19 and 20 recorded. The question of
+     10.4 ("by which test" the capped branch runs) is answered
+     under it: the units tests alone.
    - The eight test slices (15 to 22) are done. Not yet done: the
-     "no test reaches this" statements of the code slices 7 to
+     "no test reaches this" statements of the code slices 11 to
      14, compared one by one with the new report and, for the
      kernels, with `coverage_run1_055b38c.txt`.
 2. The mypy pre-commit hook (15.19, Q42).

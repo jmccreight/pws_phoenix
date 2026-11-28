@@ -634,6 +634,15 @@
   nan `seg_outflow` (7.9). `coverage_serial.txt:86` shows two canopy
   branches not taken (`426->450`, `461->476`) and `:90` one in
   hydraulic geometry (`202->204`, area at or below 1e-6).
+  2026-11-27, by the coverage run of step 0b: confirmed. In
+  `coverage_serial_055b38c.txt` the three branches are still not
+  taken (`prms_canopy.py:426->450`, `461->476`;
+  `prms_hydraulic_geometry.py:204->206`). The report without the
+  units tests (`coverage_run1_055b38c.txt`) adds what no regression
+  runs: the lake and inactive lines of groundwater (`:225`, `:309`;
+  7.1, 7.2) and 25 statements of canopy, the whole summer-to-winter
+  changeover among them (`prms_canopy.py:425-434`). The detail is
+  under 19.10.
 - Fix phase, runs that confirm before fixing (the `hru_type` counts
   for 7.1 and 7.2 are done, see the top): `pkwater_ante <
   2.23e-16` against `pk_ice_prev + freeh2o_prev < 2.23e-16` over the

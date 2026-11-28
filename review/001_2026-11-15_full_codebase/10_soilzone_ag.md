@@ -293,6 +293,11 @@
 - At 055b38c: still present at `prms_soilzone_ag.py:2128-2146`,
   `:2187`, `:2235-2236`. The line `coverage_serial.txt` lists as
   `:2063` is now `:2131`.
+- 2026-11-27, by the coverage run of step 0b: "by which test" is
+  answered. `:2131` is missed in `coverage_run1_055b38c.txt` (every
+  serial test but the units tests) and run in the sum, so the units
+  tests alone run the capped branch; no regression run does
+  (20.12).
 
 ### 10.5 Under MPI the iteration ends per rank, so `iter_count` (and, through 10.3 and 10.4, `sroff` and a capped HRU's state) depends on the decomposition
 
@@ -670,6 +675,13 @@
   with no unsatisfied ET). Which test runs `:2063` (10.4).
   `tests/test_prms_translate_ag_mpi.py` compares the last step only
   (10.5).
+  2026-11-27, by the coverage run of step 0b: confirmed. In
+  `coverage_serial_055b38c.txt` the raises (`:925`, `:940`, `:945`),
+  `:2241` and `2128->2119` are missed, and the three swale branches
+  are not taken (`1557->1561`, `1671->1678`, `1673->1678`). The
+  note to slice 15 above is confirmed too: the preferential-flow
+  lines (`:1423-1448`, `:1534-1546`) are run by the units tests
+  alone. The detail is under 20.2 and 20.12.
 - Fix phase, runs that confirm before fixing: (a) the coupled
   analysis model from `analysis.control`, serial, 370 days: compare
   `ag_soil_moist` and `slow_stor` at step 366 with the one-process
