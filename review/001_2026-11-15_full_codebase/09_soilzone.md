@@ -53,6 +53,12 @@
   old `:1136` on (both kernels, both `calculate` methods, the full
   class) add 26; the lines between are the two hooks. Result: 8
   still present as written, none fixed.
+- Confirmation run 2026-11-28 (step 0b of `FIX_PLAN.md`,
+  `confirm_09_soilzone.py`, env pwpx2): 9.1, 9.2, 9.3 and 9.6
+  confirmed; 9.4 not as written (no error: the infiltration is lost
+  and `cap_waterin` is nan); 9.5 confirmed in part (the nan stays in
+  the preferential store and what is summed from it). 9.7 and 9.8 are
+  reading. The dated line at the end of each finding has the detail.
 
 ## Findings
 
@@ -107,6 +113,16 @@
   `:1311-1316`. The ledger entry starts at `docs/MAINTENANCE.md:88`
   and its sentence "The mass budget stays closed" is at `:107-108`.
   Still no `check_initial_state` in the file.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_09_soilzone.py`, env pwpx2): confirmed. Five drb HRUs with
+  `sat_threshold` 2 and `pref_flow_den` 0.25 (`pref_flow_max` 0.5),
+  `pref_flow_infil_frac` 0, `pref_flow_stor` supplied as 1.5: at step
+  0 `dunnian_flow` is 1.0, the mass residual is 1.0 and `sroff` gains
+  1.0 on each HRU, while `pref_flow_stor` falls only by the interflow
+  (to 0.52 to 0.66). The residual is above 1e-10 on 2 days per HRU
+  (1.02 to 1.16 inches in all); the interflow then has the store below
+  the maximum. With `control["budget"] = "error"` the run stops at
+  step 0. Neither class has a `check_initial_state` of its own.
 
 ### 9.2 `soil_lower` is a restart variable that must be supplied with `soil_moist` and `soil_rechr`, and nothing checks that the three agree
 
@@ -155,6 +171,15 @@
   `:948-951` (the comment now names `init_state()`), the clamps in
   `init_state` at `:1127-1137`, `:1158`, `advance` at `:1182`,
   `:1438`, `:1482`; `prms_runoff.py:1435`.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_09_soilzone.py`, env pwpx2): confirmed. `soil_moist` and
+  `soil_rechr` supplied as half of their maxima and `soil_lower` as 0:
+  the build passes; after step 0 `soil_lower_prev` is the supplied 0;
+  the residual at step 0 equals `(soil_moist - soil_rechr -
+  soil_lower) * hru_frac_perv` to 1e-12 (0.0008 to 0.67 inches on the
+  five HRUs) and is at round-off from step 1; with `budget = "error"`
+  the run stops at step 0. Two of the three supplied raise at build.
+  Runoff's read of `soil_lower_prev` was not run.
 
 ### 9.3 On an HRU that is not LAND, two paths take water out of the capillary reservoir and put it in no store and no flux
 
@@ -235,6 +260,18 @@
   (`prms_translate/assemble.py:226-229`), so path 1 is not reached
   there. A file that supplies values is left alone (`:215-216`), so
   a positive value on such an HRU still reaches path 1.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_09_soilzone.py`, env pwpx2): confirmed, both paths, 731
+  days, `hru_type` of five drb HRUs set to swale, land, land, lake,
+  inactive. Path 2 (`pref_flow_infil_frac` 0): the residual equals
+  `soil_to_ssr` to 2.2e-16 on the lake (226 days, 80.96 inches) and on
+  the inactive HRU (200 days, 40.42 inches); the swale and the LAND
+  HRUs close. Path 1 (`pref_flow_infil_frac` 0.3): the residual equals
+  `infil_hru * 0.3` on the swale (336 days, 21.14 inches), and that
+  plus `soil_to_ssr` on the lake and the inactive HRU, to 5.6e-16;
+  `pref_flow_stor` stays 0; the LAND HRUs close (their `pref_flow_max`
+  is 0 too, and their `dunnianflw_pfr` is counted). With `budget =
+  "error"` the run stops at step 0.
 
 ### 9.4 `infil_hru / hru_frac_perv` divides by zero on an HRU with no pervious area
 
@@ -262,6 +299,24 @@
 - At 055b38c: still present at `prms_soilzone.py:1294`, `:161` (the
   same at `:1751`). `init_from_params()` has no check of
   `hru_frac_perv`.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_09_soilzone.py`, env pwpx2): NOT as written. An HRU with
+  `hru_frac_perv` exactly 0 (the full class with `hru_percent_imperv`
+  0.5 and `dprst_frac` 0.5; the NoDprst class with
+  `hru_percent_imperv` 1.0) builds and runs 731 days with NO error.
+  `cap_waterin` of that HRU is nan on every day, its storages and
+  fluxes stay finite, and its mass residual equals `infil_hru` exactly
+  on every day (70.46 inches in all): the infiltration enters no
+  store. With `budget = "error"` the run stops at step 0 on the
+  budget, not on a division. The reason, run in the same script with
+  numba 0.68.1: a division by zero written in the body of a
+  `numba.prange` loop of a `parallel=True` function gives inf or nan
+  and no error; the same division in an njit function called from that
+  loop gives the `SystemError` of 8.6; in a function without
+  `parallel` it gives `ZeroDivisionError`. The line `:1294` is in the
+  loop body. The line `:161` is in `compute_soilmoist`, a called
+  function, and was not reached. So the hazard is a silent loss, not a
+  stop.
 
 ### 9.5 The test on `pref_flow_infil_frac` is `!= 0.0` where pywatershed has `> zero`; `_pref_flow_flag` is computed and passed and never read
 
@@ -305,6 +360,16 @@
   `:558-563`, `:1049-1051`, `:1261`, `:1567`, `:1719`; `:1437`,
   `:1894`. The check that lets nan through is at `:1005-1006`, in
   `init_from_params()`.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_09_soilzone.py`, env pwpx2): confirmed in part. A negative
+  `pref_flow_infil_frac` raises at build. A nan on one HRU builds, and
+  that HRU has nan in `pref_flow_stor`, `ssres_stor`, `soil_moist_tot`
+  and the mass residual on all 731 days, and in `pref_flow_infil`,
+  `cap_waterin`, `ssres_in`, `dunnian_flow` and `sroff` on the 336
+  days with infiltration. NOT as written: `soil_moist`, `soil_rechr`,
+  `slow_stor`, `ssres_flow`, `soil_to_gw`, `hru_actet`, `recharge` and
+  `pref_flow_in` are never nan. The other HRUs are not touched.
+  pywatershed's `> zero` test was not run.
 
 ### 9.6 `hru_frac_perv` is written by runoff's `initialize()` and again by the soil zone's; the later one wins, and a mixed pair of variants gives no error
 
@@ -363,6 +428,17 @@
   now write the field in `init_from_params()`. PRMSRunoffAg, where
   the field is a per-step variable since aaa8862, belongs to slice
   10.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_09_soilzone.py`, env pwpx2): confirmed. PRMSRunoff with
+  PRMSSoilzoneNoDprst, built by hand on HRUs with depressions: the
+  build passes, and `hru_frac_perv` is `[0.9917, 0.9946, 0.9799]`
+  where runoff's own `hru_perv / hru_area` is `[0.9670, 0.8059,
+  0.9734]`. New detail: with `control["budget"] = "error"` runoff's
+  mass budget raises at step 0 on those three HRUs, so the mixed pair
+  is silent only without the budget check. With PRMSSoilzone the two
+  agree. On an INACTIVE HRU with the full pair, `hru_frac_perv` is
+  0.991704 with runoff first in `process_dict` and 0.967049 with the
+  soil zone first; both orders build.
 
 ### 9.7 The module docstring lists as "Deliberately NOT ported" things the file and its sibling have
 

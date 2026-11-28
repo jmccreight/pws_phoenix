@@ -567,6 +567,19 @@ the result is a dated line under each finding):
   `ZeroDivisionError` (kernels compiled `parallel=True`); the same
   must hold for every hru kernel. None needs MPI. No finding is
   refuted.
+- Slice 9 (`confirm_09_soilzone.py`, run 2026-11-28): 9.1, 9.2, 9.3
+  (both paths) and 9.6 confirmed. 9.4 is NOT as written: a zero
+  `hru_frac_perv` gives no error; the HRU's infiltration is lost on
+  every day (residual equal to `infil_hru`) and `cap_waterin` is nan.
+  This changes what was noted under slice 8: a division by zero in the
+  BODY of a `prange` loop gives inf or nan silently; only one in an
+  njit function called from the loop gives the `SystemError` of 8.6
+  (shown in the script). 9.5 in part: the nan reaches
+  `pref_flow_stor`, `ssres_stor`, `soil_moist_tot`, `dunnian_flow` and
+  `sroff`, not `soil_moist`. New in 9.6: the mixed pair fails runoff's
+  budget at step 0 under `budget = "error"`. Not run: 9.7, 9.8
+  (reading), pywatershed's side of 9.5, runoff's read in 9.2. None
+  needs MPI.
 - Still to write: ONE script for the cases that need MPI, run under
   `mpirun` in env pwpx_mpi2 with a time limit (2.5, 3.7 and 3.8 are
   hangs): 1.7, 2.5, 2.12, 3.6, 3.7, 3.9, 3.10, 3.13, 3.14, 3.19,
