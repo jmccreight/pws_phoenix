@@ -409,9 +409,16 @@ come before the scripts per slice:
      other than by convergence. These account for most of the 243
      statements of runoff and the two soil zones that only the units
      tests run.
+   - Slice 21, 2026-11-27: 21.2, 21.3 and 21.8 are confirmed. The
+     rows of `prms_stream_shade.py` and `prms_stream_temp.py` are
+     the old rows, number for number after the line shifts: the test
+     files new since the review reach nothing more in the
+     stream-temperature group. Named for the first time:
+     `prms_stream_temp.py:834-841` (the block under
+     `if track_energy_fluxes:`) is run by no test.
    - Not yet done: the "no test reaches this" statements of the
-     other slices (the code slices 1 to 14 and the test slices 21
-     and 22), compared one by one with the new report and, for the
+     other slices (the code slices 1 to 14 and the test slice
+     22), compared one by one with the new report and, for the
      kernels, with `coverage_run1_055b38c.txt`.
 2. The mypy pre-commit hook (15.19, Q42).
 

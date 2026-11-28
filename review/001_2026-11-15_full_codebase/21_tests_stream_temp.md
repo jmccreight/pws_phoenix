@@ -286,6 +286,12 @@ hang (21.7), untested guards (21.8) and the text (21.9).
   `_update_running_avg_temp`), and every test of the slice is still
   drb_2yr, so "never executed" rests on `coverage_serial.txt` as it
   was; the new coverage report of step 0b would confirm it.
+- 2026-11-27, by the coverage run of step 0b
+  (`coverage_serial_055b38c.txt`): confirmed. Every line named is
+  still missed: `prms_stream_temp.py:787-788`, `:795-796`,
+  `:807-808` (the three no-flow exits), `:461`, `:517`, `:626`,
+  `:782-783`, `:1841`, `:539`, `:567`. The twenty test files that
+  are new since the review run none of them.
 
 ### 21.3 `test_tabulated_shade_is_exact` has the split shade functions on both sides, on four days of the year; the split and the rewritten `_rprnvg` are compared with nothing but PRMS at 5e-3, on the branches drb takes
 
@@ -370,6 +376,14 @@ hang (21.7), untested guards (21.8) and the text (21.9).
   still run `_shday_statics` and `_shday_from_statics`, on the same
   four days, and the calls are still written by hand in the test.
   The line numbers of `coverage_serial.txt:95` hold.
+- 2026-11-27, by the coverage run of step 0b: confirmed. The row
+  of `prms_stream_shade.py` in `coverage_serial_055b38c.txt` is the
+  same as in `coverage_serial.txt:95`, number for number (46
+  statements missed, 81%). The row also holds lines the list above
+  does not name: `:193`, `:390` (`coso == 0.0`, a latitude of 90
+  degrees), `:210`, `:212`, `:258`, `:260` (the clamps of `temp` to
+  1.0 and -1.0), `:242` (`total_shade < 0.0`), and the branches
+  `547->570`, `622->681`.
 
 ### 21.4 The full chain allows 0.5% of segment-days outside 5e-3 for all six variables, by any amount; three of the six measure exactly zero
 
@@ -615,6 +629,16 @@ hang (21.7), untested guards (21.8) and the text (21.9).
   files, and for "too small" in all of `tests/`, finds no test of
   a raise. The last item holds: no new test has a domain other
   than drb_2yr for stream temperature.
+- 2026-11-27, by the coverage run of step 0b: confirmed. The row
+  of `prms_stream_temp.py` in `coverage_serial_055b38c.txt` is the
+  row quoted above with every number moved as the re-check worked
+  out (49 statements missed, now 90% of 636), and
+  `prms_atmosphere.py:708` is missed. There is no units test of
+  these kernels, so `coverage_run1_055b38c.txt` has the same two
+  rows. In the row and not discussed above: `:834-841`, the block
+  under `if track_energy_fluxes:`, is run by no test; `1248->1264`
+  and `1781->1812`, `:1796` (two searches that never end by their
+  limit or at segment 0).
 
 ### 21.9 Comments and docstrings that do not match the code, conventions, side effects
 
