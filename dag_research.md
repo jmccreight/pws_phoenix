@@ -79,7 +79,8 @@ drb and ucb at 1 to 32).
 The gain stops near 32 ranks: by then the main stem on rank 0 and the
 gather of the output array are most of the step.
 
-These numbers are from three scripts in `scratch/` (section 12), not
+These numbers are from three scripts in `experiments/dag_channel/`
+(section 12), not
 from the package. A first version of the same cut IN the package,
 `PRMSChannelMPI` under `ModelMPI`, is section 13: it gives the
 reference's answers bit for bit on drb, ucb and CONUS. On CONUS at 16
@@ -144,7 +145,8 @@ pywatershed's construction exactly, and it constrains the cut
 
 ## 4. Bounds from the network alone
 
-`scratch/network_speedup_bound.py` counts every segment as one unit of
+`experiments/dag_channel/network_speedup_bound.py` counts every segment
+as one unit of
 work and counts starting a thread or sending a message as free. Three
 ways to divide the work over P workers:
 
@@ -204,7 +206,8 @@ not numba threads on rank 0.
 
 ## 6. The cut
 
-The rule of Mizukami et al. 2021, as `scratch/channel_subtree_timing.py`
+The rule of Mizukami et al. 2021, as
+`experiments/dag_channel/channel_subtree_timing.py`
 `partition` applies it for N blocks:
 
 1. `size[j]` = the count of segments upstream of and including `j`.
@@ -238,7 +241,8 @@ at 16 blocks, bit for bit.
 
 The main stem needs, each hour, the outflow of every subtree outlet
 that drains into it. `calculate_block` in
-`scratch/channel_subtree_timing.py` is `PRMSChannel._calculate` with
+`experiments/dag_channel/channel_subtree_timing.py` is
+`PRMSChannel._calculate` with
 three added places:
 
 ```python
@@ -343,7 +347,8 @@ ms at 16, 0.276 to 0.390 at 64.
 
 ### 8.3 Under MPI, with the messages
 
-`scratch/channel_subtree_mpi.py`: rank r runs block r; one `Gatherv`
+`experiments/dag_channel/channel_subtree_mpi.py`: rank r runs block r;
+one `Gatherv`
 puts every rank's `outflow_sent` into rank 0's `outflow_given` (no
 copy on rank 0); rank 0 runs the main stem; one `Gatherv` per output
 array, which rank 0 then puts into the whole network's order. CONUS,
@@ -383,7 +388,8 @@ rank 0's medians in ms per step:
 
 ## 9. Literature
 
-The PDFs are in `scratch/papers/` (untracked; the publishers refuse
+The PDFs are in `experiments/dag_channel/papers/` (untracked; the
+publishers refuse
 automated fetches, JLM downloaded them).
 
 - **Mizukami et al. 2021**, JAMES, doi 10.1029/2020MS002434
@@ -451,16 +457,16 @@ any answer ("Do this before breaking the DAG"; its experiments 1 and
 
 ## 12. How to run the scripts
 
-All three are in `scratch/`, which is not tracked. Each script's
+All three are in `experiments/dag_channel/`. Each script's
 docstring is its manual. From the repo root, with `/tmp/dag_channel`
 made first:
 
 ```
-python scratch/network_speedup_bound.py test_data/drb_2yr/parameters_dis_seg.nc --widths
-python scratch/channel_subtree_timing.py save <translation yaml or PRMS control file> /tmp/dag_channel/drb_2yr.npz
-python scratch/channel_subtree_timing.py verify /tmp/dag_channel/drb_2yr.npz --blocks 8
-python scratch/channel_subtree_timing.py campaign /tmp/dag_channel/drb_2yr.npz --local --copy
-mpirun -n 8 python scratch/channel_subtree_mpi.py /tmp/dag_channel/drb_2yr.npz
+python experiments/dag_channel/network_speedup_bound.py test_data/drb_2yr/parameters_dis_seg.nc --widths
+python experiments/dag_channel/channel_subtree_timing.py save <translation yaml or PRMS control file> /tmp/dag_channel/drb_2yr.npz
+python experiments/dag_channel/channel_subtree_timing.py verify /tmp/dag_channel/drb_2yr.npz --blocks 8
+python experiments/dag_channel/channel_subtree_timing.py campaign /tmp/dag_channel/drb_2yr.npz --local --copy
+mpirun -n 8 python experiments/dag_channel/channel_subtree_mpi.py /tmp/dag_channel/drb_2yr.npz
 ```
 
 On Hovenweep, inside an `salloc` allocation (`campaign` calls `srun`
@@ -504,7 +510,7 @@ divided channel is used only when the caller names its class.
 | `tests/test_prms_channel_blocks.py` (new, serial)   | the cut, the kernel, the order of the adds, the build's raises                                                    |
 | `tests/test_prms_channel_divided_mpi.py` (new, MPI) | the class under `ModelMPI` against `PRMSChannel` on rank 0                                                        |
 | `tests/test_benchmark_coverage.py`                  | `PRMSChannelMPI` listed as not benchmarked                                                                        |
-| `scratch/conus_mpi_output_run.py`                   | `--channel-divided`, `--same-store A B`                                                                           |
+| `experiments/conus_mpi/conus_mpi_output_run.py`                   | `--channel-divided`, `--same-store A B`                                                                           |
 
 How it is asked for:
 
@@ -699,7 +705,8 @@ All on LaNueva, environment `pwpx_mpi`.
   rank 0 for the zarr output of every step, every segment-grid
   variable after `run()`, the restart file, and a warm-started
   second period.
-- ucb_2yr (1,942 segments) through `scratch/conus_mpi_output_run.py`,
+- ucb_2yr (1,942 segments) through
+  `experiments/conus_mpi/conus_mpi_output_run.py`,
   the control file's four segment output variables: 366 days at 4
   ranks, 60 days at 1 rank (one block, no main stem) and at 12 ranks
   (main stem 119 segments, given 100 outlets). `--same-store` prints
@@ -742,7 +749,8 @@ from the start of the record, window depth 183, the whole model
 
 **The pieces of the step.** The same four runs again on Nov 27, 2026
 (one allocation, in the order of the columns), with `--time-pieces`:
-`scratch/conus_mpi_output_run.py` then times each call `ModelMPI.run`
+`experiments/conus_mpi/conus_mpi_output_run.py` then times each call
+`ModelMPI.run`
 makes at a step, on every rank. ms per step, rank 0 / the median of
 the 16 ranks (for a row of several calls, the sum of their medians):
 
@@ -808,7 +816,8 @@ The divided channel's `calculate` on rank 0, without output / with:
   variables, 10.44 GB.
 
 **Rank 0's zarr write, alone** (Nov 28, 2026).
-`scratch/segment_output_timing.py` does what `data_io.Output` does
+`experiments/dag_channel/segment_output_timing.py` does what
+`data_io.Output` does
 (a row per variable copied at each step, the full buffer written as a
 region) on pywatershed's ucb_2yr answers for the same three
 variables, set side by side 30 times, each copy times its own factor:
@@ -841,11 +850,12 @@ has, the second of two repeats:
 - **Done, JLM's decision, Nov 28, 2026:**
   `control["output_serial_zarr_compressor"]`, `"lz4"` by default
   (`"zstd"` or `None` otherwise), in `Model` and in `ModelMPI`. The
-  CONUS step with output is not timed again with it; these numbers
-  give about 5 ms less of its 42.72 ms.
+  CONUS step with output, timed again with it, is below ("With
+  output, one year and the whole record").
 
 **The messages of the three `MapMPI.apply`, alone** (Nov 28, 2026).
-`scratch/map_message_timing.py`, no model: on each of 16 ranks a
+`experiments/dag_channel/map_message_timing.py`, no model: on each of
+16 ranks a
 partial product on 58,489 segments for each of three Maps, nonzero on
 3,664 to 4,020 of them; a segment's owner drawn at random. Hovenweep,
 ms per step for the three Maps, two runs:
@@ -871,40 +881,117 @@ ms per step for the three Maps, two runs:
 - LaNueva's MPICH 5.0.2 (`ch4:ofi`) cannot time this: an `Allreduce`
   of 1,000 values takes 12 ms at 8 ranks (0.44 ms for 58,489 at 4).
 
-The commands, with the scripts copied to
-`domains_pws_phoenix/scratch/` and the package pulled:
+**More ranks, and the cap** (Nov 28, 2026, Hovenweep, one node, no
+output, 366 days, `--time-pieces`). ms per step: the median of the
+ranks (for a row of several calls, the sum of their medians), the
+channel's rows on rank 0.
+
+|                                         | 16 ranks | 32    | 64    | 64, 32 blocks |
+| --------------------------------------- | -------- | ----- | ----- | ------------- |
+| `run()`                                 | 13.52    | 13.23 | 14.81 | 17.11         |
+| the 6 hru `calculate`                   | 5.45     | 3.96  | 2.24  | 2.34          |
+| the 3 `MapMPI.apply`                    | 3.75     | 5.76  | 6.43  | 6.54          |
+| of them: the second, alone              | 1.11     | 1.69  | 1.63  | 1.64          |
+| `prms_channel.calculate`, rank 0        | 1.98     | 1.65  | 1.78  | 1.86          |
+| of it: the block's kernel               | 1.44     | 0.75  | 0.39  | 0.86          |
+| of it: the main stem's kernel           | 0.25     | 0.48  | 0.82  | 0.41          |
+| of it: the outlets' `Gatherv`, the rest | 0.15     | 0.23  | 0.38  | 0.43          |
+| the rest of `run()`                     | 2.37     | 2.31  | 5.40  | 7.02          |
+| build, s                                | 57       | 126   | 428   | 368           |
+| peak memory, the ranks summed, GB       | 124      | 247   | 494   | 491           |
+
+- **The step does not get shorter with more ranks.** The hru kernels
+  do (5.45 to 2.24 ms); the three `apply` grow by more from 16 to 32.
+- **A `MapMPI.apply` costs 1.1 ms at 16 ranks and 1.6 to 1.7 at 32
+  and 64.** The second and the third hold no wait (the ranks meet in
+  the first) and take the same time on every rank. The script above
+  gave 0.5 ms each at 16 ranks: the difference is in the `Allreduce`
+  inside the model, cause not found. At 32 and 64 ranks the three
+  are the largest piece of the step.
+- **The channel is 2 ms or less at every count.** A block's kernel
+  scales with its size; the main stem and the outlets' message grow.
+  Against the 29.85 ms of rank 0 alone: 15.1, 18.1 and 16.8 times.
+  The rule of section 13.6 (`nsegment` over the largest block, the
+  main stem and its outlets) gives 14.0, 20.7 and 21.2: a main stem
+  segment costs about twice a block's.
+- **The cap gains nothing:** 64 ranks with `n_blocks_max = 32` take
+  1.86 ms against 1.78. The main stem's kernel halves, and the block
+  of 1,811 segments takes 0.86 to 1.09 ms over the ranks where it
+  takes 0.73 to 0.77 at 32 ranks. The default stays `None`.
+- **Every rank peaks at 7.7 GB whatever the rank count:**
+  `mpi_model_from_translation` assembles the whole domain on each
+  rank. The 64-rank runs hold 494 GB and are not repeatable to
+  better than 2 ms (the rest of `run()`, 5.40 and 7.02). At 128 ranks
+  the build stops (`ArrayMemoryError` in `compute_soltabs`).
+
+**With output, one year and the whole record** (Nov 28, 2026, 16
+ranks, the channel divided, lz4; the whole record is 17,167 days).
+
+|                                                | one year           | whole record       | whole record, no output |
+| ---------------------------------------------- | ------------------ | ------------------ | ----------------------- |
+| build, s                                       | 71                 | 363                | 65                      |
+| run, s                                         | 15                 | 1,097              | 227                     |
+| ms per step                                    | 40.89              | 63.88              | 13.20                   |
+| rank 0's collect of the segment output         | 3.01               | 3.27               |                         |
+| the rest of `run()`, rank 0 / median / largest | 21.1 / 23.9 / 25.5 | 24.6 / 30.1 / 47.7 | 1.5 / 1.4 / 1.5         |
+| the first `apply`, median (holds the wait)     | 6.10               | 23.03              | 2.29                    |
+| hru NetCDF / segment zarr, GB                  | 10.44 / 0.47       | 490.43 / 22.06     |                         |
+
+- **lz4 in the model:** rank 0's collect is 3.0 ms where it was 8.86
+  (Nov 27), but the one-year step only 40.89 where it was 42.72: the
+  other ranks' rest of `run()` now sets the pace and rank 0 waits
+  for them.
+- **The whole record takes 24.5 minutes with output and 5 without.**
+  On Nov 24, the channel on rank 0 and zstd: 40m40s.
+- **80% of the run with output is output.** Creating the NetCDF file
+  takes 298 s of the build; it is not filled at creation
+  (`get_fill_value()` is `None`) and holds about 46,600 chunks of one
+  window by one rank's block. The writes take 870 s of the run, 50.7
+  ms per step: 0.56 GB/s, against 1.04 over one year.
+- **One rank, or a few, is slower in the writes** (47.7 ms against a
+  median of 30.1) and the others wait for it. Which rank is not known.
+- **The reads cost nothing more over the whole record** (13.20 ms
+  per step without output, against 13.52 for the first year).
+
+The commands, with the package pulled (`REPO` is the pws_phoenix
+clone; the `.sbatch` file needs `DOMAINS` exported):
 
 ```
-DOMAINS=<the domains_pws_phoenix directory on Hovenweep>
+export DOMAINS=<the domains_pws_phoenix directory on Hovenweep>
+REPO=<the pws_phoenix clone>
 OUT=${DOMAINS}/conus_gf_v1.1_gridmet/output_mpi_divided
-DAYS=366 OUT=${OUT} EXTRA="--no-output" bash ${DOMAINS}/scratch/conus_mpi_output_run.sbatch
-DAYS=366 OUT=${OUT} EXTRA="--no-output --channel-divided" bash ${DOMAINS}/scratch/conus_mpi_output_run.sbatch
-DAYS=366 OUT=${OUT} bash ${DOMAINS}/scratch/conus_mpi_output_run.sbatch
-DAYS=366 OUT=${OUT} EXTRA="--channel-divided" bash ${DOMAINS}/scratch/conus_mpi_output_run.sbatch
-srun -n 1 -c 1 --mem=0 python ${DOMAINS}/scratch/conus_mpi_output_run.py --same-store ${OUT}/segment_n16_d366_w183.zarr ${OUT}/segment_n16_d366_w183_divided.zarr
+DAYS=366 OUT=${OUT} EXTRA="--no-output" bash ${REPO}/experiments/conus_mpi/conus_mpi_output_run.sbatch
+DAYS=366 OUT=${OUT} EXTRA="--no-output --channel-divided" bash ${REPO}/experiments/conus_mpi/conus_mpi_output_run.sbatch
+DAYS=366 OUT=${OUT} bash ${REPO}/experiments/conus_mpi/conus_mpi_output_run.sbatch
+DAYS=366 OUT=${OUT} EXTRA="--channel-divided" bash ${REPO}/experiments/conus_mpi/conus_mpi_output_run.sbatch
+srun -n 1 -c 1 --mem=0 python ${REPO}/experiments/conus_mpi/conus_mpi_output_run.py --same-store ${OUT}/segment_n16_d366_w183.zarr ${OUT}/segment_n16_d366_w183_divided.zarr
 ```
 
 (inside an `salloc` allocation with `pwpx_mpi` active; the last line
 is under `srun` because the script imports mpi4py.) For the pieces,
 add `--time-pieces` to each `EXTRA`, and `--tag pieces` to the two
-runs with output when their stores exist. The two scripts of Nov 28,
-with `REPO` the pws_phoenix clone (its `test_data` populated):
+runs with output when their stores exist. The two scripts of Nov 28
+(the clone's `test_data` populated):
 
 ```
-srun -n 16 -c 1 --mem=0 python ${DOMAINS}/scratch/map_message_timing.py
-srun -n 1 -c 1 --mem=0 python ${DOMAINS}/scratch/segment_output_timing.py ${REPO}/test_data/ucb_2yr/output ${OUT}
+srun -n 16 -c 1 --mem=0 python ${REPO}/experiments/dag_channel/map_message_timing.py
+srun -n 1 -c 1 --mem=0 python ${REPO}/experiments/dag_channel/segment_output_timing.py ${REPO}/test_data/ucb_2yr/output ${OUT}
 ```
 
 ### 13.6 Not done, and to decide
 
-- **What is left of the step, by size** (section 13.5, 16 ranks).
-  With output: the NetCDF write of the hru variables (18 ms), rank
-  0's zarr collect that every rank waits for (8.9 ms with zstd; lz4
-  is the default since Nov 28, 2026, 4.7 ms in the script where zstd
-  is 10.5), the
-  gather of the output names (2.7 ms). Without: the hru kernels (5.5 ms) and
-  the three `MapMPI.apply` (3.2 to 3.7 ms). None of these is the
-  channel's kernel.
+- **What is left, by size** (section 13.5, Nov 28, 2026). With
+  output, the NetCDF write of the hru variables through mpixarray:
+  80% of the whole record at 16 ranks (298 s to create the file, 50.7
+  ms per step to write it, one rank slower than the others). After it,
+  rank 0's zarr collect (3.0 to 3.3 ms with lz4) and the gather of
+  the output names (2.6 to 2.7 ms). Without output: the hru kernels
+  at 16 ranks (5.5 ms), the three `MapMPI.apply` at 32 and more (5.8
+  to 6.5 ms). None of these is the channel's kernel.
+- **The build holds the whole domain on every rank** (7.7 GB at any
+  rank count): 128 ranks cannot be built on one node, and the 64-rank
+  timings are not repeatable. A build in which a rank holds only its
+  block is not designed.
 - **The gather at each step** costs more than a block's kernel
   (2.72 against 1.5 ms). Not timed apart: the receive and the
   reordering on rank 0. A gather per window (section 13.2) would
@@ -925,7 +1012,9 @@ srun -n 1 -c 1 --mem=0 python ${DOMAINS}/scratch/segment_output_timing.py ${REPO
   three `apply` are 3.2 to 3.7 ms of the 13.59 ms divided step on
   CONUS (section 13.5), more than the channel. Timed alone on Nov
   28, 2026 (section 13.5): sending each rank only its rows saves
-  about 1 ms. Left as it is, JLM's decision.
+  about 1 ms. Left as it is, JLM's decision, made before the runs at
+  32 and 64 ranks: there the three cost 5.8 to 6.5 ms, the largest
+  piece of the step, and the decision is to be taken again.
 - **The balance of the blocks** counts each segment as one unit, as
   the scripts do. Section 8.1 found the slowest block within 7% of
   the typical one on CONUS.
@@ -935,18 +1024,21 @@ srun -n 1 -c 1 --mem=0 python ${DOMAINS}/scratch/segment_output_timing.py ${REPO
   than ranks: the first ranks route a block each and the others hold
   a block without segments, so the hru grid can have 128 ranks and
   the channel 32 blocks. `conus_mpi_output_run.py --channel-blocks K`
-  sets it. Not timed yet at any count, and its default waits for
-  that.
+  sets it. Timed once (section 13.5): 64 ranks with 32 blocks gain
+  nothing over 64 blocks, so the default stays `None`. 128 ranks
+  cannot be built yet (the bullet on the build above).
 - **A rule for the number of blocks, from the network alone** (JLM's
   question, Nov 28, 2026; not built). The rows one step makes a rank
   wait for are the largest block, then the main stem with the
   outlets it is given. `nsegment` over that sum is 14.0 at 16 blocks
   (3,652 + 291 + 249) and 21.2 at 64 (about 913 + 962 + 884, the
   largest block taken from the bound of section 8.1); the scripts
-  under MPI measured 14.6 and 21.9 times (section 8.3). If the
-  128-rank runs agree, the pre-process can tabulate the sum by block
-  count and the build can take the count with the smallest sum that
-  the ranks allow.
+  under MPI measured 14.6 and 21.9 times (section 8.3). In the model
+  (section 13.5) the channel is 15.1, 18.1 and 16.8 times faster at
+  16, 32 and 64 blocks, where the rule gives 14.0, 20.7 and 21.2: it
+  ranks 32 and 64 as equal and the model finds them within 0.13 ms.
+  Not built: on CONUS the block count changes the step by 0.3 ms at
+  most.
 - **The cut is recomputed at every build** by python loops over the
   segments (`subtree_blocks`): not timed by itself; the CONUS build
   is not slower with it (section 13.5).

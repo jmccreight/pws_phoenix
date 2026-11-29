@@ -18,6 +18,10 @@ examples_from_pws/[0-9][0-9]_*/
 machine_probes/logs/
 machine_probes/layouts/
 
+# experiments: the papers are the publishers' copies (see
+# experiments/README.md)
+experiments/*/papers/
+
 # downloaded example data (pws_phoenix.utils.addtl_domain_files)
 pws_phoenix/data/
 
