@@ -110,6 +110,17 @@
     15.11); 15.19 needs a run and was not re-checked. Added
     2026-11-24: the run is made (step 0b, run 2). 15.19 has a part
     fixed, which makes 3 with a part fixed or changed.
+- Confirmation run 2026-11-28 (step 0b of `FIX_PLAN.md`,
+  `confirm_15_tests_harness.py`, env pwpx2; one probe again in env
+  pwpx_mpi2, with no `mpirun`): the dated line at the end of each
+  finding gives the result. The probes of the kernel harness pass
+  small functions written in the script as `func=`. Confirmed: 15.1,
+  15.2, 15.4 to 15.11, 15.15, 15.17, 15.18. Confirmed with a part of
+  the text not met: 15.16 (366 days raise nothing), and in 15.5 six
+  marked lines lack a reason, not five. Not shown on drb_2yr: item 1
+  of 15.20 (no value differs). Not probed: 15.3, 15.12, 15.19 (run
+  earlier in step 0b), 15.13 (a hang: the MPI script), 15.14 and items
+  2 to 5 of 15.20 (reading).
 
 ## Findings
 
@@ -150,6 +161,13 @@
   with `_areas` (`:1180`, in the new `test_runoff_ag_areas_units`)
   and `_post` (`:1197`). The quoted assert
   `out["ag_area"][1] == 20.0` is at `:1182`.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_15_tests_harness.py`, env pwpx2): confirmed. In a run of
+  `tests/test_kernel_units.py` (88 cases pass) `run_compiled` is
+  called 40 times. Without `func=` it runs a numba Dispatcher (10
+  class and kernel pairs). With `func=` it never does: it runs the
+  Python body of the eight njit kernels named above and of the one
+  plain function, `muskingum_mann_coefficients`.
 
 ### 15.2 A kernel's return values are thrown away by both runs
 
@@ -183,6 +201,12 @@
   (`return n_transp`), `:2147`, `:2217-2241`
   (`if not add_estimated_irrigation:` at `:2235`,
   `if n_transp == 0:` at `:2238`).
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_15_tests_harness.py`, env pwpx2): confirmed with a
+  function written for the probe. Its return value is `(True, 4.0)` in
+  the plain run and `(False, 4.0 inch ** 2)` in the Quantity run; the
+  check passes and returns only the dict of arrays. The two ObsET
+  kernels themselves were not run.
 
 ### 15.3 A units test compares a kernel with itself, and `coverage_serial.txt` counts the lines only it runs as covered
 
@@ -282,6 +306,12 @@
   `tests/`); `pws_phoenix/hydrology/prms_canopy.py:541-571`;
   `pws_phoenix/hydrology/prms_soilzone_ag.py:1808-1819`,
   `:2221-2233`.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_15_tests_harness.py`, env pwpx2): confirmed. With
+  `calculate` of the 17 registered Process classes replaced by a
+  function that raises, all 88 cases of `tests/test_kernel_units.py`
+  pass: no units test calls a `calculate()`. A swap in an argument
+  list was not made (that would edit the package).
 
 ### 15.5 A line marked `# units-test: unreachable` is exempted without a check that it did not run
 
@@ -314,6 +344,15 @@
   `:272-286`. The same seven lines carry the marker: the five in
   `pws_phoenix/hydrology/prms_runoff.py` hold;
   `pws_phoenix/hydrology/prms_soilzone.py:194`, `:195`.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_15_tests_harness.py`, env pwpx2): confirmed with a
+  function written for the probe: a line that carries the marker and
+  is recorded as executed in the Quantity run passes the check. The
+  control (a line that never runs, no marker) raises `AssertionError:
+  lines never executed under pint`. One difference from the text: of
+  the seven marked lines ONE has a `(` after the marker on its line
+  (`prms_soilzone.py:194`, `(raises)`), so six have no reason on the
+  line, not five.
 
 ### 15.6 The harness requires every statement to run, not every branch (known before the start)
 
@@ -338,6 +377,13 @@
 - Outcome: open
 - At 055b38c: still present at `tests/kernel_units.py:23-30`;
   `tests/test_kernel_units.py:853-854`.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_15_tests_harness.py`, env pwpx2): confirmed with a
+  function written for the probe (`value = 0.0`, replaced inside an
+  `if`, then written to an inches array). A fixture where every
+  element enters the `if` runs every statement and passes. With one
+  element that skips the `if`: `DimensionalityError: Cannot convert
+  from '0.0' to 'inch'`.
 
 ### 15.7 For a field declared `fraction` or `none` the Quantity run checks much less, and no tested kernel has an absolute temperature
 
@@ -375,6 +421,15 @@
   `tests/kernel_units.py:105-110`. The two keys are on 70 lines of
   the six tested modules (69 at the review; grep, counted the same
   way). No tested module declares `degF` or `degC` (grep).
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_15_tests_harness.py`, env pwpx2): confirmed with a
+  function written for the probe, which assigns a bare `0.5`, adds a
+  bare `1.0` and compares with a bare `0.25`. Its two arrays declared
+  `inches`: `DimensionalityError`. Declared `fraction` and `fraction`,
+  `none` and `fraction`, `radians` and `fraction`: the check passes
+  each time. The six tested modules hold `units="fraction"` 63 times
+  and `units="none"` 7 times, and neither `units="degF"` nor
+  `units="degC"`. The case of an absolute temperature was not run.
 
 ### 15.8 No kernel units test for snow, atmosphere, the stream-temperature group, the FlowGraph node types, or hydraulic geometry (known before the start)
 
@@ -416,6 +471,14 @@
   `pws_phoenix/hydrology/prms_hydraulic_geometry.py:195-199`;
   `pws_phoenix/budget.py:56-67` holds. The only kernel that gained a
   units test since the review is `PRMSRunoffAg._areas` (15.1).
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_15_tests_harness.py`, env pwpx2): confirmed. Of the 20
+  registered Process classes with an njit `_calculate`,
+  `tests/test_kernel_units.py` names 11 and does not name 9:
+  `PRMSSnow`, the four atmosphere classes, the two hydraulic geometry
+  classes, `Upper`, `Lower`. The four stream-temperature classes and
+  `FlowGraphBase` have no Dispatcher named `_calculate` and are not
+  named in the file either.
 
 ### 15.9 The composed FlowGraph class does not store its kernel, and the kernel's arguments are not fields (known before the start)
 
@@ -442,6 +505,12 @@
 - Outcome: open
 - At 055b38c: still present at `pws_phoenix/flow_graph.py:474`,
   `:524`, `:526-547`; `tests/kernel_units.py:124-133`.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_15_tests_harness.py`, env pwpx2): confirmed. A class
+  composed by `make_flow_graph` has no attribute that is a numba
+  Dispatcher, on it or its bases, and no `_calculate`;
+  `kernel_arg_names(cls)` raises `AttributeError`. The kernel is one
+  of the closure cells of its `calculate` (a `CPUDispatcher`).
 
 ### 15.10 `check_oracle_pins` passes answer data that carries no marker file, and no test calls the check
 
@@ -479,6 +548,14 @@
       if oracle_okey is not None and oracle_okey != okey:
 
   and no test calls it.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_15_tests_harness.py`, env pwpx2): confirmed. For a data
+  root that holds the nine pinned directories, a file that is not the
+  answers in each, and no marker file, `check_oracle_pins` returns
+  `[]`. The control: a wrong `.oracle_okey` and a wrong `.oracle_ikey`
+  written into that root give 3 problems. No file under `tests/` but
+  `conftest.py` names `check_oracle_pins` or `oracle_platform_tag`.
+  The check of linked answers (f00c409) was not probed.
 
 ### 15.11 On a platform with no pin, marked data stops the whole session, including the tests that read no answers
 
@@ -511,6 +588,15 @@
   `KeyError` is at `:82-84`. New since the merge:
   `docs/design_description.md:1419` still says "Keys are pinned for
   macos-arm64 only."
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_15_tests_harness.py`, env pwpx2): confirmed for the part
+  that is left. On this machine (macos-arm64) the check of the real
+  data returns no problem, and all nine pinned directories carry
+  `.oracle_okey`. With `platform.machine()` made to answer `x86_64`
+  the tag is `macos-x86_64` and the check returns nine problems, each
+  `no pin for platform macos-x86_64`. With `sys.platform` set to
+  `cygwin`: `KeyError: 'cygwin'`. A whole session was not started in
+  either state.
 
 ### 15.12 The no-skips rule exists in `tests/run_tests.sh` alone; the fast CI job runs without it and without the data
 
@@ -660,6 +746,15 @@
 - Outcome: open
 - At 055b38c: still present at `tests/run_tests.sh:53-59`, `:65-81`,
   `:86-87`.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_15_tests_harness.py`, env pwpx2): confirmed, both items.
+  `tests/run_tests.sh --serial-only --parallel-only` starts no pytest,
+  prints `==== ALL SUITES PASSED (in 0m0s)` and exits 0. The filter
+  was run in env pwpx_mpi2 with `MPI_CMD=env` (one process per file in
+  place of `mpirun -n 4`) and a `-k` name that selects nothing: 25
+  launches for the 25 MPI files, each ends with a count of deselected
+  cases, no case fails, and the script ends `==== 25 SUITE(S) FAILED`
+  with exit code 25.
 
 ### 15.16 The toy time axis stops at Dec 30: 365 steps of the leap year 2000
 
@@ -687,6 +782,14 @@
 - Outcome: open
 - At 055b38c: still present at `tests/conftest.py:246-250`,
   `:276-278`, `:283-285`, `:346`.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_15_tests_harness.py`, env pwpx2): confirmed, with one part
+  of the text not met. The `dimensions` fixture gives `n_time` 365,
+  from 2000-01-01 to 2000-12-30. `make_toy_input` with the 366 days of
+  the year raises nothing: the three `np.arange` axes have 366 values
+  there. The length is wrong for other values: `len(np.arange(0, 2 *
+  np.pi, 2 * np.pi / n)) != n` for 172 of the `n` from 1 to 5000 (the
+  first are 61, 122, 197, 244).
 
 ### 15.17 Three of the four toy parameters are read by no kernel, so no toy answer depends on a static `(space,)` parameter
 
@@ -713,6 +816,13 @@
 - Outcome: open
 - At 055b38c: still present at `tests/conftest.py:292-298`,
   `:438-485`; `pws_phoenix/processes_concrete.py` is unchanged.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_15_tests_harness.py`, env pwpx2): confirmed. 60 steps of
+  the serial toy Model: with `param_up_0`, `param_low_0` and
+  `param_shared_name` each replaced by `7 * x + 3`, `flow` and
+  `storage` equal the unchanged run bit for bit. The control,
+  `param_up_1` replaced the same way, changes them. The MPI toy was
+  not run.
 
 ### 15.18 `match="ts"` matches every assertion message, so two must-fail cases do not show which array failed
 
@@ -735,6 +845,14 @@
 - Outcome: open
 - At 055b38c: still present at `tests/test_kernel_units.py:464-468`,
   `:485-491`.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_15_tests_harness.py`, env pwpx2): confirmed with two
+  failures of the harness that involve no array named `ts`: a values
+  mismatch in an array named `gwres_flow`, and a line that never ran.
+  `re.search("ts", message)` finds a match in both messages. The
+  anchored pattern `\nts\n` matches neither, and `\ngwres_flow\n`
+  matches the first, so the form of the fix holds. The two muskingum
+  cases themselves were not altered.
 
 ### 15.19 The mypy pre-commit hook reports 34 errors at e33e217 (known before the start)
 
@@ -820,6 +938,16 @@
   `.github/workflows/ci_ecosystem.yaml:10-11`. In item 1 the quoted
   sentence about the dense product is now in the docstring of
   `_apply_sparse` (`pws_phoenix/maps.py:197-199`, 176480b).
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_15_tests_harness.py`, env pwpx2): item 1 run, and NOT
+  shown on drb_2yr: the fixture's `values @ weights.T` and
+  `_apply_sparse` with the Map's own index arrays give the same value,
+  bit for bit, for all 333,336 values (731 days by 456 segments) of
+  each of `sroff_vol`, `ssres_flow_vol` and `gwres_flow_vol`
+  (macos-arm64, numpy of pwpx2); 23 of the 456 segments have three or
+  more hrus. The docstring's "identical float order" is still a
+  statement the code of `Map` does not promise, but no value differs
+  here. Items 2 to 5 are reading and were not run.
 
 ## Code findings and the harness: why did no test catch this?
 

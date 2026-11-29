@@ -652,11 +652,31 @@ the result is a dated line under each finding):
   is nothing. 14.14: only `*_dynamic` entries carry `force_default`;
   the monthly rows are contiguous. Not run: 14.9 and the MPI half of
   14.12.
+- Slice 15 (`confirm_15_tests_harness.py`, 2026-11-28; one probe again
+  in env pwpx_mpi2): 14 of 20 findings probed and confirmed, item 1 of
+  15.20 not shown, none refuted. 15.1: in a run of
+  `tests/test_kernel_units.py`, `run_compiled` with `func=` never runs
+  a Dispatcher (eight njit kernels as Python bodies). 15.4: the 88
+  cases pass with every `calculate` replaced by a function that
+  raises. 15.5: a marked line that ran passes; six of the seven marked
+  lines have no reason on the line, not five. 15.6, 15.7: shown with
+  functions written for the probe. 15.8: 9 of 20 classes with an njit
+  `_calculate` are named in no units test. 15.10: a data root with no
+  marker file passes `check_oracle_pins`. 15.11: a tag of
+  `macos-x86_64` gives nine problems, `cygwin` a `KeyError`. 15.15:
+  both `-only` flags print `ALL SUITES PASSED`; a `-k` name that
+  selects nothing ends `25 SUITE(S) FAILED`. 15.16: 365 days, to Dec
+  30; 366 days raise nothing, the `np.arange` length is wrong for 172
+  of the `n` up to 5000. 15.17: three toy parameters changed, the
+  answers the same bit for bit. 15.18: `ts` matches both kinds of
+  message. 15.20 item 1: the dense product and the Map's sum agree bit
+  for bit on drb_2yr. Not probed: 15.3, 15.12, 15.19 (run earlier),
+  15.13 (MPI), 15.14.
 - Still to write: ONE script for the cases that need MPI, run under
   `mpirun` in env pwpx_mpi2 with a time limit (2.5, 3.7 and 3.8 are
   hangs): 1.7, 2.5, 2.12, 3.6, 3.7, 3.9, 3.10, 3.13, 3.14, 3.19,
-  3.20, 4.4, 5.6, 7.6, 10.5, 13.10, 14.9 and the MPI halves of 3.1, 3.8,
-  3.11, 3.17, 14.12; later slices add to this list.
+  3.20, 4.4, 5.6, 7.6, 10.5, 13.10, 14.9, 15.13 and the MPI halves of
+  3.1, 3.8, 3.11, 3.17, 14.12; later slices add to this list.
 - For a later "review transparency" pass (JLM, 2026-11-28; not this
   session, it edits `tests/`): results that the code relies on and
   that no fix will change become reference-behavior tests, in the
