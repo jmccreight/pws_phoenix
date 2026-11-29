@@ -632,11 +632,31 @@ the result is a dated line under each finding):
   most about 16 minutes; 13.11 0.68 s for the first step. Not run:
   13.10 (MPI), 13.7, 13.12, 13.13, the restart-file half of 13.5, the
   two cases that write or read past an array.
+- Slice 14 (`confirm_14_prms_translate.py`, 2026-11-28): 12 of 14
+  findings probed and confirmed, none refuted, 14.10 measured. 14.1:
+  drb's file has one parameter with units `precip_units`
+  (`ppt_zero_thresh`, declared by no class); with it removed and
+  `precip_units` = 1 the model builds under `units = "check"` with
+  `prcp` stamped inches. 14.2: a `tmin` file that starts a year late
+  is served from its row 0 on day 0 and the run stops with
+  `IndexError` after 366 steps; as the first input it makes a 366-day
+  run with no message. 14.3: `dprst_flag ` with a trailing blank
+  selects the NoDprst classes. 14.4: 12 physics flags and `model_mode
+  = GSFLOW` change nothing. 14.5: 46 of drb's 148 parameters reach
+  nothing. 14.8: a reversed `segment_order` without stamps verifies
+  and is used; a file with NO attributes verifies but stops the
+  assembly at `KeyError: 'n_target'`. 14.10: `load_cbh` peaks at 7.0
+  times its result (near 110 GB per file at 114,958 x 17,167). 14.11:
+  no registered class's declaration disagrees with the translated
+  metadata units (372 pairs); `tsi` is a `parameter_internal`, `lso`
+  is nothing. 14.14: only `*_dynamic` entries carry `force_default`;
+  the monthly rows are contiguous. Not run: 14.9 and the MPI half of
+  14.12.
 - Still to write: ONE script for the cases that need MPI, run under
   `mpirun` in env pwpx_mpi2 with a time limit (2.5, 3.7 and 3.8 are
   hangs): 1.7, 2.5, 2.12, 3.6, 3.7, 3.9, 3.10, 3.13, 3.14, 3.19,
-  3.20, 4.4, 5.6, 7.6, 10.5, 13.10 and the MPI halves of 3.1, 3.8, 3.11,
-  3.17; later slices add to this list.
+  3.20, 4.4, 5.6, 7.6, 10.5, 13.10, 14.9 and the MPI halves of 3.1, 3.8,
+  3.11, 3.17, 14.12; later slices add to this list.
 - For a later "review transparency" pass (JLM, 2026-11-28; not this
   session, it edits `tests/`): results that the code relies on and
   that no fix will change become reference-behavior tests, in the

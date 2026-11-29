@@ -99,6 +99,17 @@
   14.12), none fixed. Each finding was re-checked for
   `assemble_from_control`; where the translated-domain path differs,
   the line says so.
+- Confirmation run 2026-11-28 (step 0b of `FIX_PLAN.md`,
+  `confirm_14_prms_translate.py`, env pwpx2, drb_2yr with edited
+  copies of its control, parameter and forcing text files, and
+  fgr_ag_2yr for one array): the dated line at the end of each finding
+  gives the result. Confirmed: 14.1 to 14.8, 14.12 (serial half),
+  14.13 and 14.11 and 14.14 in the items named there. One case differs
+  from the text: an artifact file with every attribute removed passes
+  the verification but cannot be assembled (14.8). Measured, not run
+  at size: 14.10. Not run: 14.9 and the MPI half of 14.12 (the MPI
+  script). Every statement about what PRMS itself does is still
+  unread.
 
 ## Findings
 
@@ -155,6 +166,21 @@
   in `package_parameters` is at `parameters.py:112-119`. The
   translated-domain path has the same stamp: `write_cbh_netcdf`
   writes what `load_cbh` returns (`cbh.py:135`).
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_14_prms_translate.py`, env pwpx2): confirmed on drb.
+  pyPRMS's metadata gives the units `precip_units` to 11 parameters;
+  drb's file holds one, `ppt_zero_thresh`, which no selected class
+  declares. With `precip_units` = 1 in the file `load_parameters`
+  raises `NotImplementedError` through that one parameter; with it
+  also removed, `model_from_control` with `control["units"] = "check"`
+  builds the model and the `prcp` input is stamped `inches`.
+  `temp_units` = 1: `load_parameters` gives no error and
+  `assemble_from_control` raises the `ValueError` of
+  `package_parameters` at `tmax_cbh_adj`. The `temp_units` parameter
+  removed from the file: `ValueError` from `_resolve_flag`. Carriers
+  of `temp_units` in the metadata: 23 (6 in drb's file, all declared);
+  of `elev_units`: 4 (`hru_elev` in drb's file, not declared). What
+  PRMS does with the CBH values was not read.
 
 ### 14.2 No forcing is checked against the control's time window; the Model then reads every input by position
 
@@ -206,6 +232,18 @@
   control file's `start_time` and `end_time` in the kit's control
   (`assemble.py:698-701`), and `verify_translation` raises when the
   forcing file lacks either (`:854-865`).
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_14_prms_translate.py`, env pwpx2): confirmed on drb
+  (`prcp`, `tmax`, `tmin` are the inputs, in that order). `tmin.cbh`
+  cut to 1980 and given through `cbh_paths=`: the kit's `tmin` has 366
+  rows from 1980-01-01, the Model builds with `ntime` = 731 and day 0
+  = 1979-01-01, the `tmin` buffer after the first `advance()` equals
+  the file's row of 1980-01-01, and the run stops after 366 steps with
+  `IndexError: index 366 is out of bounds for axis 0 with size 366`.
+  `prcp.cbh` (the first input) cut the same way: `ntime` = 366 and day
+  0 = 1980-01-01, no message; a step past it raises the Model's own
+  `ValueError`. A gap inside the window and the MPI padding were not
+  run.
 
 ### 14.3 Control entries that pyPRMS's metadata does not know are removed before the `dyn_*_flag` guard runs, and a known entry with trailing whitespace on its name line is removed with them
 
@@ -255,6 +293,17 @@
 - Outcome: open
 - At 055b38c: still present at `readers.py:317-321`, `:346-354`;
   `control.py:271-280`, `:163-174` (both files unchanged).
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_14_prms_translate.py`, env pwpx2): confirmed. A name line
+  `dprst_flag ` (one trailing blank) in a copy of drb's control: the
+  entry is removed, the printed list names it, and `from_control`
+  selects `PRMSRunoffNoDprst`, `PRMSSoilzoneNoDprst` and
+  `PRMSGroundwaterNoDprst`. `dyn_foo_flag` = 1 (not in the metadata):
+  removed, printed, same classes as the unedited control, no error.
+  For comparison `dyn_covden_flag` = 1 (in the metadata, one of 13
+  `dyn_*_flag` entries that are not translated) raises
+  `NotImplementedError`. A blank line after `####` and the print under
+  MPI were not run.
 
 ### 14.4 `from_control` reads nine named flags and the `dyn_*_flag` family; every other control entry that selects physics is ignored, against the module's first promise
 
@@ -313,6 +362,19 @@
 - At 055b38c: still present at `control.py:10-12`, `:91-101`, `:73`,
   `:243-244`, `:223-228`; `readers.py:199-208` (both files
   unchanged).
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_14_prms_translate.py`, env pwpx2): confirmed. Of the names
+  the finding gives from memory, pyPRMS's control metadata holds
+  `cascade_flag`, `cascadegw_flag`, `frozen_flag`, `glacier_flag`,
+  `snarea_curve_flag`, `gwr_swale_flag`, `orad_flag` and five
+  `*_transferON_OFF` entries; `snow_cbh_flag` is not in it (such an
+  entry is removed, 14.3). A copy of drb's control with those 12 set
+  to 1 and `model_mode` = `GSFLOW` loads with no error and gives the
+  same classes as the unedited control. `stream_temp_flag` = 1 with
+  `strmtemp_humidity_flag` = 2 selects `PRMSStreamTempSegHumidity`.
+  `_IGNORED_SLOTS` appears on one line of the package (its
+  definition). `AET_module`, `PET_ag_module` and what PRMS does with
+  each flag were not checked.
 
 ### 14.5 A parameter in the file that no selected class declares is dropped with no report, and only two of PRMS's initial-condition parameters are translated
 
@@ -364,6 +426,21 @@
   `pref_flow_den`; 8b524a3). The cases the finding lists
   (`hru_type` 0 and 2, `seg_close`, `hru_deplcrv`) are still not
   looked at.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_14_prms_translate.py`, env pwpx2): confirmed on drb
+  (`nhm.control`, stream temperature off). The file holds 148
+  parameters; 96 reach a process or a grid and 2 become initial state;
+  46 reach nothing and no message names them, among them
+  `stream_tave_init` and `obsin_segment` of the finding's examples
+  (`snowpack_init` and `gwsink_coef` are in the file and are
+  declared), the stream-temperature parameters (`gw_tau`, `ss_tau`,
+  `lat_temp_adj`, `seg_humidity`, ...), `gwstor_min`, `melt_temp`,
+  `epan_coef`, `albedo` and `ppt_zero_thresh`. A declared parameter
+  removed (`gwflow_coef`) raises the `KeyError` of
+  `package_parameters`. drb has `hru_type` 1 on all 765 HRUs and
+  `seg_close` -1 everywhere, so the value cases the finding lists do
+  not occur there. Which of the 46 PRMS itself would use was not
+  determined.
 
 ### 14.6 `forward_fill` serves the first file row on model days before the first file date, and trusts the file dates to be sorted
 
@@ -401,6 +478,16 @@
   unchanged); `assemble.py:486-493`; `control.py:192` holds. The
   translated-domain path raises on any dynamic-parameter file
   (`assemble.py:606-611`).
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_14_prms_translate.py`, env pwpx2): confirmed with made-up
+  records. Records at 1985, 1986, 1987 (values 1, 2, 3) and a run from
+  1980-01-01: the 1985 value is served on the 1827 days before the
+  first record. The same records written in the order 1985, 1987, 1986
+  give 1.0, 2.0, 2.0 on 1 June of the three years (by date 1.0, 2.0,
+  3.0), with no error. One date twice (values 2 and 3) serves 3.
+  `resolve_classes` with `transp_tindex` and both frost flags set does
+  not raise and returns `PRMSAtmosphere`, which takes neither frost
+  input. What PRMS does before the first record was not read.
 
 ### 14.7 The header rule of the dynamic-parameter reader takes a line of ids that starts with a 4-digit number for the first data row
 
@@ -430,6 +517,14 @@
 - Outcome: open
 - At 055b38c: still present at `dyn_param.py:37-45` (file
   unchanged).
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_14_prms_translate.py`, env pwpx2): confirmed. A header
+  line `5307 5308 5309` ahead of the `####` marker raises `ValueError:
+  Month out of range in datetime string "5307-5308-5309"`; a header
+  line `1980 1 2 3 4 5` is taken as a data row and the marker then
+  raises `ValueError: invalid literal for int() with base 10: '####'`.
+  Neither message names the header. Ids that are not numbers read
+  correctly with and without the marker.
 
 ### 14.8 `verify_preprocessed` accepts an artifact that carries no stamps
 
@@ -474,6 +569,21 @@
   (`:777-780`) and relies on the caller having run
   `verify_translation` once (`:832-835`), which nothing enforces.
   The answer to 7.5's question is under 7.5.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_14_prms_translate.py`, env pwpx2): confirmed, with one
+  case that differs from the text. Artifacts derived from drb verify.
+  With `segment_order` reversed: the stamps kept,
+  `verify_preprocessed` raises on the digest; the stamps (`digest`,
+  `derivation`, `derived_from_*`) removed, it passes,
+  `assemble_from_control(preprocessed=)` puts the reversed order on
+  the segment grid and the Model builds with no error. With EVERY
+  variable attribute removed (the finding's "tool that drops variable
+  attributes") the verification also passes, but the assembly stops at
+  the weights with a bare `KeyError: 'n_target'`, because a weights
+  matrix keeps its shape in attributes: that file cannot reach a run.
+  A file without `weights_vol_rows` raises a `ValueError` that names
+  it (no longer a bare `KeyError`). The run with the reversed order
+  was not stepped.
 
 ### 14.9 `mpi_model_from_control` rebuilds the whole serial kit on every rank, cannot be told where the forcing files are, and never compares `input_file` with the legacy files
 
@@ -589,6 +699,16 @@
   file, not an array (`assemble.py:715`), so the CBH bullet does not
   apply there; `write_cbh_netcdf` holds one variable at a time as
   float64 with a float32 copy beside it (`cbh.py:135-146`).
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_14_prms_translate.py`, env pwpx2): measured on drb,
+  multiplied out, not run at size. `load_cbh` on `prcp.cbh` (731 x
+  765) takes 0.05 s and its traced peak is 31.1 MB, 7.0 times the 4.47
+  MB float64 result; at 114,958 HRUs and 17,167 days that ratio gives
+  a 15.8 GB result, a peak near 110 GB and about 3 minutes per file.
+  On fgr_ag_2yr (`spinup.control`, no dynamic flag) the `ag_frac`
+  given to `prms_runoff` is a (731, 612) array of 3.58 MB whose rows
+  all equal row 0 (one row is 4.9 kB). `forward_fill` and
+  `write_mpi_input_file` were not measured.
 
 ### 14.11 Entries of the units table that hide a flag, name no known parameter, or are missing
 
@@ -650,6 +770,24 @@
   (its declaration is at `prms_stream_temp.py:1560-1565`).
   `depth_alpha`, `depth_m`, `segshade_sum` and `segshade_win` are
   still judged by no run of the layer.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_14_prms_translate.py`, env pwpx2): items 1, 2, 4 and 6
+  confirmed; item 5 measured. Item 1: with `temp_units` = 1,
+  `radadj_slope` resolves to `dday/delta_degF` and `dday_slope` (the
+  same PRMS string, `dday/temp_units`) to `dday/delta_degC`. Item 2:
+  `tsi` and `lso` are in neither pyPRMS's parameter metadata nor drb's
+  file nor any `kind="parameter"` declaration; `tsi` is a
+  `parameter_internal` of `PRMSChannel`, `lso` is declared by no
+  class. Item 3: the PRMS string of `tmax_cbh_adj`, `tmin_cbh_adj`,
+  `tmax_allrain_offset` and `transp_tmax` is `temp_units`. Item 4:
+  `resolve(name, "fraction")` is None. Item 5: of the 372 (class,
+  parameter) pairs of the 24 registered classes that are in pyPRMS's
+  metadata, none would raise in `package_parameters` with `temp_units`
+  = 0, the classes the assembly never packages included
+  (`depth_alpha`, `depth_m`, `segshade_sum`, `segshade_win`,
+  `seg_humidity` agree). New: pyPRMS's string for `depth_m` is
+  `meters`, and the table's comment says `# PRMS: "none"`. Item 6:
+  `agree("fraction", "none")` is True both ways.
 
 ### 14.12 The names of PRMS's output request that the model cannot serve are recorded in one field in serial and thrown away under MPI
 
@@ -686,6 +824,16 @@
   `output_parallel_netcdf` is in the control, a serial-grid name
   only when `output_serial_zarr` is; a name left out for the lack
   of its store is still not reported.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_14_prms_translate.py`, env pwpx2): the serial half
+  confirmed on drb. The control requests 112 names; with
+  `output_serial_zarr` in the caller's control 95 are kept and 17 are
+  in `kit.dropped_output_var_names` (`gwres_in`, `hru_storage`,
+  `tavgf`, `seg_gwflow`, `seginc_sroff`, ...), which nothing prints.
+  Without the store the kit's control has no `output_var_names` and
+  the dropped list is empty. `nhruOut_freq` = 3 in place of 1 gives
+  the same names, and the run configuration has no field for it. The
+  MPI half is for the MPI script.
 
 ### 14.13 `download_addtl_domains` judges its state by whether the zip and the directory exist
 
@@ -717,6 +865,15 @@
 - Outcome: open
 - At 055b38c: still present at `utils/addtl_domain_files.py:21`,
   `:61-65`, `:85-88` (file unchanged).
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_14_prms_translate.py`, env pwpx2): confirmed with the
+  module's paths pointed at a temporary directory and `_fetch_zip`
+  replaced by a counter (no network). Directory present and zip
+  deleted: `_fetch_zip` is called. A zip that passes its checksum and
+  holds two domains, beside a directory that holds one other entry:
+  nothing is extracted and the directory is returned as it is.
+  `DATA_DIR` is inside the package directory. `python -O` and a
+  read-only install were not run.
 
 ### 14.14 Docstrings and comments that do not match the code; two constants and one field that nothing uses
 
@@ -773,6 +930,21 @@
   docstring of `assemble.py` still gives both entry points with two
   arguments (`:5`, `:10`); each now has five (`:249-255`,
   `:556-562`).
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_14_prms_translate.py`, env pwpx2): items 5, 7 and 8
+  confirmed; item 3 has no effect today. Item 8: `den_init` (declared
+  scalar, 765 values in drb's file) set to nan everywhere raises
+  "declared scalar but spatially VARYING". Item 7: one
+  `assemble_from_control` on drb builds pyPRMS's `MetaData` 5 times;
+  one `prms_metadata()` takes 0.011 s of a 0.27 s assembly. Item 3: 19
+  control entries of pyPRMS's metadata carry `force_default` and every
+  one ends in `_dynamic`, so the loop over all entries removes what
+  the comment says. Item 5: `COMPUTED_PARAMETERS` and `_IGNORED_SLOTS`
+  each appear on one line of the package; `dynamic_parameters` on
+  four, none a read of the `PrmsRunConfig` field. From the checklist
+  section: all 20 two-dimensional parameters read from drb's file are
+  C-contiguous after the transpose, so a monthly row is contiguous.
+  Items 1, 2, 4 and 6 are text and were not run.
 
 ## Checklist D, item by item
 
