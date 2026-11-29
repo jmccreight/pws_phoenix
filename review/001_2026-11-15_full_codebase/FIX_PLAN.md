@@ -592,6 +592,19 @@ the result is a dated line under each finding):
   pair needs init fractions above 0; 10.9's redistribution on a day
   with no change is round-off (1.8e-14). Not run: 10.5 (MPI), the `c3
   == 0.0` raise of 10.9, 10.10.
+- Slice 11 (`confirm_11_snow.py`, run 2026-11-28, the whole drb
+  domain): 11.1 (`pkwater_equiv` supplied alone leaves whole as
+  `snowmelt` on step 0 on all 765 HRUs, residual -5.0; the guard
+  passes -1.0 and nan), 11.4, 11.5 (no error; `snowcov_area` of 1e-284
+  from memory outside the array), 11.6 (the season flags after a June
+  start; trace snow delivered twice on 755 HRUs) and item 3 of 11.7
+  confirmed. NOT confirmed as written: 11.2. A zero row of
+  `soltab_horad_potsw` under a pack gives no error and no nan in the
+  outputs, because the division is in the body of the `prange` loop
+  (the 9.4 result); the port does there what pywatershed does. 11.3
+  measured: the two pack tests differ on 3 HRU-days of drb, all with
+  `cov_type` 3, so no answer changes. Not run: the MPI halves of 11.1
+  and 11.2 (3.7), the October 1 reset of 11.6, 11.8.
 - Still to write: ONE script for the cases that need MPI, run under
   `mpirun` in env pwpx_mpi2 with a time limit (2.5, 3.7 and 3.8 are
   hangs): 1.7, 2.5, 2.12, 3.6, 3.7, 3.9, 3.10, 3.13, 3.14, 3.19,

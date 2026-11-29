@@ -57,6 +57,13 @@
   slice" and "Notes for later slices". `prms_solar_geometry.py` and
   the three snow test files are unchanged. Result: 8 still present
   as written, none fixed.
+- Confirmation run 2026-11-28 (step 0b of `FIX_PLAN.md`,
+  `confirm_11_snow.py`, env pwpx2): 11.1, 11.4, 11.5, 11.6 (two of
+  three statements) and item 3 of 11.7 confirmed. 11.2 is NOT
+  confirmed as written: no error, the division gives nan or inf. 11.3:
+  the two tests differ on 3 HRU-days of drb, none on a grass HRU. 11.8
+  is reading. The dated line at the end of each finding has the
+  detail.
 
 ## Findings
 
@@ -125,6 +132,21 @@
   no file under `tests/` names `snowpack_init` or the
   `snarea_curve` message (text scan, no coverage run).
   `docs/PORTS.md:713`.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_11_snow.py`, env pwpx2): confirmed, with one statement not
+  as written. PRMSSnow as a one-process Model on the whole drb domain
+  (765 HRUs, 731 days from 1979-01-01), `pkwater_equiv = 5.0` supplied
+  alone: the build accepts it. The whole supplied pack leaves on step
+  0 on every HRU: `pkwater_equiv` is 0 after it, `snowmelt` is 5.24 to
+  6.24 inches above the unsupplied run's (the supplied 5.0 and that
+  day's new snow), and the mass residual is -5.000000 on that one day
+  and nowhere else. With `budget = "error"` the run stops at step 0
+  (765 locations). Not seen: days before the loss on which sublimation
+  makes `freeh2o` negative; there are none, because the loss is on the
+  first step (January 1) on all 765 HRUs. The guard: `snowpack_init[0]
+  = 1.0` raises `NotImplementedError`; -1.0 and nan give no error.
+  `PRMSSnow.state_groups` and `required_initial_state` are both `()`.
+  The MPI statement was not run (3.7 is on the MPI list).
 
 ### 11.2 `trd` is a scalar division inside the kernel: where `soltab_horad_potsw` is 0 the run stops with `ZeroDivisionError`; pywatershed divides arrays and continues
 
@@ -164,6 +186,22 @@
   `prms_solar_geometry.py:74-75`, `:99-106` hold (file unchanged);
   `orad_hru[ii] = radadj * soltab_horad_potsw[current_doy - 1, ii]`
   is at `prms_atmosphere.py:615`.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_11_snow.py`, env pwpx2): NOT confirmed as written: no
+  `ZeroDivisionError`. On HRU 609 (a pack on 407 days of the unedited
+  run) the 366 rows of `soltab_horad_potsw` were set to 0, with
+  `orad_hru` and `swrad` 0 and then 100, and with `tstorm_mo` as in
+  drb and then 1 in every month: 731 steps with no error in the three
+  runs, a pack on the HRU on 441 to 621 days, no nan in any of 15
+  recorded variables on the HRU, and the other 764 HRUs equal to the
+  unedited run bit for bit. The division `trd = orad_hru[jj] /
+  soltab_horad_potsw[current_doy - 1, jj]` is in the body of the
+  `numba.prange` loop of a function compiled `parallel=True`, where
+  numba 0.68.1 gives nan or inf and no error (the result found under
+  9.4). So the port does what the finding says pywatershed does: a nan
+  or inf `trd` that fails both `trd > _ONETHIRD` tests. What remains
+  of the finding: nothing says so in the code, and the behavior rests
+  on a numba behavior no test pins.
 
 ### 11.3 Snow does not publish `pkwater_ante` (7.3): canopy's test and pywatershed's agree except when `pkwater_equiv` is a remainder above 2.23e-16 while `pk_ice + freeh2o` is below it
 
@@ -222,6 +260,23 @@
   `:1276-1290` hold; `prms_canopy.py:464-466` holds. No
   `pkwater_ante` in `pws_phoenix/`. The snow entry of
   `docs/MAINTENANCE.md` is at `:26-59`.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_11_snow.py`, env pwpx2): the count the finding asks for.
+  drb, 731 step ends on 765 HRUs, 86,282 HRU-days with a pack:
+  `pkwater_equiv` and `pk_ice + freeh2o` are not equal on 45,561
+  HRU-days, by at most 8.2e-15 inches. They fall on opposite sides of
+  2.23e-16 on 3 HRU-days (pywatershed's test says pack, canopy's says
+  none; never the reverse): step 113 HRU 341 (`pkwater_equiv`
+  1.768e-15, `pk_ice + freeh2o` 1.8e-16), step 118 HRU 386 (2.565e-16,
+  7.3e-17), step 137 HRU 659 (1.356e-15, 1.7e-16). All three have
+  `cov_type` 3, so canopy's grass branch, the only place the test is
+  read, does not run on them: no answer on drb changes. On two of the
+  three the next day has rain (`net_rain` 0.056 and 0.036 inches), so
+  a grass HRU in that state would differ. The pack is 0 one step later
+  in all three. 740 HRU-days have `0 < pkwater_equiv < 1e-10`. With
+  `pkwater_equiv` supplied alone (11.1) the pack is gone after step 0,
+  so the "every HRU with a pack differs" case of the last bullet lasts
+  one step.
 
 ### 11.4 `ai` is declared `restart=True`; the kernel zeroes it every step, and pywatershed leaves it out of its restart list for that reason
 
@@ -253,6 +308,13 @@
 - At 055b38c: still present at `prms_snow.py:1635-1642` (holds),
   `ai[jj] = 0.0` at `:2103`, `:566-570` (holds). `init_state` also
   writes its default (`:1956`).
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_11_snow.py`, env pwpx2): confirmed. `ai` is in
+  `PRMSSnow.get_restart_variables()` (25 names). Supplied `ai = 7.0`
+  on 765 HRUs: accepted, the buffer holds 7.0 after the build and 0 on
+  every HRU after step 0; 15 recorded variables over 60 steps equal
+  the run without it bit for bit. The restart file and the units check
+  were not run.
 
 ### 11.5 Three parameters index arrays inside the kernel and their values and sizes are taken on trust; numba does not check bounds
 
@@ -289,6 +351,20 @@
   `:2177`, `:2259`, `:2290`; `:560` and `:113-114` hold. No file
   under `pws_phoenix/prms_translate/` names `hru_deplcrv` or
   `snarea_curve`.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_11_snow.py`, env pwpx2): confirmed; no error in any case.
+  On HRU 368 (drb has curve 4 of 5), 120 steps: `hru_deplcrv = 0`
+  gives `snowcov_area` between 0 and 1 that differs from the unedited
+  run on 58 days (`snowmelt` on 55); `hru_deplcrv = 6` gives
+  `snowcov_area` up to 1.3e-284 and 1000 up to 2.6e-314 (memory
+  outside the array read as a float), each differing on 118 days
+  (`snowmelt` on 70). `soltab_horad_potsw` with 365 rows: the build
+  and 731 steps give no error; step 730 is 1980-12-31, day of year
+  366, with a pack on 408 HRUs, and no recorded variable differs from
+  the unedited run on that day or before: the row read past the end
+  reaches only `trd`, which is used only when `hru_ppt > 0` and
+  `tstorm_mo == 1`. `nmonth` and the translation's checks were not
+  run.
 
 ### 11.6 Three pywatershed quirks are kept with no comment
 
@@ -337,6 +413,17 @@
 - At 055b38c: still present at `prms_snow.py:2108-2122`,
   `:2369-2390` (`through_rain[jj] = net_ppt[jj]` at `:2384`).
   `docs/PORTS.md:712` (southern hemisphere, atmosphere only).
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_11_snow.py`, env pwpx2): the first and third statements
+  confirmed; the October 1 reset is reading. Season flags: a cold
+  start on 1979-06-01 (day of year 152), run to 1979-09-30, has `iso
+  == 1` and `mso == 1` on every HRU-day; the run from 1979-01-01 has
+  both at 2 on the same days. Trace snow: on step 196 (1979-07-16)
+  with `net_snow = net_ppt = hru_ppt = 5e-7` and `net_rain = 0` on
+  every HRU, the 755 HRUs with no pack the day before have `snowmelt
+  == 5e-7` and `through_rain == 5e-7`, and the residual is -5.000e-07
+  on each. With `budget = "error"` the run stops on that step (765
+  locations).
 
 ### 11.7 Six statements in the module docstring do not match the code
 
@@ -388,6 +475,12 @@
   docstring now names `init_from_params()` (2d58f37) and still says
   "nonzero"; the guard at `:1943` still tests `> 0.0`. Item 5:
   `:401-412`; `docs/MAINTENANCE.md:55-59`. Item 6: unchanged.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_11_snow.py`, env pwpx2): item 3 confirmed. `den_max`,
+  `den_init` and `settle_const`, each in turn supplied on `nhru` with
+  HRU 0 as in drb and the other 764 halved: no error, and 120 steps
+  equal the unedited run bit for bit. Item 4 is under 11.1 (-1.0 and
+  nan pass the guard). Items 1, 2, 5, 6 are reading.
 
 ### 11.8 Cleanup: constants repeated across modules, conditions kept in pywatershed's layout with no comment
 
