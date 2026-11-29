@@ -617,10 +617,25 @@ the result is a dated line under each finding):
   12.8 measured: `compute_soltabs` at 114,958 HRUs peaks at 7.45 GB
   (22 arrays of `(366, nhru)`), 8.3 s. Not run: 12.9, 12.10, the MPI
   side of 12.5 (3.7).
+- Slice 13 (`confirm_13_stream_temp.py`, run 2026-11-28, drb): all
+  confirmed, none refuted. 13.1 (an explicit 1-based `seg_close`
+  changes the weights row of all 40 segments without HRUs), 13.2 (drb
+  as it is has no such confluence; with 3 HRUs taken off, segment 86
+  is nan while it carries 23 to 3572 cfs, and the segment below is off
+  by up to 0.58 degC), 13.3 (a supplied `seg_tave_water` only unmasks
+  the never-has-flow segment; one nan or -99.9 input on one day leaves
+  the segment nan to the end), 13.4 (`gw_tau = 400` changes the next
+  segment's `seg_tave_gw` by up to 2.47 degC from step 367), 13.5 (the
+  hooks; new: a `gw_silo` in `process_dict` is ignored with no error),
+  13.6 items 1, 2, 4. Timed on drb and multiplied out: 13.8 is about
+  2.4 minutes but 210 GB at NHM scale, so memory is the limit; 13.9 at
+  most about 16 minutes; 13.11 0.68 s for the first step. Not run:
+  13.10 (MPI), 13.7, 13.12, 13.13, the restart-file half of 13.5, the
+  two cases that write or read past an array.
 - Still to write: ONE script for the cases that need MPI, run under
   `mpirun` in env pwpx_mpi2 with a time limit (2.5, 3.7 and 3.8 are
   hangs): 1.7, 2.5, 2.12, 3.6, 3.7, 3.9, 3.10, 3.13, 3.14, 3.19,
-  3.20, 4.4, 5.6, 7.6, 10.5 and the MPI halves of 3.1, 3.8, 3.11,
+  3.20, 4.4, 5.6, 7.6, 10.5, 13.10 and the MPI halves of 3.1, 3.8, 3.11,
   3.17; later slices add to this list.
 - For a later "review transparency" pass (JLM, 2026-11-28; not this
   session, it edits `tests/`): results that the code relies on and

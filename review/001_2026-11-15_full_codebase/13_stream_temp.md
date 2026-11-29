@@ -88,6 +88,12 @@
   `:1452` on add 22; the lines between are the hooks. Result: 10
   still present as written, 3 still present with a part fixed or
   changed (13.3, 13.8, 13.13), none fixed.
+- Confirmation run 2026-11-28 (step 0b of `FIX_PLAN.md`,
+  `confirm_13_stream_temp.py`, env pwpx2): 13.1, 13.2 (on edited data;
+  drb does not have the case), 13.3, 13.4, 13.5 (the hooks) and items
+  1, 2, 4 of 13.6 confirmed; 13.8, 13.9 and 13.11 timed on drb. 13.10
+  needs MPI. 13.7, 13.12, 13.13 are reading. The dated line at the end
+  of each finding has the detail.
 
 ## Findings
 
@@ -133,6 +139,19 @@
   `:1638`, `:1860-1864`, `:1913-1914`. The parameter reaches the
   function unchanged at `prms_translate/assemble.py:449-454` and
   `preprocess.py:153-158`.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_13_stream_temp.py`, env pwpx2): confirmed. drb has 40
+  segments without HRUs. With `seg_close` supplied as the automatic
+  choice written as 1-based segment numbers,
+  `resolve_aggregation_topology` returns the array unchanged, and in
+  `derive_aggregation_weights` the 'met' row of all 40 differs from
+  the automatic run's. On 26 of the 40 the row equals the same run's
+  row of the segment one position after the one named; on none does it
+  equal the row of the segment named; the other 14 were not traced
+  (the copy is made in route order, so a source may itself be copied
+  later). A 0 on a segment without HRUs raises `ValueError` ("does not
+  have associated HRUs but seg_close is 0"). `seg_close == nsegment`
+  (a read past the end) was not run.
 
 ### 13.2 The never-has-flow walk follows only the first upstream segment it finds, so a segment fed by a tributary with HRUs can be marked as never having flow
 
@@ -179,6 +198,17 @@
   `never_has_flow[iseg] = True` (`:1265`) where it wrote nan. The
   claims are at `:53-55` and `:1237-1238`; the two kernel tests at
   `:747` and `:759`.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_13_stream_temp.py`, env pwpx2): confirmed on edited data;
+  drb as it is does not have the case. drb: 40 segments without HRUs,
+  the walk marks 1, and a walk of every branch finds no HRU area above
+  it. Edited: segment 86 has tributaries 81 (a headwater, the lowest
+  position) and 82 (HRU area 11,833 acres); with the 3 HRUs of 86 and
+  81 set to `hru_segment = 0` the walk marks both 86 and 81. Over 60
+  steps `seg_tave_water[86]` is nan on every day while
+  `seg_outflow[86]` is 23 to 3572 cfs, and on segment 84 below it
+  `seg_tave_upstream` differs from the unedited run by up to 0.46 degC
+  and `seg_tave_water` by up to 0.58.
 
 ### 13.3 nan in `seg_tave_water` is three things at once: the static never-has-flow mask, a value the kernel can compute, and initial state a caller may supply
 
@@ -248,6 +278,17 @@
   `:1283`). The kernels still test `np.isnan(seg_tave_water[jj])`,
   and supplied state is still written after `init_state`, so all
   three consequences hold as written.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_13_stream_temp.py`, env pwpx2): confirmed, three runs on
+  drb, 60 steps each. (1) `seg_tave_water = 10.0` supplied on all 456
+  segments: the one never-has-flow segment is no longer nan (it holds
+  -98.9, the NOFLOW value, every day); no other segment's
+  `seg_tave_water` differs from the unedited run, so the supplied 10.0
+  is read nowhere. (2) nan supplied on segment 5, which has flow: nan
+  on all 60 steps. (3) one value on step 10 on segment 5:
+  `seginc_swrad = -99.9`, and nan in `seg_humid`, `seg_ccov`,
+  `seg_potet`, each in its own run: finite before step 10, nan on all
+  50 steps from 10 on, in all four. `seg_shade` is under 13.6 item 4.
 
 ### 13.4 `gw_tau` and `ss_tau` are never checked against the width of the silos (366); the njit kernel indexes the silos with them
 
@@ -281,6 +322,13 @@
 - At 055b38c: still present at `prms_stream_temp.py:520-545`; the
   silos are allocated in `allocate()` (`:1175-1179`); no check in
   `init_from_params()` (`:1189-1271`).
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_13_stream_temp.py`, env pwpx2): confirmed. `gw_tau[10] =
+  400` (silos are `(456, 366)`): no error in 731 steps; `seg_tave_gw`
+  differs from the unedited run on segment 11 on 71 days, first on
+  step 367, by up to 2.47 degC, and on no segment other than 10 and
+  11. `gw_tau[10] = 0`: `seg_tave_gw[10]` is 0.0 on every day. 400 on
+  the last segment (a write past the array) was not run.
 
 ### 13.5 The silos and their positions are restart state held in python attributes, outside the declarations
 
@@ -327,6 +375,17 @@
   hook state is written at `:1545`, read back at `:1620`, and the
   raise for the distributed grid is at `:2674-2678`.
   `docs/PORTS.md:436`.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_13_stream_temp.py`, env pwpx2): the hooks confirmed; the
+  restart-file case was not run. `get_restart_state()` gives `gw_silo`
+  and `ss_silo` `(456, 366)`, `gw_index` and `ss_index` `(456,)`;
+  `get_restart_variables()` is `('seg_tave_water',)`.
+  `set_restart_state` without `ss_index`: `KeyError`; with an extra
+  key: no error; with a `(1, 366)` `gw_silo`: no error, and every row
+  of the silo then holds it. `gw_silo` is not in `Model.input_spec`.
+  New: an array under the key `gw_silo` in the process's
+  `process_dict` entry gives no error and is not used (the silo stays
+  empty).
 
 ### 13.6 Four behaviours of pywatershed are kept verbatim with no comment that marks them as quirks
 
@@ -376,6 +435,15 @@
   (`elif ql < 0.0:` at `:317`), `:1950`, `:1955`;
   `prms_stream_shade.py:236` holds. The comment in the aggregation
   kernel is at `:1784-1787`.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_13_stream_temp.py`, env pwpx2): items 1, 2 and 4
+  confirmed; item 3 is reading. Item 1: `_twavg` with `qlat = -0.5`
+  returns 13.86659956461841, the same as with `qlat = 0.0`. Item 2: -1
+  on segment 0 and 5 on the other 455 gives the automatic result; 5 on
+  segment 0 and -1 on the others gives no error and returns the -1
+  values, which the kernels then use as an index. Item 4: `seg_lat[5]
+  = 70`: `seg_shade` is nan on 255 of 731 days, the first on step 0,
+  and `seg_tave_water` is nan on all 731; with 66.0 there is no nan.
 
 ### 13.7 The rewritten `_rprnvg` is a deliberate departure from pywatershed's order of operations, and `docs/MAINTENANCE.md` has no entry for it
 
@@ -469,6 +537,15 @@
   fixed by 176480b (`preprocess.py:160-168` stores
   `SparseWeights.from_dense(agg[key])`). The cloud-cover block is
   at `:1745-1761`.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_13_stream_temp.py`, env pwpx2): timed on drb only.
+  `derive_aggregation_weights` (456 x 765, kernels compiled): 0.0069
+  s; the four matrices hold 11.2 MB and have 761, 849, 848 and 848
+  nonzero entries of 348,840 each. Multiplied out to 114,958 HRUs and
+  57,000 segments (probes times kernel size, a factor 2.1e4): about
+  2.4 minutes and 210 GB. So the memory is what stops the build, not
+  the time; the finding's "cannot finish" holds for the memory. Not
+  run at that size.
 
 ### 13.9 `initialize()` compares every pair of segments in Python, and holds seven arrays of 366 x `nsegment` on every rank
 
@@ -506,6 +583,14 @@
   (`model.py:1442`), so the double loop, the walk and the fill of
   the shade tables now run once per parameter change, not once per
   build.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_13_stream_temp.py`, env pwpx2): timed on drb only.
+  `init_from_params()` on 456 segments: 0.063 s. If the whole call
+  grew as `nsegment ** 2` (a factor 1.56e4 at 57,000 segments) it
+  would be about 16 minutes, an upper figure, per build, per
+  `set_parameters()` and per rank; not run. The seven private arrays
+  above 1 MB are the two silos and the five shade tables, 1.34 MB each
+  on drb.
 
 ### 13.10 Nothing stops a stream-temperature process on the distributed grid
 
@@ -566,6 +651,13 @@
   decorator in the file has `cache=`. The rule is at
   `DEVELOPER.md:205-215`, and it still lists the whole module
   (`:211`).
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_13_stream_temp.py`, env pwpx2): measured. No jitted
+  function defined in `prms_stream_temp.py` has a disk cache (the two
+  with one in its namespace, `_shday_statics` and
+  `_shday_from_statics`, are imported from `prms_stream_shade.py`). In
+  one process the first step of the first model took 0.68 s and the
+  second 0.24 ms.
 
 ### 13.12 Seven statements in docstrings, descriptions and comments do not match the code
 
