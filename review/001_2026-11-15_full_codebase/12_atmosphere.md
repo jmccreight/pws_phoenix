@@ -67,6 +67,11 @@
   add 32; from old `:857` on add 31. Result: 10 still present as
   written (12.1 and 12.9 item 8 at a new place, with a changed
   comment), none fixed.
+- Confirmation run 2026-11-28 (step 0b of `FIX_PLAN.md`,
+  `confirm_12_atmosphere.py`, env pwpx2): 12.1 (the port's side),
+  12.2, 12.3, 12.4, 12.5, 12.6 and 12.7 confirmed; 12.8 measured (7.45
+  GB peak at 114,958 HRUs). 12.9 and 12.10 are reading. The dated line
+  at the end of each finding has the detail.
 
 ## Findings
 
@@ -139,6 +144,18 @@
   and no run starts on day 1-10 of a `transp_beg` month other than
   January (`transp_beg` is 1 on every HRU of the three domains,
   19.10).
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_12_atmosphere.py`, env pwpx2): the port's side confirmed;
+  pywatershed was not run. PRMSAtmosphere as a one-process Model on
+  the whole drb domain, with `transp_beg = 4` and `transp_end = 10` on
+  every HRU. Start 1979-04-05: after the build `transp_on` is 0 and
+  `transp_check` 1 on every HRU; start 1979-04-11: `transp_on` 1,
+  `transp_check` 0. How long `transp_on` stays 0 after the April 5
+  start depends on `transp_tmax`: with drb's 1.0 it is 1 at the end of
+  step 0 on every HRU (no HRU-day differs); with 500 it stays 0 for 8
+  to 12 days per HRU, 7342 HRU-days to June 30. pywatershed's
+  `datetime_doy` of 1979-04-05 is 95, so its `start_day > 10` is true
+  and it would set `transp_on = 1` at step 0 (read, not run).
 
 ### 12.2 Three temperature differences are declared with the absolute unit `degF`
 
@@ -188,6 +205,14 @@
   `:152-158`, `:522-523`, `:531`; `units.py:90-95`. The vocabulary
   still has no `delta_degF` key (only `1/delta_degF` and
   `dday/delta_degF`).
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_12_atmosphere.py`, env pwpx2): confirmed. The three are
+  declared `degF`; `'delta_degF'` is not in `units.VOCABULARY`. With
+  `control["units"] = "convert"` and `tmax_cbh_adj` all 0 and labelled
+  `degC`: no error, the model's buffer holds 32, and `tmaxf` on step 0
+  is 32.000000 above the run labelled `degF` on every HRU. Labelled
+  `delta_degF` with `"check"`: `ValueError` ("supplied units
+  'delta_degF' are not in the pws_phoenix vocabulary").
 
 ### 12.3 `transp_tmax` is declared `degF` and is also converted by `temp_units` in `initialize()`: two mechanisms for one conversion
 
@@ -232,6 +257,14 @@
   `coverage_serial.txt` lists as `:779` is now `:782`.
 - 2026-11-27, by the coverage run of step 0b: confirmed; `:782`
   is missed in `coverage_serial_055b38c.txt`.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_12_atmosphere.py`, env pwpx2): confirmed. `temp_units =
+  1`, `transp_tmax = 10.0` (degC, that is 50 degF). Units mode off:
+  `transp_tmax_f` is 50.0. `"convert"` with the label `degC`:
+  `transp_tmax` becomes 49.999999999999936 and `transp_tmax_f`
+  121.99999999999989. `"convert"` with the wrong label `degF`: 10.0
+  and 50.0. `"check"` with the label `degC`: `ValueError` ("supplied
+  units are 'degC'").
 
 ### 12.4 In `compute_soltab` `t3 = t7` and `t2 = t6` are the same arrays, not copies, so the two "second daylight period" blocks can never run; pywatershed's quirk, kept with no comment
 
@@ -283,6 +316,17 @@
 - Outcome: open
 - At 055b38c: still present at `prms_solar_geometry.py:154-190`
   (file unchanged).
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_12_atmosphere.py`, env pwpx2): confirmed, with
+  `compute_soltab` compiled from its own source plus counters (it
+  equals the module's function bit for bit), and a second variant with
+  `t3 = t7.copy()` and `t2 = t6.copy()`. As written, no element takes
+  either block in any case. drb (765 HRUs, 279,990 elements): `d1 < 0`
+  on no HRU, and the two variants are equal. One HRU at 60 N, slope
+  1.0, aspect 0, and one at 49 N, slope 0.9, aspect 0: `d1 < 0`; with
+  copies 186 of 366 days take the `t6 < t1` block and none the `t7 >
+  t0` block, and `solt` and `sunh` differ on those 186 days (`solt` up
+  to 2 times the value as written). PRMS's `soltab.f90` was not read.
 
 ### 12.5 The hemisphere guard asks whether ANY HRU is north of the equator
 
@@ -316,6 +360,13 @@
 - Outcome: open
 - At 055b38c: still present at `prms_atmosphere.py:431-436`, now in
   `init_from_params()` (the raise at `:433`), and `:518`.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_12_atmosphere.py`, env pwpx2): confirmed. HRU 0 at 38.77 N
+  and the other 764 south of the equator: the build gives no error.
+  Every `hru_lat` 0.0: `NotImplementedError` ("southern-hemisphere
+  domains are not implemented"); every HRU south: the same. The swap
+  of `radj_sppt` and `radj_wppt` on the southern HRUs was not
+  measured.
 
 ### 12.6 `transp_on` is `restart=True` in the frost leaves, where the kernel assigns it on every HRU every step
 
@@ -349,6 +400,15 @@
 - Outcome: open
 - At 055b38c: still present at `prms_atmosphere.py:415-422`,
   `:923-927`.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_12_atmosphere.py`, env pwpx2): confirmed.
+  `PRMSAtmosphereTranspFrost.get_restart_variables()` is
+  `('transp_on',)`. With `transp_on = 1.0` supplied on 765 HRUs (drb,
+  frost dates from `transp_frost.param`, start January 1): accepted,
+  the buffer holds 1 after the build and 0 after step 0, and 15
+  variables over 30 steps equal the run without it bit for bit.
+  PRMSAtmosphere's list is `('transp_on', 'tmax_sum',
+  'transp_check')`.
 
 ### 12.7 The kernels index rows by day of year and by month with no check of the first dimension; the docstring's "the declared dims reject it loudly" is not what happens
 
@@ -386,6 +446,19 @@
 - Outcome: open
 - At 055b38c: still present at `prms_atmosphere.py:36-39`,
   `:612-615`, `:700`, `:522-523`.
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_12_atmosphere.py`, env pwpx2): confirmed; no error in
+  either case. Both solar tables with 365 rows: the build and 731
+  steps run; on step 730 (1980-12-31, day of year 366) `swrad` is 60.5
+  to 136.8 (unedited 16.6 to 136.5) and `orad_hru` 144 to 354.6
+  (unedited 60 to 136.8), `potet` and `ccov_hru` differ too, no nan;
+  all earlier days are equal. (The two tables are side by side in
+  memory here, so the row past the end of one holds the other's
+  values.) `tmax_cbh_adj` supplied as `(one_month, nhru)` with 1 row:
+  no error at the build or in 60 steps; January equals the unedited
+  run; in February the adjustment read past the end is between
+  -1.6e+304 and 5.3e+290, and `tmaxf` differs on all 22,185 HRU-days.
+  One row under the dim name `nmonth` was not run.
 
 ### 12.8 `compute_soltab` builds four tiled `(366, nhru)` arrays in every `func3` call and evaluates the flat-surface table for every HRU
 
@@ -420,6 +493,12 @@
 - Outcome: open
 - At 055b38c: still present at `prms_solar_geometry.py:57-58`,
   `:65-66`, `:93-97`, `:193-197`, `:232-238` (file unchanged).
+- 2026-11-28, by the confirmation run of step 0b
+  (`confirm_12_atmosphere.py`, env pwpx2): measured. `compute_soltabs`
+  on 114,958 HRUs (drb's slope, aspect and latitude repeated): 8.3 s,
+  peak memory traced by `tracemalloc` 7.45 GB, which is 22.1 arrays of
+  `(366, nhru)` float64 (0.337 GB each), above the 15 arrays and 5 GB
+  counted from the code. The three tables it returns hold 1.01 GB.
 
 ### 12.9 Eight statements in docstrings, descriptions and comments do not match the code
 

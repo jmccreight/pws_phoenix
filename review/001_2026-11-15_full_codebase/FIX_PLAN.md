@@ -605,6 +605,18 @@ the result is a dated line under each finding):
   measured: the two pack tests differ on 3 HRU-days of drb, all with
   `cov_type` 3, so no answer changes. Not run: the MPI halves of 11.1
   and 11.2 (3.7), the October 1 reset of 11.6, 11.8.
+- Slice 12 (`confirm_12_atmosphere.py`, run 2026-11-28, the whole drb
+  domain): all confirmed, none refuted. 12.1 (a start on April 5 with
+  `transp_beg = 4` leaves `transp_on` 0 for 8 to 12 days per HRU when
+  `transp_tmax` is 500; with drb's 1.0 no day differs; pywatershed's
+  side is read, not run), 12.2 (an adjustment of 0 labelled `degC`
+  becomes 32), 12.3 (10 degC becomes 122), 12.4 (with copies, 186 of
+  366 days differ on a steep HRU facing north at 49 N and 60 N, `solt`
+  up to 2 times; none on drb), 12.5, 12.6, 12.7 (365-row tables and a
+  one-row monthly parameter: no error, values from outside the array).
+  12.8 measured: `compute_soltabs` at 114,958 HRUs peaks at 7.45 GB
+  (22 arrays of `(366, nhru)`), 8.3 s. Not run: 12.9, 12.10, the MPI
+  side of 12.5 (3.7).
 - Still to write: ONE script for the cases that need MPI, run under
   `mpirun` in env pwpx_mpi2 with a time limit (2.5, 3.7 and 3.8 are
   hangs): 1.7, 2.5, 2.12, 3.6, 3.7, 3.9, 3.10, 3.13, 3.14, 3.19,
