@@ -115,6 +115,18 @@
   - Result: of 17 findings, 1 is fixed (16.1); 5 are still present
     with a part fixed or changed (16.2, 16.3, 16.9, 16.12, 16.17);
     11 are still present as written.
+- Confirmation run 2026-11-29 (step 0b of `FIX_PLAN.md`,
+  `confirm_16_tests_framework.py`, env pwpx2): the dated line at the
+  end of each finding gives the result. Each probe changes the package
+  in its own process (no file is edited) and runs the named test with
+  pytest in that process. Confirmed: 16.4 and 16.5 (serial), 16.6 (the
+  first point), 16.8 (the third point), 16.10, 16.11 (two points),
+  16.12 (the registry), 16.14 (text scans), 16.16. In part: the first
+  point of 16.12 holds for `MCM`, `Mcf` and `cal/cm^2`, not for
+  `acres` (a wrong `acres` stops 7 kernel units cases). Not probed:
+  16.1 (fixed); 16.2, 16.3, 16.9, 16.15 (compared with the coverage
+  report earlier in step 0b); 16.7 and the MPI halves of 16.4 and 16.5
+  (the MPI script); 16.13, 16.17 (reading).
 
 Findings are ordered by consequence: first the tests that pass for
 a reason other than the one they name (16.1, 16.4-16.8), with the
@@ -393,6 +405,14 @@ slice does not reach (16.9-16.16); then comments and style (16.17).
 - At 055b38c: still present; the three test files are unchanged and
   `pws_phoenix/process.py:332-335`, `:360-363` hold. The rebind is
   at `pws_phoenix/model.py:2514-2515`.
+- 2026-11-29, by the confirmation run of step 0b
+  (`confirm_16_tests_framework.py`, env pwpx2): confirmed for the
+  serial checks. With every `Lower` given a COPY of
+  `param_shared_name` as its `_refs` entry (a change to
+  `Process.__init__` made in the probe's process, no file edited), the
+  two processes do not share the array a kernel would read, and
+  `tests/test_up_low_regression.py` passes whole (5 passed). The MPI
+  probe (`UpperProbe`) was not run: the MPI script.
 
 ### 16.5 The conversion of a parameter at the Model boundary is checked through its attrs in serial and not at all under MPI: the converted parameter is read by no kernel
 
@@ -433,6 +453,14 @@ slice does not reach (16.9-16.16); then comments and style (16.17).
   `"check"`. New since the merge: the check on `forcing_up` now
   asserts that the caller's array is NOT converted (`:218-223`,
   023239d); the assert on `param_up_0` is as quoted (`:225`).
+- 2026-11-29, by the confirmation run of step 0b
+  (`confirm_16_tests_framework.py`, env pwpx2): confirmed in serial.
+  `test_convert_reproduces_declared_units_run` passes with the
+  conversion of `param_up_0` replaced by one that sets the attrs and
+  leaves the values in percent (largest value 93.5), and by one that
+  multiplies by 100 where 0.01 is right (largest value 9347.5). No
+  line of `tests/test_units_check.py` sets `units_patch` together with
+  `"units": "convert"`. The MPI test was not run: the MPI script.
 
 ### 16.6 `test_finalized_output_is_silent` cannot fail on the warning it guards against, and the unfinalized test does not meet the case of finding 2.2
 
@@ -475,6 +503,15 @@ slice does not reach (16.9-16.16); then comments and style (16.17).
 - At 055b38c: still present; `tests/test_output_finalize.py` is
   unchanged. `Output.__del__` is at `pws_phoenix/data_io.py:472`
   (`self._finalized = True` at `:470`).
+- 2026-11-29, by the confirmation run of step 0b
+  (`confirm_16_tests_framework.py`, env pwpx2): the first point is
+  confirmed. With `Output.finalize` leaving `_finalized` False
+  (changed in the probe's process), `__del__` warns of 60 unwritten
+  steps, and `tests/test_output_finalize.py` passes whole (2 passed).
+  pytest records a `PytestUnraisableExceptionWarning` ("Exception
+  ignored while calling deallocator <function Output.__del__ ...>")
+  and does not fail on it. The other two points were not run here (2.2
+  was run in slice 2).
 
 ### 16.7 `tests/test_units_check_mpi.py` runs its collective calls inside the test bodies, and `assert all(comm.allgather(True))` cannot fail
 
@@ -565,6 +602,18 @@ slice does not reach (16.9-16.16); then comments and style (16.17).
   satisfied by a same-named parameter). Correction: the line above
   gives `:413-416` for the second; those lines are run, and the
   unrun statement is the merge at `:437`.
+- 2026-11-29, by the confirmation run of step 0b
+  (`confirm_16_tests_framework.py`, env pwpx2): the third point is
+  confirmed. `test_full_chain_contract` was called 38 times, each time
+  with one name removed from `internal_inputs` in what
+  `Model.input_spec` returns, so that the name is in none of the three
+  categories. It still passes for 31 of the 38 (`freeh2o_prev`,
+  `transp_on`, `hru_ppt`, ...). For the other 7 it stops with a
+  `KeyError` at another line of the test that reads the name
+  (`pk_ice_prev`, `pptmix`, `soil_lower_prev`, `sroff`, `seg_outflow`,
+  `seg_lateral_inflow`, `seg_flow_width`), never at the "partition"
+  assert. The first two points rest on reading and on the coverage
+  comparison above.
 
 ### 16.9 `config.load_model_yaml` is tested only under `mpirun`, through one yaml
 
@@ -637,6 +686,17 @@ slice does not reach (16.9-16.16); then comments and style (16.17).
 - Outcome: open
 - At 055b38c: still present; `tests/test_ref_behaviors.py` is
   unchanged.
+- 2026-11-29, by the confirmation run of step 0b
+  (`confirm_16_tests_framework.py`, env pwpx2): confirmed, both parts.
+  On a lazily opened file: `subset["v1"].values is not
+  ds["v1"].values` is True while `np.shares_memory` of the two is True
+  and `_in_memory` is True after the first `.values`; a second
+  `ds["v1"].values` is another object that shares memory with the
+  first. So `is not` holds with no second read from disk. Labels:
+  `ds["x"] = da` keeps the array when the index coordinate on the dim
+  has the dataset's labels; with labels `[30, 20, 10]` into a dataset
+  of `[10, 20, 30]` it stores a new array, `[3.0, 2.0, 1.0]` for
+  `[1.0, 2.0, 3.0]`.
 
 ### 16.11 The budget tests: one term per component, one leaking rank, `budget_rtol` never set, the reported positions never read
 
@@ -680,6 +740,16 @@ slice does not reach (16.9-16.16); then comments and style (16.17).
 - Outcome: open
 - At 055b38c: still present; the cited lines of both files hold.
   `budget_rtol` is still in no test (grep).
+- 2026-11-29, by the confirmation run of step 0b
+  (`confirm_16_tests_framework.py`, env pwpx2): two points confirmed
+  by a run. `test_leaky_none_is_silent` passes with the budget warning
+  issued in mode `None` (`Process.check_budgets` called with
+  `warn=True` in the probe's process): pytest records 6 `UserWarning`s
+  ("budget '_LeakyBucket_mass_residual' imbalanced at
+  2000-01-01T00:00:00 at 5 location(s) ...") and the test passes.
+  `budget_rtol` is in no test file, `budget_atol` in one place. The
+  other points were not run (3.20, the MPI count, is in the MPI
+  script's list).
 
 ### 16.12 `test_units.py` checks that each vocabulary expression parses, not what it means; no test compares two declarations of one name; the registry walk can miss a package class
 
@@ -741,6 +811,29 @@ slice does not reach (16.9-16.16); then comments and style (16.17).
   `tests/test_units_check.py:314`). Two declarations of a
   parameter, and a consumer against the process that produces the
   input, are still compared by no test (see the line under 3.16).
+- 2026-11-29, by the confirmation run of step 0b
+  (`confirm_16_tests_framework.py`, env pwpx2): the fourth point is
+  confirmed; the first is confirmed for three units and NOT for
+  `acres`. Registry: with every serial test file collected in one
+  process and `test_registered_float_fields_declare_units` run alone
+  (1 passed), `Process._registry["HumidityCarrier"].__module__` is
+  `test_restart_processes` when the test is called and after its body,
+  and no `pws_phoenix` class of that name is among the registry's
+  values: the package class is not visited. Vocabulary:
+  `tests/test_units.py`, `tests/test_units_check.py`,
+  `tests/test_kernel_units.py` and `tests/test_prms_units.py` (177
+  passed as they are) were run with one expression made wrong at a
+  time. All 177 pass with `MCM` = `1e3 * meter ** 3` (0.001 of the
+  right size), `Mcf` = `1e6 * meter ** 3` (35.3 times) and `cal/cm^2`
+  = `joule / centimeter ** 2` (0.239 times). With `acres` = `hectare`
+  (2.47 times) 7 cases of `tests/test_kernel_units.py` do not pass
+  (runoff, runoff Ag, soil zone Ag): the units run converts between
+  `acres` and other units, so its magnitudes differ from the compiled
+  run. So the kernel units tests do catch a wrong scale where a tested
+  kernel converts the unit; `MCM`, `Mcf` and `cal/cm^2` are in kernels
+  with no units test yet. This also answers the slice 22 question for
+  these four keys: `tests/test_prms_units.py` pins none of them. The
+  second and third points were not run.
 
 ### 16.13 What the toy regressions cannot show
 
@@ -818,6 +911,12 @@ slice does not reach (16.9-16.16); then comments and style (16.17).
 - Outcome: open
 - At 055b38c: still present; `tests/test_time.py` and
   `pws_phoenix/clock.py` are unchanged.
+- 2026-11-29, by the confirmation run of step 0b
+  (`confirm_16_tests_framework.py`, env pwpx2): the text scans hold:
+  `epiweek` is on two lines of the test files, both comments of
+  `tests/test_mixed_channel_starfit.py` (`:37`, `:137`);
+  `tests/test_time.py` holds no `repr(` and no date of Sep 30. Nothing
+  else was run (1.4 was run in slice 1).
 
 ### 16.15 The contract-graph tests assert substrings of the text; a sub-model is never drawn
 
@@ -880,6 +979,12 @@ slice does not reach (16.9-16.16); then comments and style (16.17).
 - At 055b38c: still present at `tests/test_discretization.py:230-243`;
   `pws_phoenix/discretization.py:156-161` holds. `topological_order`
   is still called by no test outside this file (grep).
+- 2026-11-29, by the confirmation run of step 0b
+  (`confirm_16_tests_framework.py`, env pwpx2): confirmed. With
+  `Discretization.topological_order` replaced (in the probe's process)
+  by another valid order that keeps the isolated element first, `[5,
+  3, 1, 0, 2, 4]` where the package gives `[5, 0, 1, 3, 2, 4]`, the
+  five `TestTopologicalOrder` tests pass.
 
 ### 16.17 Comments and docstrings that do not match the code, duplicated setup, style
 

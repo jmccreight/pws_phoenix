@@ -672,11 +672,32 @@ the result is a dated line under each finding):
   message. 15.20 item 1: the dense product and the Map's sum agree bit
   for bit on drb_2yr. Not probed: 15.3, 15.12, 15.19 (run earlier),
   15.13 (MPI), 15.14.
+- Slice 16 (`confirm_16_tests_framework.py`, 2026-11-29): 9 of 17
+  findings probed, none refuted; one statement of 16.12 not met for
+  one unit. Each probe changes the package in its own process and runs
+  the named test there. 16.4: `tests/test_up_low_regression.py` passes
+  with `Lower` holding a copy of `param_shared_name` in `_refs`. 16.5:
+  the convert test passes with `param_up_0` left in percent, and with
+  it multiplied by 100. 16.6: `tests/test_output_finalize.py` passes
+  with `finalize()` leaving `_finalized` False (pytest records the
+  exception in `__del__` as a warning). 16.8:
+  `test_full_chain_contract` passes for 31 of 38 names removed from
+  every category. 16.10: `is not` is True while the two arrays share
+  memory; other labels on the dim store a new array. 16.11:
+  `test_leaky_none_is_silent` passes with 6 budget warnings issued;
+  `budget_rtol` in no test. 16.12: the registry holds
+  `test_restart_processes`'s `HumidityCarrier` when the units walk
+  runs; a wrong `MCM`, `Mcf` or `cal/cm^2` passes four units test
+  files, a wrong `acres` stops 7 kernel units cases. 16.16: another
+  valid order passes `TestTopologicalOrder`. Not probed: 16.1 (fixed),
+  16.2, 16.3, 16.9, 16.15 (coverage, earlier), 16.7 (MPI), 16.13,
+  16.17.
 - Still to write: ONE script for the cases that need MPI, run under
   `mpirun` in env pwpx_mpi2 with a time limit (2.5, 3.7 and 3.8 are
   hangs): 1.7, 2.5, 2.12, 3.6, 3.7, 3.9, 3.10, 3.13, 3.14, 3.19,
-  3.20, 4.4, 5.6, 7.6, 10.5, 13.10, 14.9, 15.13 and the MPI halves of
-  3.1, 3.8, 3.11, 3.17, 14.12; later slices add to this list.
+  3.20, 4.4, 5.6, 7.6, 10.5, 13.10, 14.9, 15.13, 16.7 and the MPI
+  halves of 3.1, 3.8, 3.11, 3.17, 14.12, 16.4, 16.5; later slices add
+  to this list.
 - For a later "review transparency" pass (JLM, 2026-11-28; not this
   session, it edits `tests/`): results that the code relies on and
   that no fix will change become reference-behavior tests, in the
