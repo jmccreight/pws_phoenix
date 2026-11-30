@@ -44,6 +44,7 @@ Hovenweep), each printing one line of `key=value` fields.
 | --- | --- | --- |
 | `conus_mpi_output_run.py`, `.sbatch` | one run under `ModelMPI` with or without output; `--channel-divided`, `--channel-blocks K`, `--time-pieces`, `--same-store A B` | `dag_research.md` section 13.5 |
 | `conus_block_build.py`, `.sbatch` | the build and the runs of one block of hrus read alone, as in a by-hru calibration | the build it times is described in `docs/design_description.md` "A domain translated ahead of time" |
+| `netcdf_write_probe.py`, `.sbatch` | the hru NetCDF output of `ModelMPI` created and written without a model (mpixarray alone), then deleted; `--dtype`, `--alignment`, `--libver`, `--create-only`. `netcdf_write_probe_steps.sbatch`: ten runs of it in one job | not yet written up |
 
 The `.sbatch` files need `DOMAINS` exported (the directory that holds
 the translated domains) and take the python script beside them, in the
