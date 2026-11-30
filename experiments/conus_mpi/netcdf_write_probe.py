@@ -18,9 +18,10 @@ the two coordinates (rank 0 writes it first, beside the output).
 The script uses mpixarray alone, not pws_phoenix. The NetCDF file and
 the coordinate file are DELETED at the end unless --keep.
 
-Rank 0 prints a comment line when the writer is open, when the
-variables are declared and when create() is back (each with its
-seconds, so a run that stalls shows where), one with each window's
+Rank 0 prints a comment line when the ranks have started, when the
+coordinate file is written, when the writer is open, when the
+variables are declared and when create() is back (the last three with
+their seconds; a run that stalls shows where), one with each window's
 write time (the largest rank's), then ONE line of ``key=value``
 fields:
 
@@ -170,6 +171,8 @@ def main() -> None:
     from mpixarray import open_dataset
 
     comm = mpix.world_comm()
+    if comm.rank == 0:
+        print(f"# {comm.size} ranks started", flush=True)
     tag = (
         f"n{comm.size}_d{args.days}_w{args.depth}_v{args.n_vars}"
         f"_{args.dtype}_a{args.alignment}"
@@ -206,6 +209,7 @@ def main() -> None:
                 GRID: np.arange(args.nhru),
             }
         ).to_netcdf(coords_nc, engine="h5netcdf")
+        print(f"# written: {coords_nc.name}", flush=True)
     comm.Barrier()
 
     dtype = np.dtype(args.dtype).type
