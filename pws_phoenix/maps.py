@@ -204,6 +204,19 @@ def _apply_sparse(target, indptr, cols, vals, source):
         target[ii] = acc
 
 
+@numba.njit(cache=NUMBA_CACHE)
+def _apply_sparse_rows(target, rows, indptr, cols, vals, source):
+    """``_apply_sparse`` over the listed rows only: row ``rows[rr]``
+    holds entries ``indptr[rr]:indptr[rr + 1]``. The other rows of
+    ``target`` are not written (``MapMPI`` zeroes them once, at bind:
+    the same values ``_apply_sparse`` writes there at every call)."""
+    for rr in range(rows.shape[0]):
+        acc = 0.0
+        for kk in range(indptr[rr], indptr[rr + 1]):
+            acc += vals[kk] * source[cols[kk]]
+        target[rows[rr]] = acc
+
+
 class Map:
     """Couples two grids as ``target = weights @ source``.
 
@@ -295,14 +308,28 @@ class MapMPI(Map):
         # this rank's weight columns only (column indices local to its
         # source slice), replacing the global form the base bind built
         start, stop = self._local
-        self._indptr, self._cols, self._vals = self.weights.by_row(
+        indptr, self._cols, self._vals = self.weights.by_row(
             col_start=start, col_stop=stop
         )
+        # only the target rows this rank's columns reach (on CONUS a few
+        # thousand of 58,489): a loop over every row costs 0.35 to 0.58
+        # ms per apply at 16 to 32 ranks (dag_research.md section 13.5).
+        # The other rows of the partial product stay zero.
+        counts = np.diff(indptr)
+        self._rows = np.flatnonzero(counts)
+        self._indptr = np.zeros(self._rows.size + 1, dtype=np.int64)
+        np.cumsum(counts[self._rows], out=self._indptr[1:])
+        self._partial[:] = 0.0
 
     def apply(self) -> None:
         """Distributed remap: local partial product, then Allreduce(SUM)
         into ``target_values`` (in place, on every rank)."""
-        _apply_sparse(
-            self._partial, self._indptr, self._cols, self._vals, self._source
+        _apply_sparse_rows(
+            self._partial,
+            self._rows,
+            self._indptr,
+            self._cols,
+            self._vals,
+            self._source,
         )
         self._comm.Allreduce(self._partial, self._target)

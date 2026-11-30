@@ -98,7 +98,7 @@ from mpi4py import MPI  # noqa: E402
 from pws_phoenix.hydrology.prms_channel_mpi import (  # noqa: E402
     PRMSChannelMPI,
 )
-from pws_phoenix.maps import MapMPI, _apply_sparse  # noqa: E402
+from pws_phoenix.maps import MapMPI, _apply_sparse_rows  # noqa: E402
 from pws_phoenix.prms_translate import (  # noqa: E402
     from_control,
     load_control,
@@ -166,7 +166,9 @@ def split_map_apply(
 
     def apply() -> None:
         tic = time.perf_counter()
-        _apply_sparse(mm._partial, mm._indptr, mm._cols, mm._vals, mm._source)
+        _apply_sparse_rows(
+            mm._partial, mm._rows, mm._indptr, mm._cols, mm._vals, mm._source
+        )
         tac = time.perf_counter()
         mm._comm.Allreduce(mm._partial, mm._target)
         pieces[product] += tac - tic
