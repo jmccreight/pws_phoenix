@@ -6,8 +6,8 @@ runs, so the creation of the file and its writes are timed alone.
     srun -n N -c 1 --mem=0 python netcdf_write_probe.py --out DIR
         [--days D] [--depth W] [--n-vars V] [--nhru H]
         [--dtype float64|float32] [--alignment BYTES]
-        [--libver NAME] [--create-only] [--keep] [--tag TEXT]
-        [--progress]
+        [--libver NAME] [--fill-time never|ifset|alloc]
+        [--create-only] [--keep] [--tag TEXT] [--progress]
 
 The chain is ModelMPI's: open_dataset -> parallelize(dims=["nhru"])
 -> as_iterable("time", chunk_size=W) -> open_writer -> declare the V
@@ -18,10 +18,14 @@ the two coordinates (rank 0 writes it first, beside the output).
 The script uses mpixarray alone, not pws_phoenix. The NetCDF file and
 the coordinate file are DELETED at the end unless --keep.
 
-Rank 0 prints one comment line with each window's write time (the
-largest rank's), then ONE line of ``key=value`` fields:
+Rank 0 prints a comment line when the writer is open, when the
+variables are declared and when create() is back (each with its
+seconds, so a run that stalls shows where), one with each window's
+write time (the largest rank's), then ONE line of ``key=value``
+fields:
 
-- ranks, hrus, days, depth, n_vars, dtype, alignment, libver
+- ranks, hrus, days, depth, n_vars, dtype, alignment, libver,
+  fill_time
 - collective: the MPIX_COLLECTIVE_IO environment variable ("auto"
   when unset: mpixarray writes collectively on a parallel file system,
   independently elsewhere; 1 and 0 force one or the other)
@@ -46,6 +50,8 @@ largest rank's), then ONE line of ``key=value`` fields:
   the file (after --create-only: whether creation allocates them)
 - chunk0_offset: the byte offset of the first variable's first chunk
   (with --alignment: a multiple of BYTES)
+- last_row_ok: 1 when the first variable's last time row, read back,
+  holds the value the last window wrote (-1 with --create-only)
 
 --out DIR    where the file goes: probe_<tag>.nc, the tag made of the
              rank count and the options. A file that exists stops the
@@ -66,7 +72,17 @@ largest rank's), then ONE line of ``key=value`` fields:
 --libver NAME
              open_writer(libver=NAME), h5py's file format bound, e.g.
              latest (default: unset). It chooses the kind of index
-             HDF5 keeps of a variable's chunks.
+             HDF5 keeps of a variable's chunks. With latest the
+             creation of the whole CONUS record did not end on
+             Hovenweep (Nov 29, 2026: cancelled after 35 minutes, the
+             file's time stamp not moving; 5 minutes without it).
+--fill-time never|ifset|alloc
+             in each variable's declaration: when HDF5 writes the fill
+             value into a variable's chunks (default: unset, which is
+             h5py's ifset). Without it the creation writes the whole
+             file once (Hovenweep, Nov 29, 2026: every block on disk
+             after create() alone, 490 GB in 311 s). never: a chunk
+             that no write reaches is not defined.
 --create-only
              stop after create(): the time to create the file for any
              number of chunks, without the writes
@@ -100,16 +116,22 @@ def peak_mb() -> float:
     return peak / (1024.0**2 if sys.platform == "darwin" else 1024.0)
 
 
-def as_stored(path: pl.Path, name: str) -> dict[str, object]:
+def as_stored(
+    path: pl.Path, name: str, last_value: float | None
+) -> dict[str, object]:
     """One variable of the closed file, read with h5py alone: its
     dtype, its chunk shape, how many of its chunks have a place in the
-    file, and the byte offset of the first of them."""
+    file, the byte offset of the first of them, and whether its last
+    time row holds last_value everywhere (None: not read)."""
     import h5py
 
     with h5py.File(path, "r") as h5:
         dset = h5[name]
         n_allocated = dset.id.get_num_chunks() if dset.chunks else 0
         offset = dset.id.get_chunk_info(0).byte_offset if n_allocated else -1
+        last_row_ok = -1
+        if last_value is not None:
+            last_row_ok = int(bool((dset[-1, :] == last_value).all()))
         return {
             "disk_dtype": dset.dtype,
             "disk_chunks": (
@@ -119,6 +141,7 @@ def as_stored(path: pl.Path, name: str) -> dict[str, object]:
             ),
             "chunks_allocated": n_allocated,
             "chunk0_offset": offset,
+            "last_row_ok": last_row_ok,
         }
 
 
@@ -134,6 +157,9 @@ def main() -> None:
     )
     parser.add_argument("--alignment", type=int, default=0)
     parser.add_argument("--libver", default="")
+    parser.add_argument(
+        "--fill-time", choices=("never", "ifset", "alloc"), default=""
+    )
     parser.add_argument("--create-only", action="store_true")
     parser.add_argument("--keep", action="store_true")
     parser.add_argument("--tag", default="")
@@ -150,6 +176,8 @@ def main() -> None:
     )
     if args.libver:
         tag += f"_{args.libver}"
+    if args.fill_time:
+        tag += f"_fill{args.fill_time}"
     if args.create_only:
         tag += "_createonly"
     if args.tag:
@@ -198,9 +226,20 @@ def main() -> None:
     if args.libver:
         writer_kwargs["libver"] = args.libver
 
+    declare_kwargs: dict[str, object] = {}
+    if args.fill_time:
+        declare_kwargs["fill_time"] = args.fill_time
+
+    def said(what: str, since: float) -> None:
+        if comm.rank == 0:
+            seconds = time.perf_counter() - since
+            print(f"# {what}: {seconds:.1f} s", flush=True)
+
     comm.Barrier()
     tic = time.perf_counter()
     ds_stream.mpi.open_writer(str(out_nc), comm=comm, **writer_kwargs)
+    said("writer open", tic)
+    tic_part = time.perf_counter()
     for name in names:
         ds_stream.mpi[name] = {
             "dims": ("time", GRID),
@@ -208,8 +247,11 @@ def main() -> None:
             "fill_value": dtype(0.0),
             "to_file": True,
             "comm": comm,
-        }
+        } | declare_kwargs
+    said(f"{args.n_vars} variables declared", tic_part)
+    tic_part = time.perf_counter()
     ds_stream.mpi.create(verbose=False)
+    said("create() back", tic_part)
     create_s = time.perf_counter() - tic
 
     # one entry per window: this rank's time in the window's writes
@@ -267,6 +309,7 @@ def main() -> None:
         "dtype": args.dtype,
         "alignment": args.alignment,
         "libver": args.libver or "unset",
+        "fill_time": args.fill_time or "unset",
         "collective": os.environ.get("MPIX_COLLECTIVE_IO", "auto"),
         "create_only": int(args.create_only),
         "chunks": args.n_vars * n_windows * comm.size,
@@ -284,7 +327,11 @@ def main() -> None:
         "rss_peak_mb_max": f"{max(peaks):.0f}",
         "file_gb": f"{stat.st_size / 1e9:.2f}",
         "disk_gb": f"{stat.st_blocks * 512 / 1e9:.2f}",
-    } | as_stored(out_nc, names[0])
+    } | as_stored(
+        out_nc,
+        names[0],
+        None if args.create_only else float(n_windows - 1),
+    )
     if not args.keep:
         out_nc.unlink()
         coords_nc.unlink()

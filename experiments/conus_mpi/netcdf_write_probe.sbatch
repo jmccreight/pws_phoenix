@@ -10,6 +10,7 @@
 #   sbatch netcdf_write_probe.sbatch                    # the whole record
 #   DAYS=366 sbatch netcdf_write_probe.sbatch           # one year
 #   EXTRA="--create-only" sbatch netcdf_write_probe.sbatch
+#   EXTRA="--fill-time never" sbatch netcdf_write_probe.sbatch
 #   EXTRA="--dtype float32" sbatch netcdf_write_probe.sbatch
 #   EXTRA="--alignment 4194304" sbatch netcdf_write_probe.sbatch
 #   STRIPES=16 sbatch netcdf_write_probe.sbatch
@@ -56,6 +57,6 @@ echo "out: ${OUT}, stripes: $(lfs getstripe -d -c -S "${OUT}" | tr '\n' ' ')"
 echo "MPIX_COLLECTIVE_IO: ${MPIX_COLLECTIVE_IO:-unset}"
 df -h "${OUT}" | tail -1
 
-srun -n "${RANKS}" -c 1 --mem=0 python "${SCRIPT}" \
+srun -n "${RANKS}" -c 1 --mem=0 python -u "${SCRIPT}" \
     --out "${OUT}" --days "${DAYS}" --depth "${DEPTH}" ${EXTRA}
 echo "ended $(date)"
