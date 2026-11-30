@@ -417,8 +417,8 @@ would build a prng and write `seed.json` on rank 0):
   window, runs the window's steps in an inner loop, and writes the
   streamed outputs once per window. Each rank holds depth x its
   block of every streamed input (the file's dtype) and of every
-  streamed output (float64). The answers are bit for bit the same at
-  any depth (`tests/test_window_depth_mpi.py`).
+  streamed output (the output's dtype, below). The answers are bit
+  for bit the same at any depth (`tests/test_window_depth_mpi.py`).
 - Inputs: a time-dimensioned file variable is windowed by
   `as_iterable` and shadowed by a `(grid,)` buffer, refilled each
   step with one day of the window read from `step.mpi.src`.
@@ -457,6 +457,16 @@ would build a prng and write `seed.json` on rank 0):
   the `output_var_names` key raises. mpixarray's `create()` is called
   only with an open writer (it raises without one)
   (`tests/test_no_output_mpi.py`).
+- The streamed NetCDF variables are declared with
+  `"fill_time": "never"`, always: otherwise HDF5 writes the whole
+  file once with zeros at the build. Their dtype is
+  `control["output_parallel_netcdf_dtype"]`, `"float64"` (default)
+  or `"float32"`: the dtype on disk AND of each rank's `(depth,
+  block)` output buffers. The state stays float64; a step's row is
+  rounded as it is recorded. Another name raises on every rank
+  before the writer is opened (`tests/test_output_dtype_mpi.py`).
+  Reasons: `docs/design_description.md` "MPI NetCDF output: never
+  filled at creation, float64 or float32".
 - Do NOT unify the serial zarr writer and the MPI NetCDF stream
   behind one writer: the difference is intended.
 - A raise must be collective: the ranks agree first (Allreduce), then

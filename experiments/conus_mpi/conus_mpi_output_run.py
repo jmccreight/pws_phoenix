@@ -6,6 +6,7 @@ rank 0 to a zarr store.
     srun -n N -c 1 --mem=0 python conus_mpi_output_run.py \
         TRANSLATION_YAML --out DIR [--days D] [--depth W]
         [--transposed] [--serial-grids-all-ranks] [--no-output]
+        [--float32]
         [--channel-divided] [--channel-blocks K] [--time-pieces]
         [--tag TEXT] [--progress]
 
@@ -14,7 +15,7 @@ requested names that are not written, then ONE line of ``key=value``
 fields:
 
 - ranks, hrus, days, depth, transposed, serial_grids_all_ranks,
-  channel_divided
+  channel_divided, output, float32
 - n_hru_names, n_segment_names: the variables written to each store
 - build_s: mpi_model_from_translation, slowest rank
 - run_s: model.run, slowest rank (its reads and writes are inside it)
@@ -41,6 +42,9 @@ fields:
              every rank, not on rank 0 only
 --no-output  write nothing (no store, no output buffers): against the
              same run with output, the difference prices the writes
+--float32    control["output_parallel_netcdf_dtype"] = "float32": the
+             hru NetCDF file and each rank's output buffers in
+             float32
 --channel-blocks K
              with --channel-divided: PRMSChannelMPI.n_blocks_max = K,
              the network cut into at most K blocks; the ranks past K
@@ -260,6 +264,7 @@ def main() -> None:
     parser.add_argument("--transposed", action="store_true")
     parser.add_argument("--serial-grids-all-ranks", action="store_true")
     parser.add_argument("--no-output", action="store_true")
+    parser.add_argument("--float32", action="store_true")
     parser.add_argument("--channel-divided", action="store_true")
     parser.add_argument("--channel-blocks", type=int, default=0)
     parser.add_argument("--time-pieces", action="store_true")
@@ -273,6 +278,8 @@ def main() -> None:
         tag += "_transposed"
     if args.serial_grids_all_ranks:
         tag += "_allranks"
+    if args.float32:
+        tag += "_float32"
     if args.channel_divided:
         tag += "_divided"
     if args.channel_blocks:
@@ -305,6 +312,8 @@ def main() -> None:
     }
     if not args.no_output:
         control["output_parallel_netcdf"] = hru_nc
+        if args.float32:
+            control["output_parallel_netcdf_dtype"] = "float32"
         control["output_serial_zarr"] = segment_zarr
     info = yaml.safe_load(args.translation_yaml.read_text())
     control_copy = args.translation_yaml.parent / info["control_copy"]
@@ -386,6 +395,7 @@ def main() -> None:
         "serial_grids_all_ranks": int(args.serial_grids_all_ranks),
         "channel_divided": int(args.channel_divided),
         "output": int(not args.no_output),
+        "float32": int(args.float32),
         "n_hru_names": len(hru_names),
         "n_segment_names": len(segment_names),
         "build_s": f"{build_max:.1f}",

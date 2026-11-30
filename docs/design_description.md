@@ -24,6 +24,7 @@
     - [STARFIT nodes: frozen parameters, unit factors, two time modes](#starfit-nodes-frozen-parameters-unit-factors-two-time-modes)
   - [IO](#io)
     - [Output backends differ on purpose: zarr in serial, NetCDF stream under MPI](#output-backends-differ-on-purpose-zarr-in-serial-netcdf-stream-under-mpi)
+    - [MPI NetCDF output: never filled at creation, float64 or float32](#mpi-netcdf-output-never-filled-at-creation-float64-or-float32)
     - [Serial output: a pre-sized zarr store written by region](#serial-output-a-pre-sized-zarr-store-written-by-region)
     - [An input on either order of its two dims: taken from the dim names, one warning for the slower order](#an-input-on-either-order-of-its-two-dims-taken-from-the-dim-names-one-warning-for-the-slower-order)
     - [MPI parameters from `process_dict`: each rank keeps its block, the input file holds only what is streamed](#mpi-parameters-from-process_dict-each-rank-keeps-its-block-the-input-file-holds-only-what-is-streamed)
@@ -101,6 +102,7 @@ Terms:
 | Numba: cache on by default, threaded kernels held to 1 thread | built; threads measured on CONUS, not on ucb_2yr | Nov 2026 | Performance |
 | MPI window depth: one read and one write per window | built; not timed on a large domain | Nov 2026 | Performance |
 | Output backends differ on purpose: zarr in serial, NetCDF stream under MPI | built | Jun 2026 | IO |
+| MPI NetCDF output: never filled at creation, float64 or float32 | built; timed with a probe, not in a model run | Nov 2026 | IO |
 | Serial output: a pre-sized zarr store written by region | built | Oct 2026 | IO |
 | An input on either order of its two dims: taken from the dim names, one warning for the slower order | built; read costs measured for the whole record only | Nov 2026 | IO |
 | MPI parameters from `process_dict`: each rank keeps its block, the input file holds only what is streamed | built; build cost not measured on a large domain | Nov 2026 | IO |
@@ -1139,6 +1141,62 @@ Terms:
     coordinate (warnings only; not worked around here, to be reported
     upstream).
 
+### MPI NetCDF output: never filled at creation, float64 or float32
+
+- **Status:** built Nov 30, 2026. Timed with a probe on Hovenweep;
+  not yet timed in a model run.
+- **Why:** on CONUS at 16 ranks the hru NetCDF output was 80% of a
+  run over the whole record (17,167 days, 31 variables, 490 GB).
+  `experiments/conus_mpi/netcdf_write_probe.py` makes the same
+  mpixarray calls without a model and gave the same cost, so the cost
+  is in the write, not in the model. It found two things:
+  - HDF5 wrote the whole file once with zeros when its variables were
+    created (every block on disk after `create()` alone: 315 s), and
+    the run then wrote every chunk again.
+  - The time of the writes follows the bytes.
+
+  | whole record, 16 ranks | create, s | writes, s | close, s | sum, s |
+  | --- | --- | --- | --- | --- |
+  | filled at creation, float64 | 315 | 795 | 216 | 1,326 |
+  | never filled, float64 | 0.6 | 613 | 51 | 665 |
+  | never filled, float32 | 0.5 | 362 | 116 | 478 |
+
+  One run each, on a shared node. Over one year (10 GB) and on a
+  laptop (1.8 GB) never filling is no slower and no faster in sum.
+- **Decision:**
+  - Every streamed output variable is declared with
+    `"fill_time": "never"`. There is no key for it: the model writes
+    every chunk of a run that ends.
+  - `control["output_parallel_netcdf_dtype"]`: `"float64"` (default)
+    or `"float32"`. It is the dtype of the file's variables and of
+    each rank's `(depth, block)` output buffers, so `"float32"`
+    halves both. The state stays float64; a step's row is rounded
+    when it is recorded into the buffer, with no other array.
+  - Not adopted, each tried over one year with no gain: HDF5
+    alignment to the Lustre stripe (the file is also 20% larger), 16
+    stripes for 8, and independent writes for collective ones.
+  - Not pursued (JLM, Nov 29, 2026): compression, another format,
+    fewer variables.
+- **For users:**
+  - Take `"float32"` when 7 significant digits are enough; a
+    comparison bit for bit with another model's float64 output needs
+    the default.
+  - A run that stops early leaves the chunks it did not reach
+    undefined by HDF5. In a new file they read as zeros, which is
+    also what the fill wrote.
+- **Where:** `ModelMPI._build` in `pws_phoenix/model.py`;
+  `CLAUDE.md` "MPI path"; `tests/test_output_dtype_mpi.py`;
+  `experiments/conus_mpi/netcdf_write_probe.py`.
+- **Left unfinished:**
+  - The last rank's block does not fill its chunks (7,183 hrus in a
+    chunk 7,185 wide on CONUS at 16 ranks). That rank is the slowest
+    writer in every probe run, and with an even hru count it is not;
+    over the whole record it costs 48 to 215 s. Not addressed.
+  - Each whole-record probe run writes 2 to 3 times faster from some
+    window on. Not explained.
+  - Reading a never-filled file back is not timed.
+  - No model run on CONUS with the two changes yet.
+
 ### Serial output: a pre-sized zarr store written by region
 
 - **Status:** built Oct 30, 2026; on develop.
@@ -1613,7 +1671,8 @@ Terms:
     number of streamed steps, or `None` for all of them. Anything
     else raises at build.
   - Memory per rank: depth x the rank's block, for every streamed
-    input (the file's dtype) and every streamed output (float64). A
+    input (the file's dtype) and every streamed output (float64, or
+    float32 by `control["output_parallel_netcdf_dtype"]`). A
     run without streamed output can take the whole record; a run
     with it wants a smaller depth (for CONUS one output variable
     over the whole record is 15.8 GB summed over the ranks).

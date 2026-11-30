@@ -944,14 +944,58 @@ ranks, the channel divided, lz4; the whole record is 17,167 days).
 - **The whole record takes 24.5 minutes with output and 5 without.**
   On Nov 24, the channel on rank 0 and zstd: 40m40s.
 - **80% of the run with output is output.** Creating the NetCDF file
-  takes 298 s of the build; it is not filled at creation
-  (`get_fill_value()` is `None`) and holds about 46,600 chunks of one
-  window by one rank's block. The writes take 870 s of the run, 50.7
-  ms per step: 0.56 GB/s, against 1.04 over one year.
+  takes 298 s of the build. The file holds about 46,600 chunks of one
+  window by one rank's block and carries no `_FillValue`
+  (`get_fill_value()` is `None`), but HDF5 fills it all the same: see
+  "The NetCDF write alone" below. The writes take 870 s of the run,
+  50.7 ms per step: 0.56 GB/s, against 1.04 over one year.
 - **One rank, or a few, is slower in the writes** (47.7 ms against a
-  median of 30.1) and the others wait for it. Which rank is not known.
+  median of 30.1) and the others wait for it. The probe below finds
+  the last rank.
 - **The reads cost nothing more over the whole record** (13.20 ms
   per step without output, against 13.52 for the first year).
+
+**The NetCDF write alone** (Nov 29 and 30, 2026).
+`experiments/conus_mpi/netcdf_write_probe.py` makes the mpixarray
+calls of `ModelMPI` for the streamed output without a model: 31
+variables of 17,167 days by 114,958 hrus, 16 ranks, windows of 183
+days, a directory of 8 stripes of 4 MB. Seconds, one run each (the
+written runs on a shared node):
+
+| the whole record            | create | writes, largest / median rank | close | sum   |
+| --------------------------- | ------ | ----------------------------- | ----- | ----- |
+| as the model wrote it       | 315    | 795 / 580                     | 216   | 1,326 |
+| never filled                | 0.6    | 613 / 565                     | 51    | 665   |
+| never filled, float32       | 0.5    | 362 / 248                     | 116   | 478   |
+
+- **The probe gives the model's cost** (298 s and 870 s above), so
+  the cost is in mpixarray, HDF5 and Lustre, not in the model.
+- **The creation is a write of the whole file.** After `create()`
+  alone every block of the 490 GB is on disk. The time follows the
+  bytes, not the chunks: 311 s at depth 183 (46,624 chunks), 298 s at
+  depth 366 (23,312), 6.2 s for one year (10.44 GB). With h5py's
+  `fill_time="never"` in the declaration it is 0.5 s and no block is
+  written.
+- **Over one year never filling only moves the cost** (create 6.1 to
+  0.4 s, writes 6.6 to 10.7 s, close 0.3 to 1.7 s): the first write
+  to a place in the file is the slow one. Over the whole record it
+  halves the sum.
+- **float32 halves the writes** of the median rank.
+- **The last rank is the slow one.** Its block is 7,183 hrus in
+  chunks 7,185 wide, and it is the slowest in every run; with 114,960
+  hrus (even over 16 ranks) it is not (largest 10.2 s, median 10.0,
+  one year). Over the whole record it adds 48 to 215 s.
+- **No gain over one year** from HDF5 alignment to the 4 MB stripe
+  (and the file is 20% larger), 16 stripes, or independent writes
+  (`MPIX_COLLECTIVE_IO=0`).
+- **Not explained:** each whole-record run writes 2 to 3 times faster
+  from some window on (the 45th, 55th and 31st).
+- **In the model since Nov 30, 2026:** the streamed output is never
+  filled, and `control["output_parallel_netcdf_dtype"]` is
+  `"float64"` (default) or `"float32"`
+  (`docs/design_description.md` "MPI NetCDF output: never filled at
+  creation, float64 or float32"). No model run on CONUS with them
+  yet.
 
 The commands, with the package pulled (`REPO` is the pws_phoenix
 clone; the `.sbatch` file needs `DOMAINS` exported):
@@ -983,7 +1027,10 @@ srun -n 1 -c 1 --mem=0 python ${REPO}/experiments/dag_channel/segment_output_tim
 - **What is left, by size** (section 13.5, Nov 28, 2026). With
   output, the NetCDF write of the hru variables through mpixarray:
   80% of the whole record at 16 ranks (298 s to create the file, 50.7
-  ms per step to write it, one rank slower than the others). After it,
+  ms per step to write it, one rank slower than the others). Since
+  Nov 30, 2026 the file is never filled and can be float32 (a probe:
+  1,326 s to 665 and 478); not yet run in the model, and the last
+  rank's partly used chunks are not addressed. After it,
   rank 0's zarr collect (3.0 to 3.3 ms with lz4) and the gather of
   the output names (2.6 to 2.7 ms). Without output: the hru kernels
   at 16 ranks (5.5 ms), the three `MapMPI.apply` at 32 and more (5.8

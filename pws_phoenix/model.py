@@ -1750,6 +1750,12 @@ class ModelMPI(Model):
                           mpixarray writer (distributed grid); required
                           iff distributed-grid output vars are
                           requested, and created only then
+        output_parallel_netcdf_dtype
+                          "float64" (default) or "float32": the dtype
+                          of that file's variables, and of each rank's
+                          output buffers. "float32" halves both; the
+                          state stays float64 and each step's row is
+                          rounded as it is recorded.
         output_serial_zarr
                           the serial zarr store path itself (".zarr"
                           suffix, used verbatim); required iff serial-grid
@@ -2239,6 +2245,18 @@ class ModelMPI(Model):
             nn for nn in out_var_names if nn in serial_var_grid
         ]
 
+        # The streamed output's dtype. Judged here, before the writer
+        # is opened, so that a bad name leaves no file; the same
+        # control on every rank: all ranks raise.
+        out_dtype_name = control.get("output_parallel_netcdf_dtype", "float64")
+        if out_dtype_name not in ("float64", "float32"):
+            raise ValueError(
+                "control['output_parallel_netcdf_dtype'] = "
+                f"{out_dtype_name!r}: give 'float64' (the default) or "
+                "'float32'."
+            )
+        out_dtype = np.dtype(out_dtype_name).type
+
         # ---- Open writer: only when a distributed-grid variable is
         #      streamed. A store exists when a name is routed to it
         #      (the rank-0 zarr below follows the same rule). ----
@@ -2303,11 +2321,27 @@ class ModelMPI(Model):
             if name not in declared:
                 _declare(name, (mpi_grid,), np.nan, False)
                 declared.add(name)
-        # (c) streaming output buffers (to_file=True) -- declared LAST
+        # (c) streaming output buffers (to_file=True) -- declared LAST.
+        # The declared dtype is the buffer's in memory AND the
+        # variable's on disk. fill_time "never": without it HDF5
+        # writes every chunk once with zeros when the variable is
+        # created, and the run then writes every chunk again (on
+        # Hovenweep, 16 ranks, 490 GB: 315 s at the build, and the
+        # whole output 1,326 s against 665;
+        # experiments/conus_mpi/netcdf_write_probe.py). A chunk that
+        # no write reaches (a run that stops early) is then not
+        # defined by HDF5; in a new file it reads as zeros.
         output_map: dict = {}  # state var name -> on-disk output buffer name
         for name in stream_out_names:
             buf = f"{name}_out"
-            _declare(buf, ("time", mpi_grid), 0.0, True)
+            ds_mpi_stream.mpi[buf] = {
+                "dims": ("time", mpi_grid),
+                "dtype": out_dtype,
+                "fill_value": out_dtype(0.0),
+                "fill_time": "never",
+                "to_file": True,
+                "comm": comm,
+            }
             output_map[name] = buf
         self._output_map = output_map
 
@@ -2697,7 +2731,7 @@ class ModelMPI(Model):
                         # made one agree in an Allreduce: join it
                         self._raise_if_imbalanced(0, proc)
                 # Record state into this step's row of the streamed
-                # output buffer(s).
+                # output buffer(s); a float32 buffer rounds it here.
                 for out, state in out_rows:
                     out[dd, :] = state
                 # Serial-grid output: rank 0 only (collective-free branch).
