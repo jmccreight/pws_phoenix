@@ -63,8 +63,9 @@ fields:
 --time-pieces
              time the calls ModelMPI.run makes at each step, on every
              rank: each process's advance and calculate, each Map's
-             apply, rank 0's collect of the segment output and, in a
-             divided channel, its parts. Rank 0 prints one line per
+             apply (a MapMPI's in two parts: the partial product and
+             the Allreduce), rank 0's collect of the segment output
+             and, in a divided channel, its parts. Rank 0 prints one line per
              piece in ms per step: rank 0's, the median of the ranks,
              the largest. Read it with two things in mind:
              - a call that ends in a message (a MapMPI's apply, the
@@ -97,6 +98,7 @@ from mpi4py import MPI  # noqa: E402
 from pws_phoenix.hydrology.prms_channel_mpi import (  # noqa: E402
     PRMSChannelMPI,
 )
+from pws_phoenix.maps import MapMPI, _apply_sparse  # noqa: E402
 from pws_phoenix.prms_translate import (  # noqa: E402
     from_control,
     load_control,
@@ -150,6 +152,34 @@ def same_store(store_a: pl.Path, store_b: pl.Path) -> None:
 INSIDE = "    "
 
 
+def split_map_apply(
+    mm: MapMPI, map_name: str, pieces: dict[str, float]
+) -> None:
+    """Replace this rank's ``mm.apply`` by the same two calls
+    (``MapMPI.apply``), each timed: the partial product, then the
+    Allreduce (which holds the wait for the slowest rank). The pieces
+    are INSIDE ``map {map_name}.apply``, which the caller wraps around
+    this."""
+    piece = f"map {map_name}.apply"
+    product = INSIDE + f"{map_name} partial product"
+    allreduce = INSIDE + f"{map_name} Allreduce"
+
+    def apply() -> None:
+        tic = time.perf_counter()
+        _apply_sparse(mm._partial, mm._indptr, mm._cols, mm._vals, mm._source)
+        tac = time.perf_counter()
+        mm._comm.Allreduce(mm._partial, mm._target)
+        pieces[product] += tac - tic
+        pieces[allreduce] += time.perf_counter() - tac
+
+    # INSIDE pieces follow their outer piece in the table: the outer
+    # name goes in first
+    pieces[piece] = 0.0
+    pieces[product] = 0.0
+    pieces[allreduce] = 0.0
+    mm.apply = apply  # type: ignore[method-assign]
+
+
 def time_pieces(model: Any, pieces: dict[str, float]) -> None:
     """Replace, on this rank's objects, the calls ModelMPI.run makes
     at each step by ones that add their seconds to ``pieces[name]``.
@@ -174,6 +204,8 @@ def time_pieces(model: Any, pieces: dict[str, float]) -> None:
     map_names = {id(mm): name for name, mm in model.maps.items()}
     for name, proc in model.model_dict.items():
         for mm in model._proc_maps[name]:
+            if isinstance(mm, MapMPI):
+                split_map_apply(mm, map_names[id(mm)], pieces)
             wrap(mm, "apply", f"map {map_names[id(mm)]}.apply")
         wrap(proc, "calculate", f"{name}.calculate")
         if not (isinstance(proc, PRMSChannelMPI) and proc._comm is not None):
@@ -223,18 +255,22 @@ def print_pieces(
     # the latest piece that is not INSIDE another, and the sum of the
     # pieces inside it so far
     outer = inside = np.zeros(n_ranks)
+    outer_name = ""
     for ii, piece in enumerate(names):
         seconds = np.array([pieces.get(piece, 0.0) for pieces in by_rank])
         rows.append((piece, seconds))
         if not piece.startswith(INSIDE):
-            outer, inside = seconds, np.zeros(n_ranks)
+            outer, inside, outer_name = seconds, np.zeros(n_ranks), piece
             in_steps = in_steps + seconds
             continue
         inside = inside + seconds
         if ii + 1 == len(names) or not names[ii + 1].startswith(INSIDE):
-            rows.append(
-                (INSIDE + "the outlets' Gatherv, the rest", outer - inside)
+            rest = (
+                "the rest"
+                if outer_name.endswith(".apply")
+                else "the outlets' Gatherv, the rest"
             )
+            rows.append((INSIDE + rest, outer - inside))
     rows.append(("the rest of run()", np.array(run_seconds) - in_steps))
     rows.append(("run()", np.array(run_seconds)))
     width = max(len(piece) for piece, _ in rows)
