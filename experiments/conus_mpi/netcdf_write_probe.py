@@ -187,16 +187,21 @@ def main() -> None:
         tag += f"_{args.tag}"
     out_nc = args.out / f"probe_{tag}.nc"
     coords_nc = args.out / f"probe_{tag}_coords.nc"
-    # the same files on every rank: all ranks stop together
-    existing = [str(pp) for pp in (out_nc, coords_nc) if pp.exists()]
-    if existing or not args.out.is_dir():
-        if comm.rank == 0:
-            print(
-                f"stopped: {existing} exist(s)"
-                if existing
-                else f"stopped: no directory {args.out}",
-                flush=True,
-            )
+    # Rank 0 ALONE looks, and tells the others: rank 0 writes the
+    # coordinate file next, so a rank that looked for itself after
+    # that would see the file, return alone, and leave the others
+    # waiting in the Barrier below (the stalls on Hovenweep of
+    # Nov 29 and 30, 2026).
+    stopped = None
+    if comm.rank == 0:
+        existing = [str(pp) for pp in (out_nc, coords_nc) if pp.exists()]
+        if existing:
+            stopped = f"stopped: {existing} exist(s)"
+        elif not args.out.is_dir():
+            stopped = f"stopped: no directory {args.out}"
+        if stopped:
+            print(stopped, flush=True)
+    if comm.bcast(stopped):
         return
 
     # The file as_iterable streams: the two coordinates and nothing
