@@ -7,7 +7,7 @@ runs, so the creation of the file and its writes are timed alone.
         [--days D] [--depth W] [--n-vars V] [--nhru H]
         [--dtype float64|float32] [--alignment BYTES]
         [--libver NAME] [--fill-time never|ifset|alloc]
-        [--create-only] [--keep] [--tag TEXT] [--progress]
+        [--chunk-hrus N] [--create-only] [--keep] [--tag TEXT] [--progress]
 
 The chain is ModelMPI's: open_dataset -> parallelize(dims=["nhru"])
 -> as_iterable("time", chunk_size=W) -> open_writer -> declare the V
@@ -84,6 +84,18 @@ fields:
              file once (Hovenweep, Nov 29, 2026: every block on disk
              after create() alone, 490 GB in 311 s). never: a chunk
              that no write reaches is not defined.
+--chunk-hrus N
+             in each variable's declaration: chunks={"time": W,
+             "nhru": N}, the file's tiles W days by N hrus (default:
+             unset, mpixarray's choice: W by the block of the rank that
+             holds hru 0). N = all the hrus: one tile per window and
+             variable, each rank writing its part of it, so no tile
+             runs past the last hru (Dec 1, 2026: with 114,958 hrus
+             over 16 ranks the default tiles are 7,185 wide and the
+             last rank's 7,183 hrus take 500 s against 274 with
+             114,960). mpixarray's docstring (nc_DataArray
+             __default_chunks) warns that a tile shared by two ranks
+             can lose one rank's write: see last_row_ok.
 --create-only
              stop after create(): the time to create the file for any
              number of chunks, without the writes
@@ -161,6 +173,7 @@ def main() -> None:
     parser.add_argument(
         "--fill-time", choices=("never", "ifset", "alloc"), default=""
     )
+    parser.add_argument("--chunk-hrus", type=int, default=0)
     parser.add_argument("--create-only", action="store_true")
     parser.add_argument("--keep", action="store_true")
     parser.add_argument("--tag", default="")
@@ -181,6 +194,8 @@ def main() -> None:
         tag += f"_{args.libver}"
     if args.fill_time:
         tag += f"_fill{args.fill_time}"
+    if args.chunk_hrus:
+        tag += f"_c{args.chunk_hrus}"
     if args.create_only:
         tag += "_createonly"
     if args.tag:
@@ -238,6 +253,8 @@ def main() -> None:
     declare_kwargs: dict[str, object] = {}
     if args.fill_time:
         declare_kwargs["fill_time"] = args.fill_time
+    if args.chunk_hrus:
+        declare_kwargs["chunks"] = {"time": args.depth, GRID: args.chunk_hrus}
 
     def said(what: str, since: float) -> None:
         if comm.rank == 0:
@@ -319,6 +336,7 @@ def main() -> None:
         "alignment": args.alignment,
         "libver": args.libver or "unset",
         "fill_time": args.fill_time or "unset",
+        "chunk_hrus": args.chunk_hrus or "unset",
         "collective": os.environ.get("MPIX_COLLECTIVE_IO", "auto"),
         "create_only": int(args.create_only),
         "chunks": args.n_vars * n_windows * comm.size,
