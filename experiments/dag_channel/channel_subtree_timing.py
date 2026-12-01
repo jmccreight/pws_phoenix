@@ -237,7 +237,11 @@ def save(source: pl.Path, out: pl.Path, days: int) -> None:
     if is_translation:
         model = model_from_translation(source, control)
     else:
-        model = model_from_control(source, control)
+        model = model_from_control(
+            source,
+            control,
+            preprocessed=out.parent / f"{source.stem}_preprocessed.nc",
+        )
     build_s = time.perf_counter() - tic
     with model:
         model.run(DT, days)

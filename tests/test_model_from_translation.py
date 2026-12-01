@@ -159,7 +159,11 @@ def test_run_equals_control_run(translation_yaml):
     translated domain's forcings stay on disk as float32 and reach the
     kernels as float64."""
     control = {"budget": "error", "collect_var_names": COLLECT_NAMES}
-    with model_from_control(NHM, control=control) as model:
+    with model_from_control(
+        NHM,
+        control=control,
+        preprocessed=translation_yaml.parent / "nhm_preprocessed.nc",
+    ) as model:
         assert model.ntime == N_TIME
         model.run(DT, np.int32(N_TIME))
         assert model.results is not None
@@ -215,10 +219,12 @@ def test_hru_processes_alone(translation_yaml):
         np.testing.assert_array_equal(results[name], expected[name])
 
 
-def test_processes_from_control():
+def test_processes_from_control(preprocessed_for):
     """assemble_from_control takes `processes` too: the same slots,
     the same structure."""
-    kit = assemble_from_control(NHM, processes=HRU_SLOTS)
+    kit = assemble_from_control(
+        NHM, processes=HRU_SLOTS, preprocessed=preprocessed_for(NHM)
+    )
     assert sorted(kit.process_dict) == sorted(HRU_SLOTS)
     assert list(kit.discretizations) == ["nhru"]
     assert kit.maps == {}
@@ -249,25 +255,6 @@ def test_moved_domain_and_callers_window(moved_yaml):
         assert model.ntime == 10
         assert model.times.values[0] == start
         assert model.times.values[-1] == end
-
-
-def test_without_preprocessed_file_derives(moved_yaml):
-    """A domain translated without the preprocessed step: the derived
-    parameters are computed at assembly, as assemble_from_control
-    computes them."""
-    info = yaml.safe_load(moved_yaml.read_text())
-    info["preprocessed_file"] = None
-    moved_yaml.write_text(yaml.safe_dump(info, sort_keys=False))
-    kit = assemble_from_translation(moved_yaml)
-    expected = assemble_from_control(NHM)
-    for slot, entry in expected.process_dict.items():
-        _assert_same_variables(
-            kit.process_dict[slot]["parameters"], entry["parameters"]
-        )
-    segment_dis = kit.discretizations["nsegment"].parameters
-    expected_dis = expected.discretizations["nsegment"].parameters
-    assert segment_dis is not None and expected_dis is not None
-    _assert_same_variables(segment_dis, expected_dis)
 
 
 def test_stale_preprocessed_file_raises(moved_yaml):

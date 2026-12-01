@@ -56,6 +56,9 @@ from pws_phoenix.prms_translate import (
 
 DRB_DIR = PWS_TEST_DATA / "drb_2yr"
 CONTROL_FILE = DRB_DIR / "nhm_stream_temp.control"
+# in the run directory: written by rank 0's first build, read by the
+# builds after it
+PREPROCESSED = "preprocessed.nc"
 
 DT = np.float64(86400.0)
 
@@ -116,7 +119,11 @@ def _build(data_dir: pl.Path, order: str, depth: Any) -> tuple[Any, dict]:
     control = _control(data_dir, f"{order}_depth_{depth}", depth, order)
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        model = mpi_model_from_control(CONTROL_FILE, control=control)
+        model = mpi_model_from_control(
+            CONTROL_FILE,
+            control=control,
+            preprocessed=data_dir / PREPROCESSED,
+        )
     start, stop = model._decomp_slice
     return model, {
         "control": control,
@@ -143,7 +150,9 @@ def window_runs():
     data_dir = pl.Path(tmp)
 
     if comm.rank == 0:
-        kit = assemble_from_control(CONTROL_FILE)
+        kit = assemble_from_control(
+            CONTROL_FILE, preprocessed=data_dir / PREPROCESSED
+        )
         # n_days=None: the whole record
         write_mpi_input_file(kit, data_dir / INPUT_FILES[TIME_FIRST])
         write_mpi_input_file(
@@ -184,7 +193,9 @@ def window_runs():
     for tag, bad in bad_depths.items():
         try:
             mpi_model_from_control(
-                CONTROL_FILE, control=_control(data_dir, tag, bad)
+                CONTROL_FILE,
+                control=_control(data_dir, tag, bad),
+                preprocessed=data_dir / PREPROCESSED,
             )
         except ValueError as err:
             errors[tag] = str(err)

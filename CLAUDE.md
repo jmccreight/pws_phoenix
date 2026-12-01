@@ -320,9 +320,26 @@ Rules:
   view, not a copy), and a bound that is not a time in an input
   raises. Without them the run covers the inputs' whole time axis.
   `ModelMPI` takes the same two keys (see "MPI path").
+- Derived parameters and map weights (solar tables, `hru_in_to_cf`,
+  segment order, the weights) ALWAYS come from a preprocessed file,
+  serial and MPI (JLM, Nov 30, 2026; `preprocess.resolve_preprocessed`).
+  Rules:
+  - `assemble_from_control` / `model_from_control` /
+    `mpi_model_from_control` take `preprocessed=` as a REQUIRED path,
+    never `None`. A missing file is derived, written and read.
+  - `write_preprocessed_file=False` derives in memory and warns
+    (`PreprocessedNotWrittenWarning`) at every build: for a parameter
+    set that changes a derivation input. Never make it a default.
+  - Under MPI rank 0 alone checks and writes; a failed write raises
+    on every rank. A yaml with `preprocessed_file: null` raises with
+    the `translate_domain --only preprocessed` command; a block build
+    never writes.
+  - Reasons: `docs/design_description.md` "Pre-processing" (every
+    MPI rank deriving was 7.7 GB per rank on CONUS).
 - A domain translated ahead of time builds through
   `prms_translate.assemble_from_translation(yaml, control,
-  processes=None, hru_block=None, transposed=False)`
+  processes=None, hru_block=None, transposed=False,
+  write_preprocessed_file=True)`
   (`model_from_translation` is the one-liner). Rules:
   - `processes=` names the control file's `process_dict` slots to
     KEEP (`assemble_from_control` takes it too). A grid left without

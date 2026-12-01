@@ -68,13 +68,17 @@ def mpi_run():
     input_file = data_dir / "mpi_input.nc"
     output_file = data_dir / "mpi_output.nc"
     output_zarr = data_dir / "mpi_output.zarr"
+    # written by rank 0's first build, read by every build after it
+    preprocessed = data_dir / "preprocessed.nc"
 
     serial_sroff = serial_seg_tave = None
     if comm.rank == 0:
-        kit = assemble_from_control(CONTROL_FILE)
+        kit = assemble_from_control(CONTROL_FILE, preprocessed=preprocessed)
         write_mpi_input_file(kit, input_file, n_days=N_DAYS)
         with model_from_control(
-            CONTROL_FILE, control={"budget": "error"}
+            CONTROL_FILE,
+            control={"budget": "error"},
+            preprocessed=preprocessed,
         ) as serial_model:
             serial_model.run(DT, np.int32(N_DAYS))
             serial_sroff = serial_model.model_dict["prms_runoff"][
@@ -96,6 +100,7 @@ def mpi_run():
             "mpi_grid": "nhru",
             "budget": "error",
         },
+        preprocessed=preprocessed,
     )
     seg_tave_built = (
         model.discretizations["nsegment"]

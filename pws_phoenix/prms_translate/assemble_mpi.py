@@ -55,19 +55,28 @@ unchanged, so the class must take the same parameters and state.
 """
 
 import pathlib as pl
+import warnings
+from collections.abc import Callable
 from typing import Any
 
 import numpy as np
 import xarray as xr
-import yaml
 
 from pws_phoenix.maps import MapMPI
 from pws_phoenix.model import ModelMPI
 from pws_phoenix.prms_translate.assemble import (
     ModelKit,
+    _read_translation,
+    _translation_preprocessed_path,
     assemble_from_control,
     assemble_from_translation,
     requested_output_names,
+)
+from pws_phoenix.prms_translate.preprocess import (
+    PreprocessedNotWrittenWarning,
+    derive_preprocessed,
+    write_artifacts,
+    write_preprocessed,
 )
 
 
@@ -203,16 +212,88 @@ def _mpi_model_from_kit(
     )
 
 
+def _preprocessed_before_build(
+    path: pl.Path,
+    write_preprocessed_file: bool,
+    write_file: Callable[[], Any],
+) -> None:
+    """Under MPI, before every rank's kit reads `path`: rank 0 alone
+    looks for the file and tells the others (each rank looking for
+    itself could see the file rank 0 is writing).
+
+    - The file exists: nothing here; each rank reads and verifies it
+      in its kit (the same file on every rank: a stale one makes
+      every rank raise).
+    - Missing, ``write_preprocessed_file=True``: rank 0 calls
+      `write_file` while the others wait in a bcast; a failure there
+      raises on every rank (rank 0's own error on rank 0).
+    - Missing, ``write_preprocessed_file=False``: every rank's kit
+      derives in memory; rank 0 warns once, with the cost of that
+      under MPI. The caller silences the kits' own warning."""
+    import mpix
+
+    comm = mpix.world_comm()
+    exists = comm.bcast(path.exists() if comm.rank == 0 else None)
+    if exists:
+        return
+    if not write_preprocessed_file:
+        if comm.rank == 0:
+            warnings.warn(
+                f"the preprocessed file {path} does not exist and "
+                "write_preprocessed_file=False: EVERY one of the "
+                f"{comm.size} ranks derives the solar tables and map "
+                "weights on the whole domain, at once: the time of one "
+                "derivation, and its memory on every rank together "
+                "(7.7 GB per rank on CONUS, 114,958 hrus; 128 ranks "
+                "did not fit one node). Give write_preprocessed_file="
+                "True to have rank 0 write the file once.",
+                PreprocessedNotWrittenWarning,
+                stacklevel=3,
+            )
+        return
+    error: str | None = None
+    failure: BaseException | None = None
+    if comm.rank == 0:
+        try:
+            write_file()
+        except Exception as err:
+            failure = err
+            error = f"{type(err).__name__}: {err}"
+    error = comm.bcast(error)
+    if error is not None:
+        if failure is not None:
+            raise failure
+        raise RuntimeError(
+            f"rank 0 could not write the preprocessed file {path}: {error}"
+        )
+
+
+def _kit_quietly(build: Callable[[], ModelKit], quiet: bool) -> ModelKit:
+    """`build()`, with PreprocessedNotWrittenWarning silenced when
+    `quiet` (rank 0 has given the MPI one: _preprocessed_before_build)."""
+    if not quiet:
+        return build()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", PreprocessedNotWrittenWarning)
+        return build()
+
+
 def mpi_model_from_control(
     control_file: str | pl.Path,
     control: dict[str, Any],
+    *,
+    preprocessed: str | pl.Path,
+    write_preprocessed_file: bool = True,
     replace_classes: dict[str, type] | None = None,
 ) -> ModelMPI:
     """The parallel one-liner (call it on EVERY rank, under mpirun).
     See the module docstring for the required control keys; the
     distributed grid's data come from ``control["input_file"]``
     (written by write_mpi_input_file), everything else is rebuilt
-    identically per rank from the legacy files."""
+    identically per rank from the legacy files. `preprocessed` and
+    `write_preprocessed_file` are as in assemble_from_control, except
+    that a missing file is written by rank 0 alone, before the other
+    ranks read it (_preprocessed_before_build)."""
     control = dict(control)
     control.setdefault("mpi_grid", "nhru")
     if "input_file" not in control:
@@ -221,7 +302,20 @@ def mpi_model_from_control(
             "prms_translate.assemble_mpi; write_mpi_input_file "
             "produces it)."
         )
-    kit = assemble_from_control(control_file)
+    path = pl.Path(preprocessed)
+    _preprocessed_before_build(
+        path,
+        write_preprocessed_file,
+        lambda: write_preprocessed(control_file, path),
+    )
+    kit = _kit_quietly(
+        lambda: assemble_from_control(
+            control_file,
+            preprocessed=path,
+            write_preprocessed_file=write_preprocessed_file,
+        ),
+        quiet=not write_preprocessed_file,
+    )
     return _mpi_model_from_kit(
         kit, control, keep_parameters=False, replace_classes=replace_classes
     )
@@ -232,6 +326,7 @@ def mpi_model_from_translation(
     control: dict[str, Any] | None = None,
     transposed: bool = False,
     replace_classes: dict[str, type] | None = None,
+    write_preprocessed_file: bool = True,
 ) -> ModelMPI:
     """The parallel one-liner for a domain translated ahead of time
     (call it on EVERY rank, under mpirun). `translation_yaml` is the
@@ -255,6 +350,12 @@ def mpi_model_from_translation(
     - Output is as in mpi_model_from_control (module docstring): with
       no store in `control` the run writes nothing.
     - ``replace_classes``: see the module docstring.
+    - The derived parameters and map weights come from the yaml's
+      ``preprocessed_file`` (``null`` raises, with the command that
+      writes it). A file it names that is missing is written by rank
+      0 alone before the other ranks read it, or with
+      ``write_preprocessed_file=False`` every rank derives in memory
+      (_preprocessed_before_build).
 
     Every raise here comes from the same files on every rank, so all
     ranks raise."""
@@ -267,9 +368,27 @@ def mpi_model_from_translation(
             "the (nhru, time) copy."
         )
     yaml_path = pl.Path(translation_yaml)
-    with open(yaml_path) as ff:
-        info = yaml.safe_load(ff)
-    kit = assemble_from_translation(yaml_path)
+    _, info, cfg = _read_translation(yaml_path)
+    path = _translation_preprocessed_path(info, yaml_path)
+    parameter_file = yaml_path.parent / info["parameter_file"]
+    _preprocessed_before_build(
+        path,
+        write_preprocessed_file,
+        lambda: write_artifacts(
+            derive_preprocessed(
+                xr.load_dataset(parameter_file),
+                "prms_stream_temp" in cfg.classes,
+            ),
+            path,
+            "\n".join(info["parameter_sources"]),
+        ),
+    )
+    kit = _kit_quietly(
+        lambda: assemble_from_translation(
+            yaml_path, write_preprocessed_file=write_preprocessed_file
+        ),
+        quiet=not write_preprocessed_file,
+    )
     key = "forcing_file_transpose" if transposed else "forcing_file"
     if info.get(key) is None:
         # only the transposed copy can be missing here:

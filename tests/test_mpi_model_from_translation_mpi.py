@@ -171,6 +171,8 @@ def translation_runs():
     data_dir = pl.Path(tmp)
     domain_dir = data_dir / "domain"
     combined_file = data_dir / "mpi_input.nc"
+    # written by rank 0's first build, read by every build after it
+    preprocessed = data_dir / "preprocessed.nc"
     # two more yamls in the domain directory, each a copy with one
     # entry changed (the control copy they are checked against is
     # not changed)
@@ -183,7 +185,8 @@ def translation_runs():
             CONTROL_FILE, domain_dir, cbh_transpose=True
         )
         write_mpi_input_file(
-            assemble_from_control(CONTROL_FILE), combined_file
+            assemble_from_control(CONTROL_FILE, preprocessed=preprocessed),
+            combined_file,
         )
         with open(yaml_path) as ff:
             info = yaml.safe_load(ff)
@@ -208,7 +211,9 @@ def translation_runs():
         }
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            model = mpi_model_from_control(CONTROL_FILE, control=control)
+            model = mpi_model_from_control(
+                CONTROL_FILE, control=control, preprocessed=preprocessed
+            )
         runs[(period, "reference")] = _run(model, _built(model, caught)) | {
             "control": control
         }
@@ -409,9 +414,10 @@ class TestMpiModelFromTranslation:
         assert built["n_slow_order_warnings"] == 0
         assert not built["writer_open"]
         assert not built["has_zarr_output"]
-        # nothing outside the domain directory but the combined file
-        # and the outputs of the six runs
-        expected = ["domain", "mpi_input.nc"]
+        # nothing outside the domain directory but the combined file,
+        # the control file's preprocessed file (written by the first
+        # control-file build) and the outputs of the six runs
+        expected = ["domain", "mpi_input.nc", "preprocessed.nc"]
         for period in PERIODS:
             for tag in ("reference", *FILES):
                 expected += [

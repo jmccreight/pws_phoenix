@@ -375,10 +375,13 @@ def drb_runs(tmp_dir):
     comm = MPI.COMM_WORLD
     data_dir = tmp_dir / "no_output_drb"
     input_file = data_dir / "mpi_input.nc"
+    # written by rank 0's first build, read by every build after it
+    preprocessed = data_dir / "preprocessed.nc"
     if comm.rank == 0:
         data_dir.mkdir(parents=True, exist_ok=True)
         write_mpi_input_file(
-            assemble_from_control(DRB_CONTROL_FILE), input_file
+            assemble_from_control(DRB_CONTROL_FILE, preprocessed=preprocessed),
+            input_file,
         )
     comm.Barrier()
 
@@ -391,7 +394,9 @@ def drb_runs(tmp_dir):
             **DRB_WINDOW,
             **_output_control(run_dir, spec),
         }
-        model = mpi_model_from_control(DRB_CONTROL_FILE, control=control)
+        model = mpi_model_from_control(
+            DRB_CONTROL_FILE, control=control, preprocessed=preprocessed
+        )
         ntime = int(model.ntime)
         runs[tag] = _run(model, DRB_DT, run_dir) | {"ntime": ntime}
     return runs

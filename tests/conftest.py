@@ -186,6 +186,21 @@ def cold_start_state(control, **state):
 
 
 @pytest.fixture(scope="session")
+def preprocessed_for(tmp_path_factory):
+    """Factory: control file -> the path of its preprocessed file in a
+    directory of this test process. The first build writes the file,
+    the later builds read it (prms_translate.resolve_preprocessed).
+    Under MPI a test gives a path in its rank-0 directory instead."""
+    directory = tmp_path_factory.mktemp("preprocessed")
+
+    def path_for(control_file: pl.Path | str) -> pl.Path:
+        control_file = pl.Path(control_file)
+        return directory / f"{control_file.parent.name}_{control_file.stem}.nc"
+
+    return path_for
+
+
+@pytest.fixture(scope="session")
 def pyws_domain():
     """Factory: pywatershed domain name -> the channel FlowGraph data
     (params/dis datasets, hru->segment weights, seg_outflow answers,

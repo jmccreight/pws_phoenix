@@ -1746,13 +1746,37 @@ Terms:
 
 ### Pre-processing: derived inputs in a stamped file, verified at use
 
-- **Status:** built Aug 2026 (commit 7e52b73); on develop.
+- **Status:** built Aug 2026 (commit 7e52b73); on develop. The file
+  is required since Nov 30, 2026 (JLM).
 - **Why:** some required inputs are derived from others (solar
-  tables, segment order, `hru_in_to_cf`, Map weights). Deriving them
-  at every build is simplest; a large domain wants to do it once. A
-  file derived once can silently stop matching its inputs.
+  tables, segment order, `hru_in_to_cf`, Map weights). A large domain
+  wants to derive them once. A file derived once can silently stop
+  matching its inputs. Deriving at every build was the default until
+  Nov 30, 2026, and it was a trap: on CONUS (114,958 hrus) under MPI
+  every rank derived them, 7.7 GB per rank, and 128 ranks did not fit
+  one node of Hovenweep. With the file, 1.6 GB per rank, and the
+  build went from 428 s to 10 s at 64 ranks.
 - **Decision:**
-  - Deriving at build stays the default; the file is opt-in.
+  - Every build reads these arrays from a preprocessed file, in
+    serial and under MPI. `preprocessed=` is a required path, never
+    `None`; `resolve_preprocessed` applies the rule:
+
+    | the file | `write_preprocessed_file` | the build |
+    | --- | --- | --- |
+    | exists | either | reads it and verifies the stamps |
+    | missing | `True` (default) | derives, writes it, reads it |
+    | missing | `False` | derives in memory and warns (`PreprocessedNotWrittenWarning`) at every build |
+
+  - Under MPI rank 0 alone looks for the file and writes it while the
+    other ranks wait; a write that fails raises on every rank. With
+    `False` every rank derives, and rank 0's warning gives the cost.
+  - A translated domain: a yaml with `preprocessed_file: null`
+    raises, with the `translate_domain --only preprocessed` command
+    (the ORIGINAL control file, not the copy). A missing file is
+    written, except by a build of a block of hrus, which raises
+    (`False` there derives the block's arrays in memory).
+  - The file is written to `<path>.partial` and then renamed: an
+    interrupted write leaves no file that looks whole.
   - `write_preprocessed(control, path)` writes every derivation of a
     configuration to one netCDF file. Each variable carries a digest
     of each input it was derived from, and of itself.
@@ -1767,12 +1791,18 @@ Terms:
     `translate_domain` both call it.
 - **For users:**
   - `model_from_control(control_file, preprocessed=path)`.
-  - Rewrite the file after changing any parameter a derivation reads.
+  - Rewrite the file after changing any parameter a derivation reads
+    (`hru_slope`, `hru_aspect`, `hru_lat`, `hru_area`, `hru_segment`,
+    `tosegment`, `seg_close`): a stale file raises. A calibration or
+    an ensemble that changes one gives each parameter set its own
+    path, or passes `write_preprocessed_file=False`.
   - A domain translated ahead of time gets this file from
     `translate_domain` (the next entry). A build of one block of its
     hrus does not verify the file; `verify_translation` does, once.
 - **Where:** `pws_phoenix/prms_translate/preprocess.py`;
-  `examples/02_preprocessing.py`; `tests/test_preprocess.py`.
+  `examples/02_preprocessing.py`; `tests/test_preprocess.py`,
+  `tests/test_preprocessed_rule.py`,
+  `tests/test_preprocessed_rule_mpi.py`.
 - **Left unfinished** (moved from memory Nov 12, 2026): none.
 
 ### A domain translated ahead of time: files written once, options from the control copy
@@ -1797,7 +1827,7 @@ Terms:
     from `<stem>_parameters.nc`, not from the parameter text: a run
     verifies its stamps against that file's arrays. It is written
     again whenever the parameter file is written. A run whose yaml
-    names none derives at build, as `model_from_control` does.
+    names none raises (the previous entry).
   - The yaml records FILES only: the products relative to its own
     directory, the files that were read as absolute paths, and a
     sha256 of the control file. OPTIONS (classes, the simulation
@@ -1956,7 +1986,9 @@ Terms:
     TRANSLATION_YAML --out CUT_DIR --nhm-ids-file FILE` (or
     `--positions-file`; one integer per line), then build the cut
     with `processes=` naming the hru processes. A cut is written
-    once: an `out_dir` that holds one of its files raises.
+    once: an `out_dir` that holds one of its files raises. A source
+    without a preprocessed file raises: the cut's file is cut from
+    the source's.
   - A forcing file written before Nov 21, 2026 has no `nhru`
     coordinate and raises under MPI: translate the forcing again, or
     append the coordinate to the file.

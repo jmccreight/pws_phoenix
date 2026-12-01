@@ -122,12 +122,15 @@ def test_drb_parameters_translated():
 
 
 @drb_skipif
-def test_drb_kit_inputs_carry_vocabulary_units():
+def test_drb_kit_inputs_carry_vocabulary_units(preprocessed_for):
     """Every supplied parameter, forcing and dynamic input in the drb
     kit has attrs["units"] in the vocabulary, agreeing with the
     consumer's declaration -- what Model's control["units"]="check"
     (stage 2) will read."""
-    kit = assemble_from_control(DRB_DIR / "nhm.control")
+    control_file = DRB_DIR / "nhm.control"
+    kit = assemble_from_control(
+        control_file, preprocessed=preprocessed_for(control_file)
+    )
     judged = 0
     for slot, entry in kit.process_dict.items():
         cls = entry["class"]
@@ -161,12 +164,15 @@ def test_drb_kit_inputs_carry_vocabulary_units():
 
 
 @drb_skipif
-def test_drb_kit_builds_under_check():
+def test_drb_kit_builds_under_check(preprocessed_for):
     """The Model boundary on real translated inputs: the drb NHM kit
     builds with control["units"] = "check" and no patches (stage 2-M
     reading what stage 2-T stamped)."""
+    control_file = DRB_DIR / "nhm.control"
     kit = assemble_from_control(
-        DRB_DIR / "nhm.control", control={"units": "check"}
+        control_file,
+        control={"units": "check"},
+        preprocessed=preprocessed_for(control_file),
     )
     model = kit.model()
     assert model._units_mode == "check"

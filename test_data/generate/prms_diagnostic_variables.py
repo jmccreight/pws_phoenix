@@ -23,6 +23,7 @@ read pywatershed's tree.
 """
 
 import pathlib as pl
+import tempfile
 
 import numpy as np
 import xarray as xr
@@ -112,7 +113,14 @@ def _write(obj: xr.DataArray | xr.Dataset, path: pl.Path) -> None:
 def starting_state(control_file: pl.Path, names: list[str]) -> dict:
     """The starting value of each hru storage in `names` in the
     pws_phoenix model built from control_file (nothing is run)."""
-    with model_from_control(control_file) as model:
+    # a preprocessed file of this call alone: nothing is left in the
+    # test data
+    with (
+        tempfile.TemporaryDirectory() as tmp,
+        model_from_control(
+            control_file, preprocessed=pl.Path(tmp) / "preprocessed.nc"
+        ) as model,
+    ):
         hru_ds = model.discretizations["nhru"].dataset
         missing = [nn for nn in names if nn not in hru_ds]
         if missing:
@@ -283,9 +291,7 @@ def derive_all(control_file: pl.Path, out_dir: pl.Path) -> None:
     exe_desc = str(_control_value(ctl, "executable_desc", "prms"))
     gsflow = "gsflow" in exe_desc.lower()
 
-    present = [
-        vv for vv in PREVIOUS_VARS if (out_dir / f"{vv}.nc").exists()
-    ]
+    present = [vv for vv in PREVIOUS_VARS if (out_dir / f"{vv}.nc").exists()]
     if present:
         start = starting_state(control_file, present)
         for vv in present:

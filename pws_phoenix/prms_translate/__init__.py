@@ -49,7 +49,9 @@ from pws_phoenix.prms_translate.control import (
 )
 from pws_phoenix.prms_translate.dyn_param import load_dynamic_parameter
 from pws_phoenix.prms_translate.preprocess import (
+    PreprocessedNotWrittenWarning,
     digest_array,
+    resolve_preprocessed,
     verify_preprocessed,
     write_preprocessed,
 )
@@ -65,6 +67,7 @@ from pws_phoenix.prms_translate.readers import (
 
 __all__ = [
     "ModelKit",
+    "PreprocessedNotWrittenWarning",
     "PrmsRunConfig",
     "assemble_from_control",
     "assemble_from_translation",
@@ -84,6 +87,7 @@ __all__ = [
     "prms_parameter_defaults",
     "prms_metadata",
     "resolve_classes",
+    "resolve_preprocessed",
     "seg_inflow_from_segment_flow_init",
     "verify_preprocessed",
     "verify_translation",

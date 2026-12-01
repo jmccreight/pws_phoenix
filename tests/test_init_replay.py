@@ -713,15 +713,17 @@ def test_parameter_replay_catches(toy_ds, toy_class, message):
 
 
 @drb_skipif
-def test_drb_stream_temp_kit_replays():
+def test_drb_stream_temp_kit_replays(preprocessed_for):
     """Both replays on every ported NHM process at once: the hru grid
     (atmosphere through groundwater), the segment grid (channel,
     hydraulic geometry, stream temperature with its silos held in
     attributes) and the starting state the translation supplies
     (gwres_stor, seg_inflow)."""
+    control_file = DRB_DIR / "nhm_stream_temp.control"
     with model_from_control(
-        DRB_DIR / "nhm_stream_temp.control",
+        control_file,
         control={"budget": "error", "calibration_mode": True},
+        preprocessed=preprocessed_for(control_file),
     ) as model:
         assert model._supplied_state
         snapshot = snapshot_state(model)
@@ -777,13 +779,16 @@ DRB_PARAMETER_FACTORS = {
 
 
 @drb_skipif
-def test_drb_set_parameters():
+def test_drb_set_parameters(preprocessed_for):
     """set_parameters -> reset -> run on the complete NHM equals a
     fresh build whose parameter datasets hold the new values: every
     array of both grids, bit for bit."""
     control_file = DRB_DIR / "nhm_stream_temp.control"
     control = {"budget": "error", "calibration_mode": True}
-    with model_from_control(control_file, control=control) as model:
+    preprocessed = preprocessed_for(control_file)
+    with model_from_control(
+        control_file, control=control, preprocessed=preprocessed
+    ) as model:
         new_values = {}
         for name, factor in DRB_PARAMETER_FACTORS.items():
             ((_, array),) = [
@@ -808,7 +813,9 @@ def test_drb_set_parameters():
         )
         assert n_moved > 3 * len(new_values)
 
-    kit = assemble_from_control(control_file, control=control)
+    kit = assemble_from_control(
+        control_file, control=control, preprocessed=preprocessed
+    )
     n_written = 0
     for entry in kit.process_dict.values():
         parameters = entry.get("parameters")
@@ -825,13 +832,15 @@ def test_drb_set_parameters():
 
 
 @drb_skipif
-def test_drb_result_collector():
+def test_drb_result_collector(preprocessed_for):
     """Variables of both grids collected through a run, a reset and
     the same run again."""
     names = ["seg_outflow", "soil_moist", "gwres_flow"]
+    control_file = DRB_DIR / "nhm_stream_temp.control"
     with model_from_control(
-        DRB_DIR / "nhm_stream_temp.control",
+        control_file,
         control={"budget": "error", "collect_var_names": names},
+        preprocessed=preprocessed_for(control_file),
     ) as model:
         _step_and_check_rows(model, DT_DAY, N_STEPS_BEFORE_REPLAY)
         assert model.results is not None
@@ -873,7 +882,7 @@ def test_drb_result_collector():
     [StarfitFlowNode, StarfitDailyFlowNode],
     ids=["starfit", "starfit_daily"],
 )
-def test_ucb_starfit_graph_replays(starfit_class):
+def test_ucb_starfit_graph_replays(starfit_class, preprocessed_for):
     """Both replays through a composed FlowGraph, whose hooks forward
     to three node types. The reservoir storage lake_storage_sub is
     required initial state: init_state leaves it at the allocation
@@ -883,6 +892,7 @@ def test_ucb_starfit_graph_replays(starfit_class):
         assemble_from_control(
             UCB_CONTROL,
             control={"budget": "error", "calibration_mode": True},
+            preprocessed=preprocessed_for(UCB_CONTROL),
         ),
         nodes,
     )

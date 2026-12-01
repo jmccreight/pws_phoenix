@@ -623,11 +623,12 @@ flow-driven variables see the knife-edge cascade).
   "maps" (one weights matrix per map, with derivation), optional
   {internal_inputs, internal_parameters, map_fed_inputs}.
   prms_translate/preprocess.py = the PRE-PROCESSING SUITE:
-  in-chain derivation is the DEFAULT (aligned by construction);
-  `write_preprocessed` is the opt-in cache -- artifacts stamped
-  with derivation + sha256 digests of the named inputs + own
-  digest, VERIFIED at `assemble_from_control(preprocessed=)`;
-  stale/tampered artifacts fail loudly.
+  artifacts stamped with derivation + sha256 digests of the named
+  inputs + own digest, VERIFIED at
+  `assemble_from_control(preprocessed=)`; stale/tampered artifacts
+  fail loudly. (Aug 2026 the in-chain derivation was the default
+  and the file opt-in; since Nov 30, 2026 the file is required:
+  docs/design_description.md "Pre-processing".)
 
   **Ag + transp_frost + dynamic parameters wired (Aug 2026):** the
   fgr_ag_2yr controls now one-line end-to-end. Resolution:

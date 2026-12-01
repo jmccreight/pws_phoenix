@@ -2,12 +2,14 @@
 
 Two entry points, layered:
 
-- ``assemble_from_control(control_file, control=None) -> ModelKit`` --
+- ``assemble_from_control(control_file, control=None, *, preprocessed,
+  write_preprocessed_file=True) -> ModelKit`` --
   the ASSEMBLY KIT: everything ``Model()`` takes
   (process_dict/control/maps/discretizations), open for inspection
   and modification BEFORE construction. This is the seam for cases
   the one-liner does not cover: edit the kit, then ``kit.model()``.
-- ``model_from_control(control_file, control=None) -> Model`` -- the
+- ``model_from_control(control_file, control=None, *, preprocessed,
+  write_preprocessed_file=True) -> Model`` -- the
   one-liner (builds the kit, constructs the Model; construction runs
   the full assembly validation).
 
@@ -22,7 +24,17 @@ the checks that need the whole domain.
 These live HERE and not on Model because the core never imports
 prms_translate -- the dependency rule decides the API home. The
 control file names the parameter file (``param_file``) and the CBH
-files (``*_day``), so the control path is the ONLY required input.
+files (``*_day``), so the control path and the path of the
+preprocessed file are the only required inputs.
+
+The derived parameters and map weights (the solar tables,
+``hru_in_to_cf``, the segment order, the weights) are ALWAYS read
+from a preprocessed file (JLM, Nov 30, 2026;
+``preprocess.resolve_preprocessed``). A missing file is derived and
+written, then read; ``write_preprocessed_file=False`` derives in
+memory, with a ``PreprocessedNotWrittenWarning`` at every such
+build. A translated domain's yaml without a file raises, with the
+``translate_domain --only preprocessed`` command.
 
 Supported ("many cases"): the NHM mainline configurations -- dprst
 on/off, stream temperature off or on in its dynamic-shade +
@@ -46,6 +58,7 @@ CBH_ENTRY_TO_INPUT).
 
 import hashlib
 import pathlib as pl
+import warnings
 from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass, field
 from typing import Any
@@ -54,14 +67,12 @@ import numpy as np
 import xarray as xr
 import yaml
 
-from pws_phoenix.atmosphere.prms_solar_geometry import compute_soltabs
 from pws_phoenix.discretization import Discretization
 from pws_phoenix.flow_graph_build import NewNode, splice_flow_graph
 from pws_phoenix.hydrology.prms_stream_temp import (
     AGGREGATION_MAP_SPEC,
     PRMSStreamTemp,
     PRMSStreamTempSegHumidity,
-    derive_aggregation_weights,
 )
 from pws_phoenix.maps import Map, SparseWeights
 from pws_phoenix.model import Model
@@ -75,7 +86,12 @@ from pws_phoenix.prms_translate.dyn_param import (
 from pws_phoenix.prms_translate.parameters import (
     SLOT_GRIDS,
     package_parameters,
-    volume_map_weights,
+)
+from pws_phoenix.prms_translate.preprocess import (
+    PreprocessedNotWrittenWarning,
+    derive_hru_artifacts,
+    resolve_preprocessed,
+    verify_preprocessed,
 )
 from pws_phoenix.prms_translate.readers import load_control, load_parameters
 
@@ -249,19 +265,22 @@ def _kept_classes(
 def assemble_from_control(
     control_file: str | pl.Path,
     control: dict[str, Any] | None = None,
-    preprocessed: str | pl.Path | None = None,
+    *,
+    preprocessed: str | pl.Path,
+    write_preprocessed_file: bool = True,
     cbh_paths: Mapping[str, str | pl.Path] | None = None,
     processes: Collection[str] | None = None,
 ) -> ModelKit:
     """Legacy PRMS control file -> a ModelKit (see module docstring).
     `control` is the pws_phoenix control dict passed through to the
-    Model (output options, restart_read, ...). `preprocessed` is an
-    OPTIONAL artifacts file from
-    ``prms_translate.write_preprocessed`` -- its stamped derivables
+    Model (output options, restart_read, ...). `preprocessed` is the
+    path of the preprocessed file (REQUIRED): its stamped derivables
     (solar tables, segment_order, hru_in_to_cf) and map weights are
-    VERIFIED against this run's parameters and used instead of
-    deriving in-chain (see prms_translate/preprocess.py for the
-    provenance/staleness design). `cbh_paths` OVERRIDES the control
+    verified against this run's parameters and used. A missing file
+    is derived and written there; with
+    ``write_preprocessed_file=False`` it is derived in memory instead,
+    with a PreprocessedNotWrittenWarning (preprocess.resolve_preprocessed
+    has the table). `cbh_paths` OVERRIDES the control
     file's forcing-file entries by pws_phoenix input name (``prcp``,
     ``tmax``, ``tmin``, ``humidity_hru``, ...) -- for control files
     whose ``*_day`` entries do not name the files actually present
@@ -280,6 +299,15 @@ def assemble_from_control(
             name: pl.Path(path) for name, path in cbh_paths.items()
         }
     params = load_parameters(cfg.param_files)
+    path = pl.Path(preprocessed)
+    artifacts = resolve_preprocessed(
+        path,
+        params,
+        stream_temp="prms_stream_temp" in cfg.classes,
+        write_preprocessed_file=write_preprocessed_file,
+        source_files="\n".join(str(pp) for pp in cfg.param_files),
+        how_to_write=_how_to_write_for_control(control_file, path),
+    )
     return _assemble(
         cfg,
         params,
@@ -287,9 +315,54 @@ def assemble_from_control(
             cfg.cbh_paths[name], cfg.start_time, cfg.end_time
         ),
         control,
-        preprocessed,
+        artifacts,
         processes,
     )
+
+
+def _how_to_write_for_control(control_file: pl.Path, path: pl.Path) -> str:
+    """The call that writes the preprocessed file of a control file,
+    for resolve_preprocessed's messages."""
+    return (
+        "pws_phoenix.prms_translate.write_preprocessed("
+        f"'{control_file}', '{path}'), or a serial build with "
+        "write_preprocessed_file=True"
+    )
+
+
+def _how_to_write_for_translation(
+    info: dict[str, Any], yaml_path: pl.Path
+) -> str:
+    """The command that writes the preprocessed file of a translated
+    domain, for the messages. It names the ORIGINAL control file (the
+    yaml's ``control_file``): the copy beside the yaml resolves its
+    relative file entries against another directory, and
+    translate_domain then refuses the existing products."""
+    return (
+        "python -m pws_phoenix.prms_translate.translate_domain "
+        f"{info['control_file']} --out {yaml_path.parent} --only "
+        f"preprocessed (it names the file in the yaml it writes, "
+        f"<stem>_translation.yaml; name it in {yaml_path.name} too if "
+        "that is another yaml)"
+    )
+
+
+def _translation_preprocessed_path(
+    info: dict[str, Any], yaml_path: pl.Path
+) -> pl.Path:
+    """The yaml's ``preprocessed_file``, as a path. A yaml that names
+    none raises: the derived parameters are never derived at every
+    build by default (preprocess.resolve_preprocessed)."""
+    name = info.get("preprocessed_file")
+    if name is None:
+        raise FileNotFoundError(
+            f"{yaml_path} names no preprocessed_file "
+            "(preprocessed_file: null), and every build would derive "
+            "the solar tables and map weights on the whole domain "
+            "(7.7 GB per MPI rank on CONUS). Write it once: "
+            f"{_how_to_write_for_translation(info, yaml_path)}."
+        )
+    return yaml_path.parent / name
 
 
 def _assemble(
@@ -297,7 +370,7 @@ def _assemble(
     params: xr.Dataset,
     forcing: Callable[[str], xr.DataArray | pl.Path],
     control: dict[str, Any] | None,
-    preprocessed: str | pl.Path | xr.Dataset | None,
+    artifacts: xr.Dataset,
     processes: Collection[str] | None = None,
 ) -> ModelKit:
     """A run configuration and its parameters -> a ModelKit: the part
@@ -305,23 +378,15 @@ def _assemble(
     forcings were read from. `forcing(name)` returns what the Model is
     given for the CBH input `name` (a key of ``cfg.cbh_paths``): a
     DataArray on time and nhru, or the path of a file that holds it.
-    `control`, `preprocessed` and `processes` are as in
-    assemble_from_control; `preprocessed` may also be the artifacts
-    themselves, already read, and those are used WITHOUT the
-    verification (_assemble_hru_block). The kit's ``config`` stays the
-    control file's record: its ``classes`` are all of the control
-    file's."""
+    `control` and `processes` are as in assemble_from_control.
+    `artifacts`: the derived parameters and map weights, already
+    resolved (preprocess.resolve_preprocessed, or read for a block by
+    _assemble_hru_block); nothing is derived here. The kit's
+    ``config`` stays the control file's record: its ``classes`` are
+    all of the control file's."""
     params = prms_parameter_defaults(params)
     classes = _kept_classes(cfg.classes, processes)
     grids = {SLOT_GRIDS[slot] for slot in classes}
-    artifacts: xr.Dataset | None = None
-    if isinstance(preprocessed, xr.Dataset):
-        artifacts = preprocessed
-    elif preprocessed is not None:
-        from pws_phoenix.prms_translate.preprocess import verify_preprocessed
-
-        artifacts = xr.load_dataset(preprocessed)
-        verify_preprocessed(artifacts, params)
 
     stream_temp = "prms_stream_temp" in classes
     # the humidity CBH reaches the segments through the hru->segment
@@ -345,7 +410,7 @@ def _assemble(
             )
 
     # -- discretizations + the derivable parameters (from the
-    # verified artifacts when preprocessed, else derived in-chain) --
+    # artifacts) --
     # the segment dis carries the network ids (nhm_seg) beside the
     # topology: no process declares them, but insert_flow_graph needs
     # them to splice by nhm_seg and to label the graph's nodes
@@ -354,28 +419,15 @@ def _assemble(
     soltabs: xr.Dataset | None = None
     if "nhru" in grids:
         discretizations["nhru"] = Discretization(["nhru"])
-        if artifacts is not None:
-            soltabs = artifacts[["soltab_potsw", "soltab_horad_potsw"]]
-        else:
-            soltabs = compute_soltabs(
-                params[["hru_slope", "hru_aspect", "hru_lat"]],
-                hru_dim="nhru",
-            )
+        soltabs = artifacts[["soltab_potsw", "soltab_horad_potsw"]]
     if "nsegment" in grids:
         seg_dis_vars = {"tosegment": params["tosegment"]}
         if "nhm_seg" in params:
             seg_dis_vars["nhm_seg"] = params["nhm_seg"]
-        if artifacts is not None:
-            seg_dis_vars["segment_order"] = artifacts["segment_order"]
-            discretizations["nsegment"] = Discretization(
-                ["nsegment"], parameters=xr.Dataset(seg_dis_vars)
-            )
-        else:
-            discretizations["nsegment"] = Discretization(
-                ["nsegment"],
-                parameters=xr.Dataset(seg_dis_vars),
-                topo_order={"segment_order": "tosegment"},
-            )
+        seg_dis_vars["segment_order"] = artifacts["segment_order"]
+        discretizations["nsegment"] = Discretization(
+            ["nsegment"], parameters=xr.Dataset(seg_dis_vars)
+        )
 
     # -- process_dict in NHM (resolution) order; the humidity carrier
     # (CBH humidity only) slots in just before the first segment-grid
@@ -414,11 +466,7 @@ def _assemble(
             "prms_translate.volume_map_weights(params): 0/1 assignment "
             "matrix from hru_segment"
         )
-        vol_weights = (
-            SparseWeights.from_dataset(artifacts, "weights_vol")
-            if artifacts is not None
-            else volume_map_weights(params)
-        )
+        vol_weights = SparseWeights.from_dataset(artifacts, "weights_vol")
         maps |= {
             "sroff_vol": _map(
                 "sroff_vol", "seg_sroff_vol", vol_weights, vol_derivation
@@ -437,22 +485,10 @@ def _assemble(
             ),
         }
         if stream_temp:
-            agg_weights: dict[str, Any]
-            if artifacts is not None:
-                agg_weights = {
-                    kk: SparseWeights.from_dataset(artifacts, f"weights_{kk}")
-                    for kk in ("flow", "swrad", "met", "humid")
-                }
-            else:
-                seg_dis = discretizations["nsegment"].parameters
-                assert seg_dis is not None
-                agg_weights = derive_aggregation_weights(
-                    params["hru_segment"].values,
-                    params["hru_area"].values,
-                    params["tosegment"].values,
-                    seg_dis["segment_order"].values.astype(np.int64),
-                    params["seg_close"].values,
-                )
+            agg_weights = {
+                kk: SparseWeights.from_dataset(artifacts, f"weights_{kk}")
+                for kk in ("flow", "swrad", "met", "humid")
+            }
             agg_derivation = (
                 "derive_aggregation_weights(hru_segment, hru_area, "
                 "tosegment, segment_order, seg_close)"
@@ -470,8 +506,7 @@ def _assemble(
         if soltabs is None
         else {str(nn): soltabs[nn] for nn in soltabs.data_vars}
     )
-    if artifacts is not None:
-        extra["hru_in_to_cf"] = artifacts["hru_in_to_cf"]
+    extra["hru_in_to_cf"] = artifacts["hru_in_to_cf"]
     packaged = package_parameters(params, classes, extra=extra)
     for slot, ds in packaged.items():
         process_dict[slot]["parameters"] = ds
@@ -556,18 +591,21 @@ def _assemble(
 def model_from_control(
     control_file: str | pl.Path,
     control: dict[str, Any] | None = None,
-    preprocessed: str | pl.Path | None = None,
+    *,
+    preprocessed: str | pl.Path,
+    write_preprocessed_file: bool = True,
     cbh_paths: Mapping[str, str | pl.Path] | None = None,
     processes: Collection[str] | None = None,
 ) -> Model:
     """The one-liner: legacy PRMS control file -> a constructed (and
     thereby validated) pws_phoenix Model. See assemble_from_control
-    for the kit underneath (and for `preprocessed` / `cbh_paths` /
-    `processes`)."""
+    for the kit underneath (and for `preprocessed` /
+    `write_preprocessed_file` / `cbh_paths` / `processes`)."""
     return assemble_from_control(
         control_file,
         control,
         preprocessed=preprocessed,
+        write_preprocessed_file=write_preprocessed_file,
         cbh_paths=cbh_paths,
         processes=processes,
     ).model()
@@ -625,6 +663,7 @@ def assemble_from_translation(
     processes: Collection[str] | None = None,
     hru_block: tuple[int, int] | None = None,
     transposed: bool = False,
+    write_preprocessed_file: bool = True,
 ) -> ModelKit:
     """A domain translated ahead of time -> a ModelKit.
     `translation_yaml` is the ``<stem>_translation.yaml`` that
@@ -634,8 +673,11 @@ def assemble_from_translation(
       output names) come from the control copy beside the yaml.
     - Parameters come from the yaml's ``parameter_file``, and the
       derived parameters and map weights from its
-      ``preprocessed_file`` when it names one (else they are derived
-      here, as in assemble_from_control).
+      ``preprocessed_file``. A yaml that names none
+      (``preprocessed_file: null``) raises, with the command that
+      writes it. A file it names that is missing is written here
+      (preprocess.resolve_preprocessed), or derived in memory with
+      ``write_preprocessed_file=False``.
     - Each forcing entry of the kit's process_dict is the PATH of the
       yaml's ``forcing_file``, on (time, nhru), or with
       ``transposed=True`` of its ``forcing_file_transpose``, on
@@ -663,7 +705,11 @@ def assemble_from_translation(
       are read from the ``preprocessed_file`` for the block alone and
       are NOT verified against the parameters: the file's sha256
       stamps are of whole arrays. ``verify_translation`` makes that
-      check once for the domain.
+      check once for the domain. A block build never writes the file
+      (the blocks are independent processes, which would each write
+      it at once): a missing file raises, or with
+      ``write_preprocessed_file=False`` the block's are derived in
+      memory, with a PreprocessedNotWrittenWarning.
     - Each forcing entry is an in-memory DataArray of the block over
       ``start_time`` to ``end_time``, read once here in the file's
       dtype and dim order (4 bytes x days x hrus of the block per
@@ -706,10 +752,8 @@ def assemble_from_translation(
         )
     parameter_file = domain_dir / info["parameter_file"]
     forcing_file = domain_dir / info[forcing_key]
-    preprocessed = info.get("preprocessed_file")
-    preprocessed_file = (
-        None if preprocessed is None else domain_dir / preprocessed
-    )
+    preprocessed_file = _translation_preprocessed_path(info, yaml_path)
+    how_to_write = _how_to_write_for_translation(info, yaml_path)
     kit_control = {
         "start_time": cfg.start_time,
         "end_time": cfg.end_time,
@@ -720,16 +764,27 @@ def assemble_from_translation(
             parameter_file,
             forcing_file,
             preprocessed_file,
+            write_preprocessed_file,
+            how_to_write,
             kit_control,
             processes,
             hru_block,
         )
+    params = xr.load_dataset(parameter_file)
+    artifacts = resolve_preprocessed(
+        preprocessed_file,
+        params,
+        stream_temp="prms_stream_temp" in cfg.classes,
+        write_preprocessed_file=write_preprocessed_file,
+        source_files="\n".join(info["parameter_sources"]),
+        how_to_write=how_to_write,
+    )
     return _assemble(
         cfg,
-        xr.load_dataset(parameter_file),
+        params,
         lambda name: forcing_file,
         kit_control,
-        preprocessed_file,
+        artifacts,
         processes,
     )
 
@@ -748,7 +803,9 @@ def _assemble_hru_block(
     cfg: PrmsRunConfig,
     parameter_file: pl.Path,
     forcing_file: pl.Path,
-    preprocessed_file: pl.Path | None,
+    preprocessed_file: pl.Path,
+    write_preprocessed_file: bool,
+    how_to_write: str,
     control: dict[str, Any],
     processes: Collection[str] | None,
     hru_block: tuple[int, int],
@@ -789,10 +846,27 @@ def _assemble_hru_block(
         )
         params = whole.isel(block).load()
 
-    artifacts: xr.Dataset | None = None
-    if preprocessed_file is not None:
+    if preprocessed_file.exists():
         with xr.open_dataset(preprocessed_file) as whole:
             artifacts = whole[list(_HRU_ARTIFACT_NAMES)].isel(block).load()
+    elif write_preprocessed_file:
+        raise FileNotFoundError(
+            f"the preprocessed file {preprocessed_file} does not exist, "
+            "and a build of a block of hrus does not write it (many "
+            "independent processes would each write it at once). Write "
+            f"it once: {how_to_write}."
+        )
+    else:
+        warnings.warn(
+            f"the preprocessed file {preprocessed_file} does not exist "
+            "and write_preprocessed_file=False: the solar tables and "
+            "hru_in_to_cf of this block are derived in memory, and "
+            "again at every build. Write the file once: "
+            f"{how_to_write}.",
+            PreprocessedNotWrittenWarning,
+            stacklevel=3,
+        )
+        artifacts = derive_hru_artifacts(params)
 
     # the block's forcing over the run, held in memory for the life of
     # the kit: one array per forcing, as the file stores it (dtype and
@@ -826,6 +900,8 @@ def verify_translation(translation_yaml: str | pl.Path) -> None:
       control copy;
     - ``pref_flow_infil_frac`` negative on some hrus but not all
       (prms_parameter_defaults);
+    - a yaml that names no ``preprocessed_file``, or names one that
+      does not exist (a block build does not write it);
     - a ``preprocessed_file`` that is not the one derived from the
       ``parameter_file`` (verify_preprocessed: the sha256 stamps of
       every derived array and of its inputs);
@@ -837,17 +913,19 @@ def verify_translation(translation_yaml: str | pl.Path) -> None:
 
     The parameter file and the preprocessed file are read whole; the
     forcing files are opened and not read."""
-    from pws_phoenix.prms_translate.preprocess import verify_preprocessed
-
     yaml_path, info, cfg = _read_translation(translation_yaml)
     domain_dir = yaml_path.parent
     parameter_file = domain_dir / info["parameter_file"]
     params = prms_parameter_defaults(xr.load_dataset(parameter_file))
     nhru = params.sizes["nhru"]
-    if info.get("preprocessed_file") is not None:
-        verify_preprocessed(
-            xr.load_dataset(domain_dir / info["preprocessed_file"]), params
+    preprocessed_file = _translation_preprocessed_path(info, yaml_path)
+    if not preprocessed_file.exists():
+        raise FileNotFoundError(
+            f"{yaml_path} names the preprocessed file "
+            f"{preprocessed_file}, which does not exist. Write it once: "
+            f"{_how_to_write_for_translation(info, yaml_path)}."
         )
+    verify_preprocessed(xr.load_dataset(preprocessed_file), params)
 
     for key in ("forcing_file", "forcing_file_transpose"):
         if info.get(key) is None:
@@ -886,6 +964,7 @@ def model_from_translation(
     processes: Collection[str] | None = None,
     hru_block: tuple[int, int] | None = None,
     transposed: bool = False,
+    write_preprocessed_file: bool = True,
 ) -> Model:
     """The one-liner: a domain translated ahead of time -> a
     constructed (and thereby validated) pws_phoenix Model. See
@@ -896,6 +975,7 @@ def model_from_translation(
         processes,
         hru_block=hru_block,
         transposed=transposed,
+        write_preprocessed_file=write_preprocessed_file,
     ).model()
 
 

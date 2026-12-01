@@ -218,11 +218,14 @@ def test_multi_parameter_file():
 
 
 @fgr_skipif
-def test_spinup_kit_vs_oracles():
+def test_spinup_kit_vs_oracles(preprocessed_for):
     """The spinup kit: ag parameters packaged bitwise-equal to
     pywatershed's converted parameter file; static ag_frac served as a
     time-constant input equal to the parameter."""
-    kit = assemble_from_control(FGR_DIR / "spinup.control")
+    control_file = FGR_DIR / "spinup.control"
+    kit = assemble_from_control(
+        control_file, preprocessed=preprocessed_for(control_file)
+    )
     assert kit.process_dict["prms_soilzone"]["class"] is PRMSSoilzoneAg
 
     oracle = xr.load_dataset(FGR_DIR / "parameters_PRMSSoilzoneAg.nc")
@@ -250,11 +253,14 @@ def test_spinup_kit_vs_oracles():
 
 
 @fgr_skipif
-def test_analysis_kit_vs_oracles():
+def test_analysis_kit_vs_oracles(preprocessed_for):
     """The analysis kit: aet_observed decoded from the OpenET CBH
     bitwise-equal to pywatershed's converted file; dynamic ag_frac and
     frost dates forward-filled and actually time-varying."""
-    kit = assemble_from_control(FGR_DIR / "analysis.control")
+    control_file = FGR_DIR / "analysis.control"
+    kit = assemble_from_control(
+        control_file, preprocessed=preprocessed_for(control_file)
+    )
     assert kit.process_dict["prms_soilzone"]["class"] is PRMSSoilzoneAgObsET
     assert (
         kit.process_dict["prms_atmosphere"]["class"]
@@ -288,12 +294,15 @@ def test_analysis_kit_vs_oracles():
 
 @fgr_skipif
 @pytest.mark.parametrize("config", ["spinup", "analysis"])
-def test_transp_on_exact_full_window(config, tmp_path):
+def test_transp_on_exact_full_window(config, tmp_path, preprocessed_for):
     """Both frost leaves against the Fortran answers over the full 2
     years, exactly (transp_on is a 0/1 window on integer solar days):
     static frost parameters (spinup) and dynamic frost inputs
     (analysis). Atmosphere-only model -- the leaf under test."""
-    kit = assemble_from_control(FGR_DIR / f"{config}.control")
+    control_file = FGR_DIR / f"{config}.control"
+    kit = assemble_from_control(
+        control_file, preprocessed=preprocessed_for(control_file)
+    )
     process_dict = {"prms_atmosphere": kit.process_dict["prms_atmosphere"]}
     control = {
         "output_var_names": ["transp_on"],
@@ -320,9 +329,12 @@ def test_transp_on_exact_full_window(config, tmp_path):
 
 @fgr_skipif
 @pytest.mark.parametrize("config", ["spinup", "analysis"])
-def test_fgr_one_liner_runs(config):
+def test_fgr_one_liner_runs(config, preprocessed_for):
+    control_file = FGR_DIR / f"{config}.control"
     model = model_from_control(
-        FGR_DIR / f"{config}.control", control={"budget": "error"}
+        control_file,
+        control={"budget": "error"},
+        preprocessed=preprocessed_for(control_file),
     )
     model.run(DT, np.int32(3))
     soilzone = model.model_dict["prms_soilzone"]
@@ -333,11 +345,14 @@ def test_fgr_one_liner_runs(config):
 
 
 @ucb_skipif
-def test_ucb_one_liner_runs():
+def test_ucb_one_liner_runs(preprocessed_for):
     """The multi-param_file control end-to-end: build, run 5 days,
     transp_on exact vs the generated answers."""
+    control_file = UCB_DIR / "nhm_transp_frost.control"
     model = model_from_control(
-        UCB_DIR / "nhm_transp_frost.control", control={"budget": "error"}
+        control_file,
+        control={"budget": "error"},
+        preprocessed=preprocessed_for(control_file),
     )
     model.run(DT, np.int32(5))
     answers = xr.load_dataarray(

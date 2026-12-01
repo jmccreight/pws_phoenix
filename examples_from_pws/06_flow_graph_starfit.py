@@ -129,11 +129,17 @@ NHM_SEG_BELOW_RESERVOIR = 44426
 # while the domain ships `prcp.cbh`, `tmax.cbh`, `tmin.cbh`. (pywatershed
 # never reads those entries; it looks for NetCDF forcings in
 # `input_dir`.) `cbh_paths` points the assembler at the actual files.
+#
+# `preprocessed=` names the file of the arrays derived from the
+# parameters (the solar tables, the map weights, the segment order):
+# this first build writes it beside the notebook, and the second
+# build, in section 2, reads it.
 
 # %%
 from pws_phoenix.prms_translate import assemble_from_control
 
 CBH_PATHS = {nn: DOMAIN_DIR / f"{nn}.cbh" for nn in ("prcp", "tmax", "tmin")}
+PREPROCESSED = nb_dir / "fgr_preprocessed.nc"
 
 nhm_store = nb_dir / "fgr_nhm.zarr"
 kit_nhm = assemble_from_control(
@@ -150,6 +156,7 @@ kit_nhm = assemble_from_control(
         ],
         "time_chunk_size": 365,
     },
+    preprocessed=PREPROCESSED,
 )
 print("processes:", list(kit_nhm.process_dict))
 print(f"grids: {sorted(kit_nhm.discretizations)}, maps: {len(kit_nhm.maps)}")
@@ -354,6 +361,7 @@ kit_starfit = insert_flow_graph(
             ],
             "time_chunk_size": 365,
         },
+        preprocessed=PREPROCESSED,
     ),
     [
         NewNode(

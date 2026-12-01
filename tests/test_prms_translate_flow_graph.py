@@ -96,7 +96,7 @@ def big_sandy_nodes(
 
 
 @pytest.fixture(scope="module")
-def runs(tmp_path_factory):
+def runs(tmp_path_factory, preprocessed_for):
     """The plain kit and the graph kit, both run N_DAYS; returns the
     two output stores plus the graph bookkeeping."""
     out_dir = tmp_path_factory.mktemp("fg_kit")
@@ -108,6 +108,7 @@ def runs(tmp_path_factory):
             "output_var_names": ["seg_outflow"],
             "time_chunk_size": N_DAYS,
         },
+        preprocessed=preprocessed_for(UCB_CONTROL),
     )
     seg_dis = plain.discretizations["nsegment"].parameters
     assert seg_dis is not None
@@ -126,6 +127,7 @@ def runs(tmp_path_factory):
                 "output_var_names": GRAPH_OUTPUTS,
                 "time_chunk_size": N_DAYS,
             },
+            preprocessed=preprocessed_for(UCB_CONTROL),
         ),
         nodes,
     )
@@ -227,13 +229,15 @@ class TestInsertFlowGraph:
 
 
 @ucb_skipif
-def test_output_names_refiltered(tmp_path):
+def test_output_names_refiltered(tmp_path, preprocessed_for):
     """The PRMS request is re-filtered to the GRAPH's variables (the
     channel node declares seg_inflow/seg_outflow as its rows' state,
     so those survive); nothing is auto-added for the graph; anything
     that drops is recorded."""
     kit = assemble_from_control(
-        UCB_CONTROL, control={"output_serial_zarr": tmp_path / "x.zarr"}
+        UCB_CONTROL,
+        control={"output_serial_zarr": tmp_path / "x.zarr"},
+        preprocessed=preprocessed_for(UCB_CONTROL),
     )
     requested = kit.control["output_var_names"]
     assert "seg_outflow" in requested
@@ -252,10 +256,12 @@ def test_output_names_refiltered(tmp_path):
 
 
 @ucb_skipif
-def test_supplied_channel_state_carried_to_graph():
+def test_supplied_channel_state_carried_to_graph(preprocessed_for):
     """Initial state supplied in the channel entry lands on the
     graph's channel rows; the new nodes' rows are zero."""
-    kit = assemble_from_control(UCB_CONTROL)
+    kit = assemble_from_control(
+        UCB_CONTROL, preprocessed=preprocessed_for(UCB_CONTROL)
+    )
     channel = kit.process_dict["prms_channel"]
     seg_dis = kit.discretizations["nsegment"].parameters
     assert seg_dis is not None
@@ -276,15 +282,20 @@ def test_supplied_channel_state_carried_to_graph():
 
 
 @ucb_skipif
-def test_no_channel_slot_raises():
-    kit = assemble_from_control(UCB_CONTROL)
+def test_no_channel_slot_raises(preprocessed_for):
+    kit = assemble_from_control(
+        UCB_CONTROL, preprocessed=preprocessed_for(UCB_CONTROL)
+    )
     del kit.process_dict["prms_channel"]
     with pytest.raises(ValueError, match="prms_channel"):
         insert_flow_graph(kit, [])
 
 
 @drb_skipif
-def test_stream_temp_kit_not_wired():
-    kit = assemble_from_control(DRB_STREAM_TEMP_CONTROL)
+def test_stream_temp_kit_not_wired(preprocessed_for):
+    kit = assemble_from_control(
+        DRB_STREAM_TEMP_CONTROL,
+        preprocessed=preprocessed_for(DRB_STREAM_TEMP_CONTROL),
+    )
     with pytest.raises(NotImplementedError, match="seg_outflow"):
         insert_flow_graph(kit, [])

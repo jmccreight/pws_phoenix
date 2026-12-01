@@ -289,16 +289,14 @@ def test_positions_from_the_command_line(translation_yaml, cut_yaml, tmp_path):
     )
 
 
-def test_source_without_optional_files(translation_yaml, tmp_path):
-    """A source with no transposed copy and no preprocessed file: the
-    forcing is read from the (time, nhru) file, and the cut has
-    neither file."""
+def test_source_without_a_transposed_copy(translation_yaml, tmp_path):
+    """A source with no transposed copy: the forcing is read from the
+    (time, nhru) file, and the cut has no copy either."""
     moved = tmp_path / "moved"
     shutil.copytree(translation_yaml.parent, moved)
     moved_yaml = moved / translation_yaml.name
     info = yaml.safe_load(moved_yaml.read_text())
     info["forcing_file_transpose"] = None
-    info["preprocessed_file"] = None
     moved_yaml.write_text(yaml.safe_dump(info, sort_keys=False))
 
     made = cut_translation(
@@ -306,12 +304,12 @@ def test_source_without_optional_files(translation_yaml, tmp_path):
     )
     cut_info = yaml.safe_load(made.read_text())
     assert cut_info["forcing_file_transpose"] is None
-    assert cut_info["preprocessed_file"] is None
     assert sorted(pp.name for pp in made.parent.iterdir()) == sorted(
         [
             "cbh.nc",
             "nhm.control",
             "nhm_parameters.nc",
+            "nhm_preprocessed.nc",
             "nhm_translation.yaml",
         ]
     )
@@ -322,6 +320,21 @@ def test_source_without_optional_files(translation_yaml, tmp_path):
             cut[name].values, source[name].values[:, POSITIONS], err_msg=name
         )
     verify_translation(made)
+
+
+def test_source_without_preprocessed_file_raises(translation_yaml, tmp_path):
+    """A build always reads a preprocessed file, and a cut's is cut
+    from the source's: a source without one raises, and nothing is
+    written."""
+    moved = tmp_path / "moved"
+    shutil.copytree(translation_yaml.parent, moved)
+    moved_yaml = moved / translation_yaml.name
+    info = yaml.safe_load(moved_yaml.read_text())
+    info["preprocessed_file"] = None
+    moved_yaml.write_text(yaml.safe_dump(info, sort_keys=False))
+    with pytest.raises(FileNotFoundError, match="preprocessed_file"):
+        cut_translation(moved_yaml, tmp_path / "cut", hru_positions=POSITIONS)
+    assert not (tmp_path / "cut").exists()
 
 
 def test_cut_with_the_channel_raises(cut_yaml):

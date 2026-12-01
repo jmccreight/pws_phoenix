@@ -10,15 +10,15 @@
 # requirements as DERIVABLE: the solar tables, the segment routing
 # order, a units-conversion field, and the map-weights matrices are
 # all required by the model but generatable from other supplied
-# quantities. By default the assembler derives them IN-CHAIN, in
-# memory, from the very arrays being supplied -- so they are always
-# aligned with the run, by construction.
+# quantities. They are always read from a PREPROCESSED FILE: every
+# build is given its path (`preprocessed=`). When the file does not
+# exist, the build derives the arrays once and writes it; every later
+# build reads it. On a large domain the derivation is the expensive
+# part of a build (on the 114,958-HRU NHM, 7.7 GB per MPI rank when
+# each rank derived them), so it is done once, not once per run.
 #
-# In this notebook we take the other posture: derive them ONCE, save
-# them to disk, and reuse them -- the right trade when the derivation
-# inputs are fixed across many runs (say, an ensemble over forcings).
-# The danger of cached artifacts is STALENESS: reusing them after the
-# inputs they were derived from have changed. We'll see how the saved
+# The danger of a saved file is STALENESS: reusing it after the
+# inputs it was derived from have changed. We'll see how the saved
 # artifacts carry provenance stamps that make staleness impossible to
 # miss.
 #
@@ -80,17 +80,30 @@ for key, val in artifacts["soltab_potsw"].attrs.items():
 # %% [markdown]
 # ## 3. Use the artifacts
 #
-# Passing `preprocessed=` to the assembler (or the one-liner) uses
-# the saved artifacts instead of deriving in-chain -- AFTER verifying
-# every stamp against the parameters of THIS run. Because digests
-# match only bit-identical arrays, what we get is provably the same
-# model: let's check a couple of pieces against an in-chain assembly.
+# Passing the file as `preprocessed=` to the assembler (or the
+# one-liner) uses the saved artifacts -- AFTER verifying every stamp
+# against the parameters of THIS run. Because digests match only
+# bit-identical arrays, what we get is provably the same model.
+#
+# To check that, we build a second kit that derives the arrays in
+# memory and writes nothing: `write_preprocessed_file=False`, given a
+# path that does not exist. It warns, loudly, because every build
+# made that way pays for the derivation again.
 
 # %%
+import warnings
+
 from pws_phoenix.prms_translate import assemble_from_control
 
 kit_pre = assemble_from_control(CONTROL_FILE, preprocessed=artifacts_path)
-kit_chain = assemble_from_control(CONTROL_FILE)
+with warnings.catch_warnings(record=True) as caught:
+    warnings.simplefilter("always")
+    kit_chain = assemble_from_control(
+        CONTROL_FILE,
+        preprocessed=data_dir / "not_written.nc",
+        write_preprocessed_file=False,
+    )
+print(f"{caught[0].category.__name__}: {str(caught[0].message)[:100]}...")
 np.testing.assert_array_equal(
     kit_pre.process_dict["prms_atmosphere"]["parameters"][
         "soltab_potsw"
@@ -103,7 +116,7 @@ np.testing.assert_array_equal(
     kit_pre.maps["seg_tave_air"].weights.dense(),
     kit_chain.maps["seg_tave_air"].weights.dense(),
 )
-print("preprocessed and in-chain assemblies are bit-identical")
+print("the kit from the file and the kit derived in memory are bit-identical")
 
 # %%
 model = kit_pre.model()
@@ -137,14 +150,16 @@ except ValueError as err:
 
 # %% [markdown]
 # No silent wrong answers: the error names the stale artifact and the
-# drifted input, and says what to do. (Note this is also why the
-# in-chain default exists -- for calibration and ensembles over
-# static parameters, where the derivation inputs change every run,
-# skip the cache entirely and let the assembler derive in-chain.)
+# drifted input, and says what to do. A build given that file raises
+# the same way. For calibration and ensembles that change a
+# derivation input (`hru_slope`, `hru_aspect`, `hru_lat`, `hru_area`,
+# `hru_segment`, `tosegment`, `seg_close`), give each parameter set
+# its own `preprocessed=` path, or pass
+# `write_preprocessed_file=False` to derive in memory every build.
 #
 # ## Where to go next
 #
 # - `00_input_contract.py` shows WHERE the derivations come from: the
 #   contract's derivable parameters and map weights each state theirs.
-# - `01_prms_legacy_translation.py` is the in-chain default this
-#   notebook is the alternative to.
+# - `01_prms_legacy_translation.py` builds and runs the model the
+#   same way, the preprocessed file written by its first build.

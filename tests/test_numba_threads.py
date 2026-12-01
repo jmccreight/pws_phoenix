@@ -49,28 +49,35 @@ def _numba_messages(records) -> list[str]:
     ]
 
 
-def test_default_holds_one_thread(monkeypatch, recwarn):
+def test_default_holds_one_thread(monkeypatch, recwarn, preprocessed_for):
     """No control["numba_n_threads"]: the build sets numba to 1
     thread, whatever it was, and says nothing when NUMBA_NUM_THREADS
     is not set."""
     monkeypatch.delenv("NUMBA_NUM_THREADS", raising=False)
     numba.set_num_threads(N_SEVERAL)
-    model = model_from_control(CONTROL_FILE, control={})
+    model = model_from_control(
+        CONTROL_FILE, control={}, preprocessed=preprocessed_for(CONTROL_FILE)
+    )
     assert numba.get_num_threads() == 1
     assert _numba_messages(recwarn.list) == []
     model.finalize()
 
 
-def test_several_threads_bit_identical():
+def test_several_threads_bit_identical(preprocessed_for):
     """A run on several threads equals the run on 1 thread bit for
     bit, in every variable of every process (nothing crosses hrus, so
     there is no reduction and no float reordering). Each run() sets
     its own model's count: the two models are built first, so the
     second build leaves numba at the other model's count."""
-    model_one = model_from_control(CONTROL_FILE, control={"budget": "error"})
+    model_one = model_from_control(
+        CONTROL_FILE,
+        control={"budget": "error"},
+        preprocessed=preprocessed_for(CONTROL_FILE),
+    )
     model_several = model_from_control(
         CONTROL_FILE,
         control={"budget": "error", "numba_n_threads": N_SEVERAL},
+        preprocessed=preprocessed_for(CONTROL_FILE),
     )
     assert numba.get_num_threads() == N_SEVERAL
 
@@ -105,12 +112,16 @@ def test_count_outside_range_raises(n_threads):
     assert str(N_MAX) in str(err.value)
 
 
-def test_environment_variable_without_control_warns(monkeypatch, recwarn):
+def test_environment_variable_without_control_warns(
+    monkeypatch, recwarn, preprocessed_for
+):
     """NUMBA_NUM_THREADS set above 1 and no control["numba_n_threads"]:
     the run is on 1 thread and the build says so. With a maximum of 1
     there is nothing to say."""
     monkeypatch.setenv("NUMBA_NUM_THREADS", str(N_MAX))
-    model = model_from_control(CONTROL_FILE, control={})
+    model = model_from_control(
+        CONTROL_FILE, control={}, preprocessed=preprocessed_for(CONTROL_FILE)
+    )
     messages = _numba_messages(recwarn.list)
     if N_MAX > 1:
         assert len(messages) == 1
@@ -121,12 +132,14 @@ def test_environment_variable_without_control_warns(monkeypatch, recwarn):
     model.finalize()
 
 
-def test_control_given_does_not_warn(monkeypatch, recwarn):
+def test_control_given_does_not_warn(monkeypatch, recwarn, preprocessed_for):
     """With control["numba_n_threads"] given, NUMBA_NUM_THREADS is
     only the maximum: no warning."""
     monkeypatch.setenv("NUMBA_NUM_THREADS", str(N_MAX))
     model = model_from_control(
-        CONTROL_FILE, control={"numba_n_threads": N_SEVERAL}
+        CONTROL_FILE,
+        control={"numba_n_threads": N_SEVERAL},
+        preprocessed=preprocessed_for(CONTROL_FILE),
     )
     assert _numba_messages(recwarn.list) == []
     assert numba.get_num_threads() == N_SEVERAL

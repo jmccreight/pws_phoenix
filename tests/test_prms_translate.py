@@ -317,9 +317,12 @@ def test_package_parameters_missing_raises():
 
 
 @drb_skipif
-def test_assemble_stream_temp_kit():
+def test_assemble_stream_temp_kit(preprocessed_for):
     """The full stream-temp kit: shapes, order, and the carrier."""
-    kit = assemble_from_control(DRB_DIR / "nhm_stream_temp.control")
+    control_file = DRB_DIR / "nhm_stream_temp.control"
+    kit = assemble_from_control(
+        control_file, preprocessed=preprocessed_for(control_file)
+    )
     slots = list(kit.process_dict)
     assert len(slots) == 10  # 9 resolved + the humidity carrier
     assert (
@@ -340,9 +343,12 @@ def test_assemble_stream_temp_kit():
 
 
 @drb_skipif
-def test_assemble_no_stream_temp_kit():
+def test_assemble_no_stream_temp_kit(preprocessed_for):
     """nhm.control (no stream temp): no carrier, volumes only."""
-    kit = assemble_from_control(DRB_DIR / "nhm.control")
+    control_file = DRB_DIR / "nhm.control"
+    kit = assemble_from_control(
+        control_file, preprocessed=preprocessed_for(control_file)
+    )
     assert len(kit.process_dict) == 7
     assert "humidity_carrier" not in kit.process_dict
     assert sorted(kit.maps) == ["gw_vol", "sroff_vol", "ssres_vol"]
@@ -353,13 +359,14 @@ def test_assemble_no_stream_temp_kit():
 
 @drb_skipif
 @pytest.mark.parametrize("config", ["matrix", "scalar"])
-def test_assemble_seg_humidity_kits(config):
+def test_assemble_seg_humidity_kits(config, preprocessed_for):
     """strmtemp_humidity_flag=1: PRMSStreamTempSegHumidity computes
     seg_humid from its seg_humidity parameter, so no humidity carrier
     and no seg_humid Map. _scalar's myparam.param gives seg_humidity on
     `one`: filled to (nmonth, nsegment)."""
+    control_file = DRB_DIR / f"nhm_stream_temp_seg_humid_{config}.control"
     kit = assemble_from_control(
-        DRB_DIR / f"nhm_stream_temp_seg_humid_{config}.control"
+        control_file, preprocessed=preprocessed_for(control_file)
     )
     assert "humidity_carrier" not in kit.process_dict
     assert "seg_humid" not in kit.maps
@@ -380,11 +387,14 @@ def test_assemble_seg_humidity_kits(config):
 
 
 @drb_skipif
-def test_model_from_control_runs():
+def test_model_from_control_runs(preprocessed_for):
     """The one-liner builds the complete stream-temp model and a
     short run produces the expected finite field."""
+    control_file = DRB_DIR / "nhm_stream_temp.control"
     model = model_from_control(
-        DRB_DIR / "nhm_stream_temp.control", control={"budget": "error"}
+        control_file,
+        control={"budget": "error"},
+        preprocessed=preprocessed_for(control_file),
     )
     model.run(np.float64(86400.0), np.int32(3))
     seg_tave = model.model_dict["prms_stream_temp"]["seg_tave_water"]
@@ -394,7 +404,7 @@ def test_model_from_control_runs():
 
 
 @drb_skipif
-def test_output_var_names_translation(tmp_path):
+def test_output_var_names_translation(tmp_path, preprocessed_for):
     """PRMS *OutVar_names translate (filtered, gated on a supplied
     store); the control file's output PATHS never do."""
     path = DRB_DIR / "nhm_stream_temp.control"
@@ -403,7 +413,7 @@ def test_output_var_names_translation(tmp_path):
     assert "gwres_flow" in cfg.output_var_names
 
     # no store supplied -> no injection (Model would require both)
-    kit = assemble_from_control(path)
+    kit = assemble_from_control(path, preprocessed=preprocessed_for(path))
     assert "output_var_names" not in kit.control
     assert kit.dropped_output_var_names == []
 
@@ -415,6 +425,7 @@ def test_output_var_names_translation(tmp_path):
             "time_chunk_size": 61,
             "budget": "error",
         },
+        preprocessed=preprocessed_for(path),
     )
     kept = kit.control["output_var_names"]
     assert "seg_outflow" in kept
@@ -433,6 +444,7 @@ def test_output_var_names_translation(tmp_path):
             "time_chunk_size": 61,
             "budget": "error",
         },
+        preprocessed=preprocessed_for(path),
     )
     assert kit.control["output_var_names"] == ["seg_outflow"]
 
@@ -445,6 +457,7 @@ def test_output_var_names_translation(tmp_path):
             "time_chunk_size": 61,
             "budget": "error",
         },
+        preprocessed=preprocessed_for(path),
     ) as model:
         model.run(np.float64(86400.0), np.int32(2))
     with xr.open_zarr(store, consolidated=False) as ds_out:
@@ -453,7 +466,7 @@ def test_output_var_names_translation(tmp_path):
 
 
 @drb_skipif
-def test_assemble_unwired_leaf_raises(monkeypatch):
+def test_assemble_unwired_leaf_raises(monkeypatch, preprocessed_for):
     """The constant-shade leaf resolves but its assembly is not wired.
     No control file requests it, so swap it into the resolved
     classes of nhm_stream_temp.control."""
@@ -469,7 +482,10 @@ def test_assemble_unwired_leaf_raises(monkeypatch):
 
     monkeypatch.setattr(assemble, "from_control", from_control_constant_shade)
     with pytest.raises(NotImplementedError, match="ConstantShade"):
-        assemble_from_control(DRB_DIR / "nhm_stream_temp.control")
+        control_file = DRB_DIR / "nhm_stream_temp.control"
+        assemble_from_control(
+            control_file, preprocessed=preprocessed_for(control_file)
+        )
 
 
 # ----------------------------------------------------------------------
@@ -579,7 +595,7 @@ def test_load_control_drops_unknown_entries(tmp_path, capsys):
 
 
 @drb_skipif
-def test_cbh_paths_override(tmp_path):
+def test_cbh_paths_override(tmp_path, preprocessed_for):
     """A control whose precip_day names a file that is not there
     (the fgr template control: precip.day vs the shipped prcp.cbh)
     assembles once `cbh_paths=` points the prcp input at the real
@@ -597,7 +613,11 @@ def test_cbh_paths_override(tmp_path):
     assert cfg.cbh_paths["prcp"] == tmp_path / "precip.day"
     assert not cfg.cbh_paths["prcp"].exists()
 
-    kit = assemble_from_control(path, cbh_paths={"prcp": DRB_DIR / "prcp.cbh"})
+    kit = assemble_from_control(
+        path,
+        cbh_paths={"prcp": DRB_DIR / "prcp.cbh"},
+        preprocessed=preprocessed_for(path),
+    )
     consumers = [pp for pp in kit.process_dict.values() if "prcp" in pp]
     assert len(consumers) == 1
     expected = load_cbh(DRB_DIR / "prcp.cbh", cfg.start_time, cfg.end_time)
@@ -669,7 +689,9 @@ def test_pref_flow_infil_frac_mixed_raises():
 
 
 @drb_skipif
-def test_pref_flow_infil_frac_not_specified_builds(monkeypatch):
+def test_pref_flow_infil_frac_not_specified_builds(
+    monkeypatch, preprocessed_for
+):
     """nhm.control with pref_flow_infil_frac at PRMS's default (-1):
     assembly applies the rule and the Model builds (the soil zone
     raises on a negative value)."""
@@ -683,7 +705,10 @@ def test_pref_flow_infil_frac_not_specified_builds(monkeypatch):
         )
 
     monkeypatch.setattr(assemble, "load_parameters", not_specified)
-    kit = assemble_from_control(DRB_DIR / "nhm.control")
+    control_file = DRB_DIR / "nhm.control"
+    kit = assemble_from_control(
+        control_file, preprocessed=preprocessed_for(control_file)
+    )
     soil = kit.process_dict["prms_soilzone"]["parameters"]
     land = soil["hru_type"].values == 1
     np.testing.assert_array_equal(

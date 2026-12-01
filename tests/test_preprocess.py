@@ -1,9 +1,12 @@
 """The pre-processing suite: execute-stamp-verify (drb legacy data).
 
 The guarantees under test: saved artifacts are BIT-identical to the
-in-chain derivations (so a preprocessed assembly is the same model);
+derivation in memory (write_preprocessed_file=False), so a build that
+reads the file is the same model as one that does not;
 verification passes on aligned inputs and raises loudly on a drifted
 input (staleness) or a tampered artifact (self-digest)."""
+
+import warnings
 
 import numpy as np
 import pytest
@@ -12,6 +15,7 @@ import xarray as xr
 from conftest import PWS_TEST_DATA
 from pws_phoenix.maps import SparseWeights
 from pws_phoenix.prms_translate import (
+    PreprocessedNotWrittenWarning,
     assemble_from_control,
     load_parameters,
     verify_preprocessed,
@@ -40,9 +44,24 @@ def artifacts_path(tmp_path_factory):
     return write_preprocessed(CONTROL_FILE, path)
 
 
-def test_write_verify_and_bit_identity(artifacts_path):
-    """Roundtrip verifies clean, and the artifacts equal the in-chain
-    derivations bit-for-bit."""
+@pytest.fixture(scope="module")
+def in_memory_kit(tmp_path_factory):
+    """The kit whose derived pieces are derived in memory, no file
+    read or written (its warning is the rule's, tested in
+    test_preprocessed_rule.py)."""
+    path = tmp_path_factory.mktemp("in_memory") / "not_written.nc"
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", PreprocessedNotWrittenWarning)
+        kit = assemble_from_control(
+            CONTROL_FILE, preprocessed=path, write_preprocessed_file=False
+        )
+    assert not path.exists()
+    return kit
+
+
+def test_write_verify_and_bit_identity(artifacts_path, in_memory_kit):
+    """Roundtrip verifies clean, and the artifacts equal the
+    derivation in memory bit-for-bit."""
     artifacts = xr.load_dataset(artifacts_path)
     params = load_parameters(DRB_DIR / "myparam.param")
     verify_preprocessed(artifacts, params)  # aligned: no raise
@@ -66,8 +85,8 @@ def test_write_verify_and_bit_identity(artifacts_path):
         assert attrs[f"derived_from_{nn}"].startswith("sha256:")
     assert attrs["digest"].startswith("sha256:")
 
-    # bit-identity vs the in-chain kit
-    kit = assemble_from_control(CONTROL_FILE)
+    # bit-identity vs the kit derived in memory
+    kit = in_memory_kit
     np.testing.assert_array_equal(
         artifacts["soltab_potsw"].values,
         kit.process_dict["prms_atmosphere"]["parameters"][
@@ -90,11 +109,13 @@ def test_write_verify_and_bit_identity(artifacts_path):
         assert attrs["digest"].startswith("sha256:")
 
 
-def test_assemble_with_preprocessed_is_the_same_model(artifacts_path):
+def test_assemble_with_preprocessed_is_the_same_model(
+    artifacts_path, in_memory_kit
+):
     """A preprocessed assembly supplies bit-identical pieces -- same
     arrays, same model."""
     pre = assemble_from_control(CONTROL_FILE, preprocessed=artifacts_path)
-    plain = assemble_from_control(CONTROL_FILE)
+    plain = in_memory_kit
     for slot in ("prms_atmosphere", "prms_snow", "prms_runoff"):
         pre_ds = pre.process_dict[slot]["parameters"]
         plain_ds = plain.process_dict[slot]["parameters"]

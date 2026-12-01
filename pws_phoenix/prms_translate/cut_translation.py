@@ -16,7 +16,7 @@ processes on the hru grid named in ``processes=``:
         cbh_transpose.nc            (when the source has one)
         <stem>.control              a copy of the source's control copy
         <stem>_parameters.nc
-        <stem>_preprocessed.nc      (when the source has one)
+        <stem>_preprocessed.nc
         <stem>_translation.yaml
 
 - ``<stem>_parameters.nc``: every variable on ``nhru`` cut to the
@@ -195,8 +195,9 @@ def cut_translation(
     of order, repeated or outside the domain, and for an ``nhm_id``
     that the source does not hold; FileExistsError when `out_dir`
     already holds one of the files (a cut is written once);
-    FileNotFoundError when the source yaml names no parameter file or
-    no forcing file.
+    FileNotFoundError when the source yaml names no parameter file, no
+    preprocessed file or no forcing file (a build always reads a
+    preprocessed file; the cut's is cut from the source's).
 
     Memory: everything on ``nhru`` is read over the SPAN of hrus from
     the first position to the last, in one piece, and the hrus are
@@ -211,7 +212,7 @@ def cut_translation(
     source_dir = source_yaml.parent
     not_run = [
         key
-        for key in ("forcing_file", "parameter_file")
+        for key in ("forcing_file", "parameter_file", "preprocessed_file")
         if info.get(key) is None
     ]
     if not_run:

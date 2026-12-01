@@ -1,3 +1,24 @@
+<!-- START doctoc generated TOC please keep comment here to allow auto update -->
+<!-- DON'T EDIT THIS SECTION, INSTEAD RE-RUN doctoc TO UPDATE -->
+**Table of Contents**  *generated with [DocToc](https://github.com/thlorenz/doctoc)*
+
+  - [name: migrate-from-pywatershed
+description: Migrate a Python script or notebook that runs pywatershed to pws_phoenix -- locate each pywatershed construct (Control, parameters, model dict or process list, FlowGraph, run loop, output), map it to its pws_phoenix equivalent or say plainly that it is not ported, build via prms_translate / pywatershed_translate where the mapping is mechanical, and verify against the user's existing pywatershed output.](#name-migrate-from-pywatershed%0Adescription-migrate-a-python-script-or-notebook-that-runs-pywatershed-to-pws_phoenix----locate-each-pywatershed-construct-control-parameters-model-dict-or-process-list-flowgraph-run-loop-output-map-it-to-its-pws_phoenix-equivalent-or-say-plainly-that-it-is-not-ported-build-via-prms_translate--pywatershed_translate-where-the-mapping-is-mechanical-and-verify-against-the-users-existing-pywatershed-output)
+- [Migrating a pywatershed run script to pws_phoenix](#migrating-a-pywatershed-run-script-to-pws_phoenix)
+  - [Procedure](#procedure)
+  - [Mapping tables](#mapping-tables)
+    - [Control](#control)
+    - [Data](#data)
+    - [Parameters](#parameters)
+    - [Model structure](#model-structure)
+    - [FlowGraph](#flowgraph)
+    - [Run loop and output](#run-loop-and-output)
+  - [Verification recipe](#verification-recipe)
+  - [Helpers this skill expects](#helpers-this-skill-expects)
+  - [Hard rules](#hard-rules)
+
+<!-- END doctoc generated TOC please keep comment here to allow auto update -->
+
 ---
 name: migrate-from-pywatershed
 description: Migrate a Python script or notebook that runs pywatershed to pws_phoenix -- locate each pywatershed construct (Control, parameters, model dict or process list, FlowGraph, run loop, output), map it to its pws_phoenix equivalent or say plainly that it is not ported, build via prms_translate / pywatershed_translate where the mapping is mechanical, and verify against the user's existing pywatershed output.
@@ -36,7 +57,9 @@ Two kinds of thing are involved; keep them apart:
 3. **Pick the entry point** (first match wins):
    - script builds from a PRMS control file + `myparam.param` + CBH →
      `prms_translate.assemble.model_from_control(control_file,
-     control=...)`. Nothing else to translate.
+     control=..., preprocessed=<path beside the new script>)`. The
+     path is required: the first build writes the derived parameters
+     there and later builds read them. Nothing else to translate.
    - script builds from netcdf parameters (`parameters_<Class>.nc`,
      `parameters_dis_*.nc`) + a model dict / yaml pair →
      `pywatershed_translate` (see "Helpers this skill expects").
@@ -103,7 +126,7 @@ Two kinds of thing are involved; keep them apart:
 | `Parameters.from_netcdf(parameters_<Class>.nc)`, `parameters_dis_{hru,seg,both}.nc`, `Parameters.merge`, `from_ds`, `.subset` | `pywatershed_translate.load_parameters_netcdf(paths)` → one `xr.Dataset` (dims `nhm_id`→`nhru`, `nhm_seg`→`nsegment`, float32→float64, duplicated dis vars deduplicated) → `prms_translate.parameters.package_parameters` splits it by class declarations | C |
 | `params.to_xr_ds()` / `to_dd()` then arithmetic (ensembles, perturbations) | edit the kit's per-process parameter datasets BEFORE `kit.model()`; they are the model's working buffers (zero-copy) and are frozen read-only at assembly. Keep the arithmetic verbatim. | S |
 | `pws.utils.preprocess_cascade_params` | N | N |
-| `PRMSSolarGeometry` parameters | there is no solar-geometry process: `atmosphere.prms_solar_geometry.compute_soltabs(dis_hru)` makes the `soltab_*` tables (a DERIVABLE parameter, done by the assemblers; `prms_translate.preprocess.write_preprocessed` caches it) | C |
+| `PRMSSolarGeometry` parameters | there is no solar-geometry process: `atmosphere.prms_solar_geometry.compute_soltabs(dis_hru)` makes the `soltab_*` tables (a DERIVABLE parameter, read by the assemblers from the preprocessed file every build is given, `preprocessed=`; the first build writes it) | C |
 
 ### Model structure
 

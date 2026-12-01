@@ -1,13 +1,16 @@
 """The pre-processing suite: execute derivations, stamp, verify.
 
 The contract lists DERIVABLE parameters and derivable map weights --
-required at assembly, obtainable by their stated derivations. By
-default the assembler executes those derivations IN-CHAIN (in memory,
-from the very arrays being supplied), so alignment is guaranteed by
-construction. This module is the OPT-IN alternative for workflows
-where the derivation inputs are fixed across many runs (forcing
-ensembles, repeated experiments): compute the artifacts ONCE, save
-them WITH PROVENANCE STAMPS, and verify the stamps at every use.
+required at assembly, obtainable by their stated derivations. The
+assembler takes them from a PREPROCESSED FILE, always (JLM, Nov 30,
+2026): derived once, saved WITH PROVENANCE STAMPS, and verified
+against the parameters at every use. ``resolve_preprocessed`` is the
+rule (its docstring has the table): a file that exists is read and
+verified; a missing one is derived and written, where the build may
+write; ``write_preprocessed_file=False`` derives in memory with a
+``PreprocessedNotWrittenWarning``. The reason: derived on every
+build, the solar tables alone took 7.7 GB per MPI rank on CONUS and
+kept 128 ranks from building on one node (dag_research.md 13.5).
 
 The stamp design (JLM, Aug 2026): each artifact variable carries
 
@@ -25,12 +28,12 @@ on BIT-identical arrays: in this codebase that is the standard, not a
 fragility (parameters are parsed to exact float64 for this reason) --
 a perturbed ``hru_slope`` (calibration, ensembles over static
 parameters) flags every artifact derived from it as stale. Those
-workflows should not use cached artifacts at all: the in-chain
-default exists for them.
+workflows derive in memory (``write_preprocessed_file=False``).
 """
 
 import hashlib
 import pathlib as pl
+import warnings
 
 import numpy as np
 import xarray as xr
@@ -174,6 +177,47 @@ def derive_preprocessed(params: xr.Dataset, stream_temp: bool) -> xr.Dataset:
     return out
 
 
+def derive_hru_artifacts(params: xr.Dataset) -> xr.Dataset:
+    """The artifacts on the hru grid alone (the solar tables,
+    ``hru_in_to_cf``), unstamped: what a build of a block of hrus
+    derives in memory when it has no preprocessed file
+    (``write_preprocessed_file=False``). The values are those of
+    derive_preprocessed: each hru's are computed from its own
+    parameters alone."""
+    soltabs = compute_soltabs(
+        params[["hru_slope", "hru_aspect", "hru_lat"]], hru_dim="nhru"
+    )
+    return xr.Dataset(
+        {
+            "soltab_potsw": soltabs["soltab_potsw"],
+            "soltab_horad_potsw": soltabs["soltab_horad_potsw"],
+            "hru_in_to_cf": derive_hru_in_to_cf(params),
+        }
+    )
+
+
+class PreprocessedNotWrittenWarning(UserWarning):
+    """The derived parameters and map weights were derived in memory
+    for this build alone (``write_preprocessed_file=False``): every
+    build derives them again."""
+
+
+def write_artifacts(
+    artifacts: xr.Dataset, path: str | pl.Path, source_files: str
+) -> pl.Path:
+    """Save derived artifacts to `path`, with ``source_files`` (the
+    parameter files they were derived from, one per line: what
+    translate_domain compares before it reuses a file). Written to
+    ``<path>.partial`` first, then renamed: a build stopped in the
+    write leaves no file that looks whole."""
+    path = pl.Path(path)
+    artifacts.attrs["source_files"] = source_files
+    partial = path.with_name(path.name + ".partial")
+    artifacts.to_netcdf(partial)
+    partial.replace(path)
+    return path
+
+
 def write_preprocessed(
     control_file: str | pl.Path, path: str | pl.Path
 ) -> pl.Path:
@@ -181,7 +225,8 @@ def write_preprocessed(
     names (``derive_preprocessed`` on its parameter file(s)) and save
     the artifacts to ONE stamped NetCDF. Returns `path`. Consume with
     ``assemble_from_control(..., preprocessed=path)`` -- stamps are
-    verified there. A domain translated ahead of time gets this file
+    verified there (a serial build also writes the file itself when
+    it is missing). A domain translated ahead of time gets this file
     from ``translate_domain`` instead."""
     control_file = pl.Path(control_file)
     ctl = load_control(control_file)
@@ -189,9 +234,70 @@ def write_preprocessed(
     params = load_parameters(cfg.param_files)
     out = derive_preprocessed(params, "prms_stream_temp" in cfg.classes)
     out.attrs["control_file"] = str(control_file)
+    return write_artifacts(
+        out, path, "\n".join(str(pp) for pp in cfg.param_files)
+    )
+
+
+def resolve_preprocessed(
+    path: str | pl.Path,
+    params: xr.Dataset,
+    stream_temp: bool,
+    write_preprocessed_file: bool,
+    source_files: str,
+    how_to_write: str,
+    may_write: bool = True,
+) -> xr.Dataset:
+    """The derived parameters and map weights of a build:
+
+    ============  ===================  ================================
+    file          write_preprocessed_  result
+                  file
+    ============  ===================  ================================
+    exists        either               read, stamps verified against
+                                       `params` (stale raises)
+    missing       True                 derived from `params`, written
+                                       to `path` (``write_artifacts``),
+                                       read back
+    missing       True, `may_write`    FileNotFoundError naming
+                  False                `how_to_write`
+    missing       False                derived in memory, not written;
+                                       PreprocessedNotWrittenWarning
+    ============  ===================  ================================
+
+    `stream_temp`: derive the stream-temperature aggregation weights
+    too (``derive_preprocessed``). `source_files`: see
+    ``write_artifacts``. `how_to_write`: the command or call that
+    writes the file, for the messages. `may_write=False` for builds
+    that must not write (one of many independent processes:
+    ``hru_block``; under MPI the caller has rank 0 write first)."""
     path = pl.Path(path)
-    out.to_netcdf(path)
-    return path
+    if path.exists():
+        artifacts = xr.load_dataset(path)
+        verify_preprocessed(artifacts, params)
+        return artifacts
+    if not write_preprocessed_file:
+        warnings.warn(
+            f"the preprocessed file {path} does not exist and "
+            "write_preprocessed_file=False: the derived parameters and "
+            "map weights (solar tables, hru_in_to_cf, segment_order, "
+            "map weights) are derived in memory for this build and "
+            "derived AGAIN at every build (on CONUS 7.7 GB at the "
+            f"peak). Write the file once: {how_to_write}.",
+            PreprocessedNotWrittenWarning,
+            stacklevel=2,
+        )
+        return derive_preprocessed(params, stream_temp)
+    if not may_write:
+        raise FileNotFoundError(
+            f"the preprocessed file {path} does not exist, and this "
+            "build does not write it (many independent processes would "
+            f"each write it at once). Write it once: {how_to_write}."
+        )
+    write_artifacts(
+        derive_preprocessed(params, stream_temp), path, source_files
+    )
+    return xr.load_dataset(path)
 
 
 def verify_preprocessed(artifacts: xr.Dataset, params: xr.Dataset) -> None:
@@ -232,8 +338,7 @@ def verify_preprocessed(artifacts: xr.Dataset, params: xr.Dataset) -> None:
                     "the one it was derived from. Regenerate with "
                     "write_preprocessed() (for a translated domain: "
                     "translate_domain --only preprocessed --force), or "
-                    "use the in-chain default (no preprocessed= "
-                    "argument)."
+                    "derive in memory (write_preprocessed_file=False)."
                 )
 
 

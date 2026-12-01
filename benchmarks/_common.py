@@ -54,6 +54,14 @@ CONTROLS = {
     "fgr_analysis": FGR / "analysis.control",
 }
 
+
+def preprocessed_for(control_file: pl.Path) -> pl.Path:
+    """The preprocessed file of a control file, beside it in
+    test_data (gitignored): the first build writes it, every later
+    build reads it, so a timed build reads the file as a run does."""
+    return control_file.with_name(f"{control_file.stem}_preprocessed.nc")
+
+
 # hand-built segment-grid models (README section 4 ledger): the
 # classes model_from_control cannot select, fed the drb nhm_stream_temp
 # ANSWERS as disk forcings -- the standalone tests' recipe
@@ -189,7 +197,11 @@ def build_model(
     cost) or of HAND_BUILT[label]."""
     if label in HAND_BUILT:
         return _build_hand_built(label)
-    return model_from_control(CONTROLS[label], control)
+    return model_from_control(
+        CONTROLS[label],
+        control,
+        preprocessed=preprocessed_for(CONTROLS[label]),
+    )
 
 
 # the stream-temp family's segment-grid inputs, all in the answers dir
@@ -350,7 +362,9 @@ def get_output_var_names() -> list[str]:
     global _OUTPUT_VAR_NAMES
     if _OUTPUT_VAR_NAMES is None:
         kit = assemble_from_control(
-            CONTROL, {"output_serial_zarr": "unused.zarr"}
+            CONTROL,
+            {"output_serial_zarr": "unused.zarr"},
+            preprocessed=preprocessed_for(CONTROL),
         )
         _OUTPUT_VAR_NAMES = list(kit.control["output_var_names"])
     return _OUTPUT_VAR_NAMES

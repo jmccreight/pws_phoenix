@@ -924,6 +924,98 @@ channel's rows on rank 0.
   better than 2 ms (the rest of `run()`, 5.40 and 7.02). At 128 ranks
   the build stops (`ArrayMemoryError` in `compute_soltabs`).
 
+**The three `MapMPI.apply` in two parts, and a leaner partial
+product** (Nov 30, 2026, Hovenweep, one node, no output, 366 days,
+the channel divided). `map_message_timing.py` (no model), ms per
+step for the three Maps, median, second repeat:
+
+| ranks | 3 `Allreduce` | 3 `Reduce` | to the owners | of it: the copies |
+| ----- | ------------- | ---------- | ------------- | ----------------- |
+| 16    | 1.54          | 1.08       | 0.60          | 0.42              |
+| 32    | 2.26          | 1.52       | 0.57          | 0.40              |
+| 64    | 2.41          | 1.60       | 0.59          | 0.40              |
+| 128   | 2.49          | 1.68       | 0.82          | 0.48              |
+
+`--time-pieces` now times each `MapMPI.apply` as its partial product
+and its `Allreduce`. The second and third `apply` (they hold no
+wait), ms EACH, median:
+
+|                                        | partial product | `Allreduce` | `apply` |
+| -------------------------------------- | --------------- | ----------- | ------- |
+| 16 ranks, every target row             | 0.35            | 0.76        | 1.12    |
+| 16 ranks, the rows with entries only   | 0.08 to 0.09    | 0.88 to 0.89 | 0.97 to 0.98 |
+| 32 ranks, every target row             | 0.58            | 1.09        | 1.67    |
+| 32 ranks, the rows with entries only   | 0.07            | 1.31 to 1.32 | 1.38 to 1.39 |
+
+- **The partial product looped over all 58,489 target rows on every
+  rank**, though a rank's columns reach a few thousand; its cost
+  grew with the rank count. Since Nov 30, 2026 `MapMPI` loops over
+  the rows with entries only (`_apply_sparse_rows`; the other rows of
+  `_partial` are zeroed once, at bind). Answers unchanged (the full
+  suite).
+- **Half of the gain moved into the `Allreduce`** (0.12 ms more at
+  16 ranks, 0.22 at 32). Claude's reading, not measured: the old loop
+  wrote the whole `_partial` and left it in cache; now the
+  `Allreduce` is the first to touch most of it. The three Maps gain
+  about 0.45 ms per step at 16 ranks and 0.85 at 32.
+- **The step:** 13.28 ms at 16 ranks, 11.82 at 32 (13.23 on Nov 28).
+- **The `Allreduce` in the model costs about 1.5 times the
+  script's** (0.88 against 0.51 at 16 ranks, 1.31 against 0.75 at
+  32). Cause not found.
+- What is left of the Maps is the `Allreduce`: 2.7 ms per step at 16
+  ranks, 4.0 at 32. "To the owners" costs 0.6 for the three at 16 to
+  64 ranks in the script. **JLM's decision, Nov 30, 2026: on ice**
+  until the model runs across nodes and the build holds only a
+  rank's block (section 13.6).
+- A run's first call of a newly changed numba kernel compiles it
+  inside the timed piece (0.35 ms per step over 366 days for
+  `sroff_vol` at 16 ranks, 0.066 in the next run).
+
+**The 7.7 GB per rank was the missing preprocessed file** (Nov 30,
+2026, Hovenweep). The CONUS translation's yaml held
+`preprocessed_file: null`, so every rank ran `compute_soltabs` on the
+whole domain (`prms_translate/assemble.py`, `_assemble`: the soltabs
+come from the preprocessed file when the yaml names one, otherwise
+they are derived). The file was written once, in one process, with
+`translate_domain <control file> --out <domain> --only preprocessed`
+(677 MB), and named in the yaml. No code changed. No output, 366
+days, the channel divided, ms per step (medians; the channel on
+rank 0):
+
+| ranks | step  | hru kernels | 3 Maps | channel | of it: main stem run | rest of `run()` | build, s | peak per rank, MB |
+| ----- | ----- | ----------- | ------ | ------- | -------------------- | --------------- | -------- | ----------------- |
+| 16    | 13.22 | 5.5         | 3.8    | 2.0     | 0.23                 | 2.3             | 3.9      | 1,577             |
+| 64    | 8.70  | 1.9         | 4.2    | 1.6     | 0.81                 | 2.0             | 9.8      | 1,579             |
+| 128   | 8.38  | 1.0         | 4.7    | 2.1     | 1.32                 | 2.2             | 10.4     | 1,579             |
+
+(The 16-rank pieces are from the run with `--time-pieces` before
+the file, 13.28 ms; the pieces do not depend on the build.)
+
+- **The build:** 7,727 MB per rank and 58.5 s at 16 ranks became
+  1,577 MB and 3.9 s; 428 s at 64 ranks became 9.8 s. **128 ranks
+  build on one node** (202 GB summed).
+- **The same answers:** one year at 16 ranks with output, its
+  segment store against the store of Nov 28 (soltabs derived in the
+  run): `values_not_equal=0` for the three variables, `SAME`.
+- **From 64 to 128 ranks the step gains 0.3 ms.** At 128 the hru
+  kernels are 1.0 ms; the three Maps' `Allreduce` (4.7), the main
+  stem (1.32, 1,601 segments given 1,383 outlets) and the rest of
+  `run()` (2.2) are the step.
+- Each rank still holds the whole parameter file and the whole
+  preprocessed file during the build.
+- **The trap is closed** (JLM, Nov 30, 2026): every build now reads
+  the derived arrays from a preprocessed file, in serial and under
+  MPI. `preprocessed=` is a required path; a missing file is written
+  once (under MPI by rank 0 alone), a yaml with
+  `preprocessed_file: null` raises with the `translate_domain` command,
+  and deriving in memory (`write_preprocessed_file=False`) warns at
+  every build, with the cost per rank. The rule:
+  `docs/design_description.md` "Pre-processing".
+- One year WITH output at 16 ranks (the output never filled, since
+  Nov 30): 47.74 ms per step against 40.89 on Nov 28. Over one year
+  never filling moves the cost from the creation into the first
+  writes (the probe below); the whole record is not yet run.
+
 **With output, one year and the whole record** (Nov 28, 2026, 16
 ranks, the channel divided, lz4; the whole record is 17,167 days).
 
@@ -1035,10 +1127,12 @@ srun -n 1 -c 1 --mem=0 python ${REPO}/experiments/dag_channel/segment_output_tim
   the output names (2.6 to 2.7 ms). Without output: the hru kernels
   at 16 ranks (5.5 ms), the three `MapMPI.apply` at 32 and more (5.8
   to 6.5 ms). None of these is the channel's kernel.
-- **The build holds the whole domain on every rank** (7.7 GB at any
-  rank count): 128 ranks cannot be built on one node, and the 64-rank
-  timings are not repeatable. A build in which a rank holds only its
-  block is not designed.
+- **The build holds the whole domain on every rank.** The 7.7 GB at
+  any rank count was `compute_soltabs` on every rank, for want of a
+  preprocessed file (section 13.5, Nov 30, 2026): with one, 1.6 GB
+  per rank and 128 ranks build on one node in 10 s. A build in which
+  a rank holds only its block ("block reads") is not designed and
+  not needed on one node.
 - **The gather at each step** costs more than a block's kernel
   (2.72 against 1.5 ms). Not timed apart: the receive and the
   reordering on rank 0. A gather per window (section 13.2) would
@@ -1061,7 +1155,19 @@ srun -n 1 -c 1 --mem=0 python ${REPO}/experiments/dag_channel/segment_output_tim
   28, 2026 (section 13.5): sending each rank only its rows saves
   about 1 ms. Left as it is, JLM's decision, made before the runs at
   32 and 64 ranks: there the three cost 5.8 to 6.5 ms, the largest
-  piece of the step, and the decision is to be taken again.
+  piece of the step, and the decision is to be taken again. Taken
+  again on Nov 30, 2026 (section 13.5): the partial product now
+  skips the rows a rank does not reach; the `Allreduce` (2.7 ms per
+  step at 16 ranks, 4.0 at 32) is on ice until the model runs across
+  nodes and the build holds only a rank's block. What "to the
+  owners" needs, when it is taken up: a `MapMPI` that knows which
+  rank routes each target row (the channel's cut, made by
+  `PRMSChannelMPI` at its own `set_decomposition`, after the Maps
+  are bound); the rows each rank needs, taken from every consumer of
+  the target variable (a consumer that runs on rank 0 alone, such as
+  stream temperature, needs every row on rank 0); and the rows a
+  rank does not need left stale, so `target_values` is no longer the
+  same on every rank.
 - **The balance of the blocks** counts each segment as one unit, as
   the scripts do. Section 8.1 found the slowest block within 7% of
   the typical one on CONUS.

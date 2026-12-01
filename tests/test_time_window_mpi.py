@@ -452,9 +452,13 @@ def drb_runs(tmp_dir):
     data_dir = tmp_dir / "time_window_drb"
     full_file = data_dir / "mpi_input.nc"
     sliced_file = data_dir / "mpi_input_sliced.nc"
+    # written by rank 0's first build, read by every build after it
+    preprocessed = data_dir / "preprocessed.nc"
     if comm.rank == 0:
         data_dir.mkdir(parents=True, exist_ok=True)
-        kit = assemble_from_control(DRB_CONTROL_FILE)
+        kit = assemble_from_control(
+            DRB_CONTROL_FILE, preprocessed=preprocessed
+        )
         write_mpi_input_file(kit, full_file)
         xr.load_dataset(full_file).sel(
             time=slice(DRB_START, DRB_END)
@@ -472,7 +476,9 @@ def drb_runs(tmp_dir):
             "mpi_grid": "nhru",
             **extra_control,
         }
-        model = mpi_model_from_control(DRB_CONTROL_FILE, control=control)
+        model = mpi_model_from_control(
+            DRB_CONTROL_FILE, control=control, preprocessed=preprocessed
+        )
         result = _time_facts(model) | {
             # the reference is only a reference when no serial-grid
             # input rides outside the input file at full extent

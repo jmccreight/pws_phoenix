@@ -50,6 +50,10 @@ from pws_phoenix.prms_translate import model_from_control
 MPIX_ROOT = _repo.parent
 DOMAIN_DIR = MPIX_ROOT / "pywatershed" / "test_data" / "drb_2yr"
 CONTROL_FILE = DOMAIN_DIR / "nhm_stream_temp.control"
+# this notebook writes only beside itself, in 01_prms_legacy_translation/
+data_dir = _here / "01_prms_legacy_translation"
+data_dir.mkdir(exist_ok=True)
+PREPROCESSED = data_dir / "nhm_stream_temp_preprocessed.nc"
 
 # %% [markdown]
 # ## The one-call setup
@@ -58,18 +62,28 @@ CONTROL_FILE = DOMAIN_DIR / "nhm_stream_temp.control"
 # parameter file, the forcing files, the simulation window, and which
 # process representations to run. `model_from_control` reads all of
 # that and hands back a ready-to-run model.
+#
+# It needs one path besides the control file: `preprocessed=`, the
+# file of the arrays derived from the parameters (the solar tables,
+# the weights that move runoff from HRUs to segments, the segment
+# order). The first build derives them and writes the file; every
+# later build reads it, after checking it was derived from these very
+# parameters. On a large domain the derivation is the expensive part
+# of a build.
 
 # %%
-model = model_from_control(CONTROL_FILE)
+model = model_from_control(CONTROL_FILE, preprocessed=PREPROCESSED)
 print(f"assembled: {len(model.model_dict)} processes, ntime={model.ntime}")
 
 # %% [markdown]
-# That's the whole setup -- and note it wrote NOTHING to disk: the
-# inputs were read, the model lives in memory, and the run below
+# That's the whole setup -- and the preprocessed file is the only
+# thing it wrote to disk: the inputs were read, the model lives in
+# memory, and the run below
 # keeps its results there too (which is what we'll inspect). To
 # write output, supply a store:
 # `model_from_control(CONTROL_FILE, control={"output_serial_zarr":
-# "run.zarr", "time_chunk_size": 61})` -- the control file's own
+# "run.zarr", "time_chunk_size": 61}, preprocessed=PREPROCESSED)` --
+# the control file's own
 # requested output variables (`nhruOutVar_names` +
 # `nsegmentOutVar_names`) are then honored, filtered to what this
 # model has (`kit.dropped_output_var_names` lists the rest), or pass
@@ -134,7 +148,7 @@ else:
 # %%
 from pws_phoenix.prms_translate import assemble_from_control
 
-kit = assemble_from_control(CONTROL_FILE)
+kit = assemble_from_control(CONTROL_FILE, preprocessed=PREPROCESSED)
 print("processes:", list(kit.process_dict))
 print(f"maps: {len(kit.maps)}, grids: {sorted(kit.discretizations)}")
 print(f"window: {kit.config.start_time} .. {kit.config.end_time}")
@@ -320,8 +334,6 @@ print(
 # %%
 from pws_phoenix.prms_translate import write_mpi_input_file
 
-data_dir = _here / "01_prms_legacy_translation"
-data_dir.mkdir(exist_ok=True)
 input_file = write_mpi_input_file(
     kit, data_dir / "mpi_input.nc", n_days=n_days
 )
@@ -363,6 +375,7 @@ model = mpi_model_from_control(
         "time_chunk_size": {n_days},
         "mpi_grid": "nhru",
     }},
+    preprocessed={str(PREPROCESSED)!r},
 )
 model.run(np.float64(60.0 * 60.0 * 24.0))
 model.finalize()
