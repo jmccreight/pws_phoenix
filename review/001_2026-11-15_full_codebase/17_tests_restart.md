@@ -88,6 +88,18 @@
   - Result: of 11 findings, none is fixed; 5 are still present with
     a part fixed or changed (17.2, 17.8, 17.9, 17.10, 17.11); 6 are
     still present as written.
+- Confirmation run 2026-11-29 (step 0b of `FIX_PLAN.md`,
+  `confirm_17_tests_restart.py`, env pwpx2): the dated line at the end
+  of each finding gives the result. The probe puts a function in place
+  of `perfect_restart` in its own process (no file is edited) and runs
+  the 10 tests that call it. Confirmed: 17.1, 17.2, 17.3, 17.4, and one
+  case of 17.8. Run for the first time, no defect: a restart written by
+  a warm-started model (17.9). No finding is refuted. Not probed: 17.5,
+  17.7 and the MPI halves of 17.6 and 17.8 (the MPI script); the serial
+  raises of 17.8 (the coverage report); 17.10 and 17.11 (reading and
+  text scans). Found on the way, recorded under 2.10: with netCDF4
+  alone, a later open of drb's `parameters_dis_seg.nc` does not return
+  when two handles on it are open and one is closed.
 
 Findings are ordered by consequence: first what the perfect-restart
 recipe passes for a reason other than the one it names (17.1-17.4);
@@ -160,6 +172,39 @@ then comments and style (17.11).
   `test_runoff_soilzone_ag_chain_dynamic_ag_frac` looks at the first
   resumed step, and there at the continuous run alone (the
   redistribution asserts before `m_ac.run(dt, np.int32(n_after - 1))`).
+- 2026-11-29, by the confirmation run of step 0b
+  (`confirm_17_tests_restart.py`, env pwpx2): confirmed. `perfect_restart` was replaced in the probe's process by a
+  function that steps the continuous run and the warm run side by side
+  and compares every variable after EVERY resumed step.
+  - The recipe as it is: `test_starfit_graph[starfit_daily]` differs
+    in `lake_release` and `lake_spill` after the first resumed step
+    and in nothing after the second (6.1); the test passes. The other
+    nine tests differ at no step.
+  - The silos (`gw_tau` is 45 and `ss_tau` is 15 on all 456 segments
+    of drb). The warm half was run again with ONE hook array not
+    restored. `ss_silo`: a difference on resumed steps 1 to 14 (in
+    `seg_tave_ss`, `seg_tave_lat`, `seg_tave_upstream`,
+    `seg_tave_water`), none after, in `test_stream_temp` and in
+    `test_full_chain`: neither test sees it. `gw_silo`: steps 1 to 44
+    of 60 in `test_stream_temp`, not seen; `test_full_chain` resumes
+    30 steps and sees it. `ss_index`: no difference at any step in
+    either test (at b it is 0, its default: 60 and 30 are multiples of
+    15). `gw_index`: both tests see it. With all four not restored
+    both tests see it. So the condition is simpler than the finding
+    says: with the index restored, a silo that is not restored is
+    filled again after `tau` resumed steps, whatever `idx_b` is.
+  - The warm half was also run once per restart variable with that
+    variable not restored (120 runs in 10 tests). A difference on early
+    steps that is gone by the last step, so the test passes: `pksv`,
+    `scrv`, `snowcov_areasv` in `test_snow` (steps 1 to 68 of 90;
+    `test_full_chain` sees all three), `transp_check` in
+    `test_full_chain` (steps 1 to 21 of 30), `soil_lower` in
+    `test_soilzone_ag_obs_et` (step 1, in `soil_lower_prev` and
+    `soil_lower_redistribution`), `lake_storage` in
+    `test_starfit_graph[starfit]` (step 1, in `lake_storage_old`).
+  - 17.11 item 2: with `tau` of 45 and 15 both silos have wrapped by
+    step 60, so the comment's aim is met; "> 90 days" is not the
+    number that decides it.
 
 ### 17.2 Nothing shows that the state at the restart point differs from a cold start's, so a missing flag is found only where the data happen to make it differ
 
@@ -225,6 +270,41 @@ then comments and style (17.11).
   `:536`). The pinned Ag flag sets follow the new declarations
   (`:179-208`). The flag sets of the nine NHM processes are still
   pinned by no test.
+- 2026-11-29, by the confirmation run of step 0b
+  (`confirm_17_tests_restart.py`, env pwpx2): confirmed, by the same runs (one restart variable not restored, the
+  other variables restored). In 37 of the 120 runs NO variable differs
+  from the continuous run on any resumed step, so the flag could be
+  removed and the test would pass. Restart variables that no
+  perfect-restart test sees (not at the last step in any test that holds
+  the class):
+  - PRMSSnow, 7 of 24: `ai`, `albedo`, `int_alb`, `iso`, `lst`,
+    `salb`, `snsv`. `test_snow` alone misses 13 (these, and `iasw`,
+    `pk_def`, `pk_temp`, `pksv`, `scrv`, `snowcov_areasv`, which
+    `test_full_chain` sees; `test_full_chain` misses `lso` and `mso`,
+    which `test_snow` sees).
+  - PRMSAtmosphere, 2 of 3: `tmax_sum` and `transp_check`. At b
+    `transp_check == 1` on 0 of 765 HRUs and `tmax_sum` is at its
+    default everywhere, in `test_atmosphere` (after step 89) and in
+    `test_full_chain` (after step 29): the state `transp_check` was
+    flagged for is in neither test.
+  - PRMSRunoff: `dprst_vol_clos`, `dprst_area_open`, `dprst_area_clos`
+    (no difference at any step); `hru_impervstor` and `dprst_stor_hru`
+    (the only difference is in `PRMSRunoff_mass_residual_accum`, which
+    the test does not compare, 17.3). PRMSCanopy: `hru_intcpstor`, in
+    the same way. PRMSSoilzone: `pref_flow_stor`.
+  - PRMSStreamTemp: `seg_tave_water`, its one restart variable, in
+    `test_stream_temp` and in `test_full_chain`, though at b it
+    differs from the default on 455 of 456 segments. For Q21 and 13.3.
+  - The Ag family: `ag_frac_prev`, `ag_soil_lower`, `pref_flow_stor`
+    in both tests; in the chain also the five of runoff named above.
+    `ag_soil_lower` and `ai` are the flags 10.8 and 11.4 call not
+    needed.
+  - Seen by a test: every restart variable of groundwater, the
+    channel, the channel graph and the daily STARFIT graph;
+    `lake_storage_sub` not restored raises at the build (required
+    state).
+  - Not run: the frost leaves (12.6), which no restart test
+    builds.
 
 ### 17.3 The budget accumulators are restart variables and are never compared
 
@@ -265,6 +345,18 @@ then comments and style (17.11).
   supply `get_restart_variables()`) and compare `get_var_names()`,
   so they leave them out of the comparison in the same way
   (`tests/test_restart_processes_ag.py:314`, `:424`, `:558`).
+- 2026-11-29, by the confirmation run of step 0b
+  (`confirm_17_tests_restart.py`, env pwpx2): confirmed. With the accumulator not restored (each of the 13
+  `*_residual_accum` in the 10 tests, one run each) the only variable
+  that differs at the last step is the accumulator, and the test's
+  comparison does not hold it: every test passes. The run the finding
+  asked for: with the budget variables added to the comparison the
+  recipe as it is agrees at every resumed step in all 10 tests, so
+  `include_budget=True` at `tests/test_restart_processes.py:85` would
+  pass today and would see a lost accumulator. New: three restart
+  variables are seen ONLY through an accumulator when they are not
+  restored (`hru_intcpstor`, `hru_impervstor`, `dprst_stor_hru`; under
+  17.2).
 
 ### 17.4 `test_flags_are_variables_only` cannot fail, and both registry guards check whichever classes the session has created so far
 
@@ -307,6 +399,21 @@ then comments and style (17.11).
 - Outcome: open
 - At 055b38c: still present at `tests/test_restart.py:324-351`
   (holds); `pws_phoenix/process.py:321-323`, `:465-477`.
+- 2026-11-29, by the confirmation run of step 0b
+  (`confirm_17_tests_restart.py`, env pwpx2): confirmed, both parts.
+  - A class made in the probe with `restart=True` on an input and on a
+    parameter is created without error and is in the registry; its
+    `get_restart_variables()` is `()`, and
+    `test_flags_are_variables_only` passes. A walk of the resolved
+    fields (`meta.restart` on a kind other than `variable` or
+    `budget_variable`) names both fields. Over the package's own
+    classes that walk finds none.
+  - `pytest tests/test_restart.py` alone, in a new process: when the
+    two guard tests end the registry holds 12 classes. Of the 26
+    classes the package registers when every module is imported it
+    lacks 17, and 13 of those declare a restart variable, a state
+    group or required state (the atmosphere, canopy, channel,
+    groundwater, snow and stream-temperature classes).
 
 ### 17.5 In `toy_run` a failure on rank 0 alone leaves the other ranks in `comm.Barrier()`; the module docstring says this cannot happen
 
@@ -344,6 +451,7 @@ then comments and style (17.11).
 - Outcome: open
 - At 055b38c: still present; `tests/test_restart_mpi.py` is
   unchanged.
+- 2026-11-29: not run; it needs MPI (the MPI script of step 0b).
 
 ### 17.6 No restart test reads what a warm-started run writes as output
 
@@ -378,6 +486,11 @@ then comments and style (17.11).
   since the merge, not read: `tests/test_time_window_mpi.py:283-303`
   warm-starts a `ModelMPI` inside a time window; whether it reads
   the warm run's output was not checked.
+- 2026-11-29, by the confirmation run of step 0b
+  (`confirm_17_tests_restart.py`, env pwpx2): the serial part by a text scan: `output_serial_zarr` is in none of the
+  four serial restart test files. 2.1 itself was confirmed by the run of
+  slice 2. The MPI part (the warm run's stream compared by its length
+  only) is for the MPI script.
 
 ### 17.7 Under MPI the restart tests cover float64 state of the toys and of groundwater, written by MPI and read by both
 
@@ -440,6 +553,7 @@ then comments and style (17.11).
   `:2674-2676`, the docstring sentence at `:2637`); the serial write
   is `:1544`. `docs/PORTS.md:487` still says "(tested)". The serial
   restart-with-units test is `tests/test_units_check.py:395`.
+- 2026-11-29: not run; it needs MPI (the MPI script of step 0b).
 
 ### 17.8 Guards of the restart and initial-state code with no test showing that they raise
 
@@ -522,6 +636,12 @@ then comments and style (17.11).
   are run. The MPI part cannot be read off this report
   (`:2600-2628` is missed by the serial tests, as all of
   `ModelMPI`).
+- 2026-11-29, by the confirmation run of step 0b
+  (`confirm_17_tests_restart.py`, env pwpx2): one case run, the others stand on the coverage comparison above. Two
+  `write_restart` calls on different dates leave two files per grid in
+  one directory, and a warm start from it raises `restart_read: grid
+  '<grid>' needs exactly one *_restart_<grid>.nc`, in all 10 tests. The
+  MPI guards are for the MPI script.
 
 ### 17.9 Classes and configurations that no restart test runs
 
@@ -574,6 +694,21 @@ then comments and style (17.11).
   through `write_restart` and `restart_read`:
   `test_runoff_soilzone_ag_chain` (`:212-247`) still runs the static
   `ag_frac`.
+- 2026-11-29, by the confirmation run of step 0b
+  (`confirm_17_tests_restart.py`, env pwpx2): - First bullet: none of the eight process classes is named in any of
+    the five restart test files (text scan); all eight are in the
+    package's registry. No registered class lacks a restart flag that
+    one of its base classes has on the same variable, so no variant
+    drops a flag today.
+  - Second bullet: PassThroughFlowNode, ObsInFlowNode,
+    SourceSinkFlowNode and StarfitSourceSinkFlowNode are named only in
+    `test_flags_derivation_pin`
+    (`tests/test_restart_flow_graph.py:92-96`) and the imports.
+  - Last bullet, run for the first time: a restart written by a
+    WARM-started model half way through the resumed steps, then a
+    third model resumed from it. At the last step no variable differs
+    from the continuous run, budget variables included, in all 10
+    tests. No defect found; no test does this.
 
 ### 17.10 Supplied initial state is tested on the toys; on the ports only three variables are ever supplied, each whole and on its own
 
@@ -626,6 +761,12 @@ then comments and style (17.11).
   lines); the others had no change. `CLAUDE.md` now names one known
   gap, StarfitDailyFlowNode's first substep; a grep for a test that
   pins it was not made.
+- 2026-11-29, by the confirmation run of step 0b
+  (`confirm_17_tests_restart.py`, env pwpx2): not probed (reading; the cases of 7.4, 8.4, 9.1, 9.2, 10.8, 11.1 and
+  13.3 were run by their own slices). Text scan: no test pins the one
+  known gap that `CLAUDE.md` names (StarfitDailyFlowNode's first
+  substep); `lake_outflow_sub_next` is in the tests only in the flag pin
+  and two docstrings of `tests/test_restart_flow_graph.py`.
 
 ### 17.11 Comments and docstrings that do not match the code, duplicated setup, style
 
@@ -703,6 +844,10 @@ then comments and style (17.11).
     `tests/test_restart_processes_ag.py:156`, `sys.path.append` at
     `:31`.
   - Item 10 was not counted again for the 304 new lines.
+- 2026-11-29, by the confirmation run of step 0b
+  (`confirm_17_tests_restart.py`, env pwpx2): item 2 is answered under 17.1 (`gw_tau` 45, `ss_tau` 15). Item 10,
+  counted again: no line of the five files is longer than 79 characters.
+  The other items are reading.
 
 ## Code findings of slices 1, 3, 5-13: why did no test catch this?
 

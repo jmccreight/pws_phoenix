@@ -692,12 +692,39 @@ the result is a dated line under each finding):
   valid order passes `TestTopologicalOrder`. Not probed: 16.1 (fixed),
   16.2, 16.3, 16.9, 16.15 (coverage, earlier), 16.7 (MPI), 16.13,
   16.17.
+- Slice 17 (`confirm_17_tests_restart.py`, 2026-11-29): 17.1 to 17.4
+  confirmed, one case of 17.8, none refuted. The probe puts a function
+  in place of `perfect_restart` in its own process and runs the 10
+  tests that call it: both runs are stepped and compared after every
+  step with the budget variables, and the warm half is run again once
+  per restart variable (120 runs) and per hook array with that one NOT
+  restored. 17.1: the daily STARFIT graph differs on the first resumed
+  step only (6.1) and passes; `ss_silo` not restored is seen by
+  neither stream-temperature test and `gw_silo` only by the full
+  chain (`gw_tau` 45, `ss_tau` 15: a silo is filled again after `tau`
+  steps); six restart variables differ on early steps only. 17.2: in
+  37 of the 120 runs nothing differs at any step; no test sees 7 of
+  snow's 24 flags, `tmax_sum` and `transp_check`, five of runoff's
+  seven, `hru_intcpstor`, `pref_flow_stor`, `seg_tave_water`,
+  `ag_frac_prev`, `ag_soil_lower` (the lists are under 17.2). 17.3:
+  no test sees a lost accumulator; with the budget variables compared
+  the recipe as it is agrees at every step. 17.4: the guard passes
+  with `restart=True` on an input; `tests/test_restart.py` alone
+  holds 12 classes and lacks 13 that declare restart content. 17.9,
+  run for the first time: a restart written by a warm-started model
+  resumes bit for bit in all 10 tests; no variant drops a base's
+  flag. Found on the way, under 2.10: with netCDF4 alone a later open
+  of drb's `parameters_dis_seg.nc` does not return when two handles
+  are open and one is closed; the first run of this script stopped
+  there, and the probe now closes each model's grid file before the
+  next build. Not probed: 17.5, 17.7, the MPI halves of 17.6 and
+  17.8 (MPI); 17.10, 17.11 (reading, text scans).
 - Still to write: ONE script for the cases that need MPI, run under
   `mpirun` in env pwpx_mpi2 with a time limit (2.5, 3.7 and 3.8 are
   hangs): 1.7, 2.5, 2.12, 3.6, 3.7, 3.9, 3.10, 3.13, 3.14, 3.19,
-  3.20, 4.4, 5.6, 7.6, 10.5, 13.10, 14.9, 15.13, 16.7 and the MPI
-  halves of 3.1, 3.8, 3.11, 3.17, 14.12, 16.4, 16.5; later slices add
-  to this list.
+  3.20, 4.4, 5.6, 7.6, 10.5, 13.10, 14.9, 15.13, 16.7, 17.5, 17.7 and
+  the MPI halves of 3.1, 3.8, 3.11, 3.17, 14.12, 16.4, 16.5, 17.6,
+  17.8 (17.5 is a hang too); later slices add to this list.
 - For a later "review transparency" pass (JLM, 2026-11-28; not this
   session, it edits `tests/`): results that the code relies on and
   that no fix will change become reference-behavior tests, in the

@@ -473,6 +473,27 @@ Findings are ordered by consequence, worst first.
   file still succeeds (the file is open). `topo_order={"order":
   "tosegment"}` replaces the caller's `order` (`[9, 9, 9]` became
   `[0, 1, 2]`) without a warning.
+- 2026-11-29, found by the confirmation run of slice 17
+  (`confirm_17_tests_restart.py`, probe `open_hang`, env pwpx2): a
+  consequence the finding does not name. With netCDF4 alone (netCDF4
+  1.7.3, libnetcdf 4.9.3, hdf5 1.14.6; no xarray, no pws_phoenix),
+  `test_data/drb_2yr/parameters_dis_seg.nc` opened twice read-only,
+  the older handle closed, then opened again: the last
+  `netCDF4.Dataset(path)` does not return (20 s limit; the first run
+  of the slice 17 script sat there for 40 minutes). The same with
+  three handles. One handle closed and opened again returns; four
+  opens with no close return; `parameters_dis_hru.nc` returns in every
+  sequence. Through xarray the sequence that does not return is the
+  NEWEST handle closed (`open, open, close, open`). The package meets
+  it because the file of a `Discretization` given a `Path` is closed
+  by nothing: with two such models still referenced, a third model of
+  the same grid file that is built and freed makes the next build
+  stop at `pws_phoenix/discretization.py:70`. Thirteen builds one
+  after another, each freed before the next, return. No test in
+  `tests/` was seen to stop on it: `perfect_restart` holds its three
+  models to the end. What in that one file brings it about was not
+  looked for; it is a fault below pws_phoenix, to report upstream once
+  it is cut down to a small file.
 
 ### 2.11 A `MapMPI` whose source is not the distributed grid fails in `bind` with an `AttributeError`
 
