@@ -719,10 +719,33 @@ the result is a dated line under each finding):
   there, and the probe now closes each model's grid file before the
   next build. Not probed: 17.5, 17.7, the MPI halves of 17.6 and
   17.8 (MPI); 17.10, 17.11 (reading, text scans).
+- Slice 18 (`confirm_18_tests_flow_graph.py`, 2026-11-30): 18.1,
+  18.2, 18.3, 18.4 (items 2 and 4) and 18.9 item 6 confirmed, none
+  refuted. A changed kernel is a new njit function compiled in the
+  probe's process from the module's source with one passage replaced;
+  each has a control that fails or a direct check. The six FlowGraph
+  test files (55 tests) pass with: the storage diversion's sink
+  subtracted from storage (18.1); the obsin latch gone (18.3); the
+  outlet mask of `outflows` inverted (18.4); the daily STARFIT type's
+  unit factors left at 1.0 in a cfs graph (18.2). Not as written: the
+  request of 18.1 does change the answers (by at most 3.6e-12; storage
+  is exactly 0 on 982 reservoir-days), so "the same float" holds only
+  for the larger storages. 18.4 item 4: of 34 variables written by the
+  cfs and the cms scenario, `lake_storage_old` alone is not as its
+  declared units say (6.5). Answered from data: 44409 IS compared with
+  PRMS in the mixed test (18.5 item 1); no nan in the STARFIT
+  reference means or the parity series; 6 of the parity test's 15
+  reservoirs spill and none empties; the obsin answers and gage
+  observations are in `test_data/drb_2yr`, unpinned (18.3). 18.9 item
+  6: six arrays of the session's drb data and three class attributes
+  end read-only. Not probed: 18.6 (MPI), 18.7 (coverage), 18.8
+  (reading). Left for the fix phase: pywatershed's hourly node driven
+  at 24 substeps (18.2).
 - Still to write: ONE script for the cases that need MPI, run under
   `mpirun` in env pwpx_mpi2 with a time limit (2.5, 3.7 and 3.8 are
   hangs): 1.7, 2.5, 2.12, 3.6, 3.7, 3.9, 3.10, 3.13, 3.14, 3.19,
-  3.20, 4.4, 5.6, 7.6, 10.5, 13.10, 14.9, 15.13, 16.7, 17.5, 17.7 and
+  3.20, 4.4, 5.6, 7.6, 10.5, 13.10, 14.9, 15.13, 16.7, 17.5, 17.7,
+  18.6 (a first FlowGraph under `ModelMPI`: a new test, not a probe) and
   the MPI halves of 3.1, 3.8, 3.11, 3.17, 14.12, 16.4, 16.5, 17.6,
   17.8 (17.5 is a hang too); later slices add to this list.
 - For a later "review transparency" pass (JLM, 2026-11-28; not this

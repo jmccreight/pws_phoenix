@@ -404,6 +404,14 @@ test.
   every row after it. With one STARFIT type it is the difference. A
   7.0 written by hand into the pass-through row's `lake_storage` is in
   its `lake_storage_old` after `advance()`.
+- 2026-11-30, by the confirmation run of step 0b
+  (`confirm_18_tests_flow_graph.py`, env pwpx2): by the run of slice 18, the unit part of this finding seen in a
+  written store: in the cfs scenarios of
+  `tests/test_starfit_flow_node.py`, with every float64 variable
+  written, `lake_storage_old` is the cms run's values times `cms_to_cfs`
+  squared on 99.97% of the node-days, where its declared units (MCM,
+  Mcf) imply times `cms_to_cfs`. It is the one variable of 34 that is
+  not as declared, and the test file passes.
 
 ### 6.9 The comment at `post_release_calculations` and the line 20 lines below it disagree about `max(x, 0.0)` and nan
 

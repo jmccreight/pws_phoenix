@@ -101,6 +101,19 @@
     a graph. Read here by `git grep` only.
   - Result: 9 still present as written (lines moved in 18.5, 18.7
     and 18.9), none fixed, none changed in part.
+- Confirmation run 2026-11-30 (step 0b of `FIX_PLAN.md`,
+  `confirm_18_tests_flow_graph.py`, env pwpx2): the dated line at the
+  end of each finding gives the result. A changed kernel is a new njit
+  function compiled in the probe's process from the module's own source
+  with one passage replaced (no file is edited), and each has a control
+  that fails or a direct check that the change ran. Confirmed: 18.1 (the
+  sign), 18.2 (the daily type in cfs), 18.3 (the latch), 18.4 items 2
+  and 4, 18.9 item 6. Not as written: one statement of 18.1 (the request
+  does change the answers, by at most 3.6e-12). Answered from data: 18.5
+  item 1 (44409 is compared), the nan item of the checklist (none), the
+  "not read" of 18.2, the "not checked" of 18.3. No finding is refuted.
+  Not probed: 18.6 (the MPI script); 18.7 (the coverage report); 18.8
+  and the rest of 18.5 and 18.9 (reading).
 
 The six files have one must-fail test of a logged departure
 (`test_budget_detects_last_substep_harvest`), hand-typed answers for
@@ -183,6 +196,33 @@ the slice does not reach (18.6-18.8); then comments and style
   (`coverage_serial_055b38c.txt`, compared 2026-11-27): confirmed.
   `pws_phoenix/hydrology/starfit_source_sink_flow_node.py:90` and
   `:94` are still the file's two missed statements.
+- 2026-11-30, by the confirmation run of step 0b
+  (`confirm_18_tests_flow_graph.py`, env pwpx2): the consequence is confirmed; one statement of the first bullet is not
+  as written.
+  - The sign: with the applied sink SUBTRACTED from storage (`storage
+    -= source_sink_vol` in the last branch; the kernel compiled again
+    from its source in the probe's process, no file edited)
+    `tests/test_starfit_flow_node.py` passes whole (16 passed). The
+    control, the same line with 1 MCM taken off each substep, fails
+    the two `test_time_means_match_starfit` cases of the source/sink
+    type, so the changed kernel is the one that ran.
+  - Not as written: "it gives back the same float". The source/sink
+    run and the plain run were compared on every one of the 2557 days,
+    in every variable both write (34; the probe made the scenarios
+    write every float64 variable). They differ in 27 of them in the
+    cms pair and 24 in the cfs pair, by at most 6.8e-13
+    (`lake_release`, cms) and 3.6e-12 (`lake_storage_old`, cfs): the
+    request does reach the answers, six orders of magnitude under the
+    test's 1e-7. The reason: storages far below 0.25 MCM occur (the
+    smallest nonzero one is 1.1e-50 MCM), and `lake_storage` is
+    exactly 0 on 982 of 294,055 reservoir-days, in 7 reservoirs.
+  - `lake_sink_source` takes values between the request and 0
+    (-2.2e-16, -1.1e-16, -8.2e-17, ... in cms), so the branch that
+    cuts a sink down to the storage left is run by these data.
+  - `at_min.sum()` on the last day is 1 of 115, in the cms and in the
+    cfs scenario: the docstring's "one reservoir drains to empty
+    storage on the final day" holds for these data. The test still has
+    no lower bound on it.
 
 ### 18.2 The STARFIT types are compared with a reference only as isolated outlets in three of six configurations; the hourly type at 24 substeps and the daily type in cfs have no value check
 
@@ -250,6 +290,17 @@ the slice does not reach (18.6-18.8); then comments and style
   (`tests/test_init_replay.py:876`) runs the hourly and the daily
   type in the ucb graph; by its docstring it compares a run with its
   own replay, not with a reference, so the table is unchanged.
+- 2026-11-30, by the confirmation run of step 0b
+  (`confirm_18_tests_flow_graph.py`, env pwpx2): the daily type in cfs is confirmed. With the daily type's `io_to_cms`
+  and `cms_to_io` left at 1.0 in a cfs graph (its
+  `init_from_params_type` told the graph is in cms) all six files pass
+  (55 passed). The daily type was initialized twice in the run, once in
+  a cfs graph (the mixed graph). The "not read" of the last bullet: in
+  pywatershed's series of the parity test (365 days, 15 reservoirs) 6
+  reservoirs spill, on 559 reservoir-days, and no reservoir has
+  `lake_storage == 0` on any day; no value on either side is nan or inf.
+  Left for the fix phase: pywatershed's hourly node driven at 24
+  substeps.
 
 ### 18.3 The obsin type runs only with an inflow that is the same on every substep: the latch is untested, and pywatershed's test against PRMS answers has no counterpart
 
@@ -311,6 +362,16 @@ the slice does not reach (18.6-18.8); then comments and style
   of `test_data/generate/` for "obsin" finds nothing, so whether
   `drb_2yr/output_nhm_obsin` and the gage observations are still
   among the test data is not checked.
+- 2026-11-30, by the confirmation run of step 0b
+  (`confirm_18_tests_flow_graph.py`, env pwpx2): confirmed. With the latch gone (the branch tests `node_obs_flow`, so a
+  negative observation passes EACH substep's inflow through)
+  `tests/test_obsin_source_sink_nodes.py` and `tests/test_flow_graph.py`
+  pass whole (23 passed). The control, the passed-through inflow plus 1,
+  fails 6 of the 23, so the changed kernel is the one that ran. The "not
+  checked" of the re-check: `test_data/drb_2yr/output_nhm_obsin`,
+  `nhm_obsin.control`, `myparam_obsin.param` and
+  `drb_2yr_gage_poi_obs.nc` are in the repo's test data;
+  `tests/prms_oracle.toml` has no entry for them.
 
 ### 18.4 Comparisons of one variable, of the last step, or of time means
 
@@ -367,6 +428,25 @@ the slice does not reach (18.6-18.8); then comments and style
   `pws_phoenix/flow_graph.py:342-345`. A text search of `tests/` for
   `"outflows"` still finds nothing; `tests/test_prms_channel.py` is
   unchanged.
+- 2026-11-30, by the confirmation run of step 0b
+  (`confirm_18_tests_flow_graph.py`, env pwpx2): - Item 2, confirmed: with the mask inverted (`outflows` filled at
+    every node that is NOT an outlet, zero at the outlets) all six
+    files pass (55 passed). Direct check that the change ran: all 14
+    graph models that were run end with `outflows` zero at every
+    outlet and equal to `node_outflows` elsewhere. No line of `tests/`
+    names `"outflows"`.
+  - Item 4, confirmed for `lake_storage_old` and for no other
+    variable. Each cfs scenario was compared with its cms scenario on
+    every day, in every float64 variable (the budget terms left out),
+    against what the two declared units imply (the same units: the
+    same values; cms against cfs or MCM against Mcf: times
+    `cms_to_cfs`). The plain type: 33 of 34 variables as declared;
+    `lake_storage_old` (MCM / Mcf) is the cms values times
+    `cms_to_cfs` SQUARED on 99.97% of the node-days (6.5). The
+    source/sink type: the same one, and four that this comparison
+    cannot judge (`lake_sink_source`, `node_sink_source` and the two
+    accumulators), because the test gives the request as the same
+    number in both unit systems.
 
 ### 18.5 Assertions that cannot fail, or that check less than their text says
 
@@ -439,6 +519,15 @@ the slice does not reach (18.6-18.8); then comments and style
   `tests/test_starfit_flow_node.py:288-292`,
   `tests/test_flow_graph.py:283-285`,
   `tests/test_starfit_daily_parity.py:246-257`.
+- 2026-11-30, by the confirmation run of step 0b
+  (`confirm_18_tests_flow_graph.py`, env pwpx2): item 1 is answered from the data; the other items are reading. In
+  ucb_2yr (1942 segments) the walk down from 44426 marks 63 segments,
+  and 44409 is not among them: `unaffected` is True for 44409, so the
+  pass-through's segment IS compared with PRMS, as the docstring says.
+  44426 is not below 44409. Of the 69 segments from 44409 down, 7 are
+  compared (44409 and the six below it, before its path joins the
+  reservoir's). The assertion `unaffected.sum() < n_seg` still cannot
+  fail, and nothing asserts that 44409 is compared.
 
 ### 18.6 No test runs a FlowGraph under MPI
 
@@ -470,6 +559,7 @@ the slice does not reach (18.6-18.8); then comments and style
   develop added MPI test files (the header of `16_tests_framework.md`
   lists them). The docstring is still at
   `pws_phoenix/flow_graph.py:49-51`.
+- 2026-11-30: not run; it needs MPI (the MPI script of step 0b).
 
 ### 18.7 Guards and branches with no test, and one test that asserts the missing guard
 
@@ -545,6 +635,8 @@ the slice does not reach (18.6-18.8); then comments and style
   No node type and no test defines `allocate_type` (grep of
   `pws_phoenix/` and `tests/`; the header of `06_starfit.md` says
   the same), so the call is run by nothing.
+- 2026-11-30: not probed; it stands on the coverage comparison
+  above.
 
 ### 18.8 Configurations of the graph that no test runs
 
@@ -594,6 +686,8 @@ the slice does not reach (18.6-18.8); then comments and style
   (`tests/test_init_replay.py:876`) builds the ucb graph once with
   each STARFIT type, one per graph and three node types in all, so
   no item of the list is run by it.
+- 2026-11-30: not probed (reading and text scans; 5.1, 5.4, 5.5,
+  5.7, 5.10, 5.13 and 6.8 were run by slices 5 and 6).
 
 ### 18.9 Comments and docstrings that do not match the code, duplicated setup, side effects
 
@@ -658,6 +752,16 @@ the slice does not reach (18.6-18.8); then comments and style
   `tests/test_mixed_channel_starfit.py:45`,
   `tests/test_starfit_daily_parity.py:24` and
   `tests/test_starfit_flow_node.py:47`.
+- 2026-11-30, by the confirmation run of step 0b
+  (`confirm_18_tests_flow_graph.py`, env pwpx2): item 6 is confirmed by a run; the other items are reading. After
+  `tests/test_flow_graph.py`, 6 of the 24 arrays of the session's
+  drb_2yr data are read-only (all 24 were writeable when the fixture was
+  made): `mann_n` and `x_coef` of `channel_params_ds`; `seg_depth`,
+  `seg_length`, `seg_slope` and `segment_type` of `dis_seg_ds`. After
+  `tests/test_obsin_source_sink_nodes.py` the class attributes
+  `obs` of `TestObsInFlowNode`, and `flow_min` and `source_sink` of
+  `TestSourceSinkFlowNode`, are read-only; the other six array
+  attributes are not.
 
 ## Code findings of slices 5 and 6: why did no test catch this?
 
