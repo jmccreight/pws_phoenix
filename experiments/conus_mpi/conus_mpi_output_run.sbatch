@@ -17,10 +17,10 @@
 # the environment imports (SCRIPT overrides it).
 #
 # The result line is at the end of conus_mpi_output_run_<job id>.out.
-# The whole record at 16 ranks writes about 510 GB under OUT and took
-# 24.5 minutes with the channel divided (Nov 28, 2026; dag_research.md
-# section 13.5). A new OUT is created with 8 stripes of 4 MB; an
-# existing one keeps its striping.
+# The whole record at 16 ranks with the channel divided and --float32
+# writes about 267 GB under OUT and took 10.0 minutes (Dec 2, 2026,
+# mpixarray c1583ab; dag_research.md section 13.5). A new OUT is
+# created with 8 stripes of 4 MB; an existing one keeps its striping.
 #SBATCH -J conus_mpi_output_run
 #SBATCH -p cpu
 #SBATCH -A impd

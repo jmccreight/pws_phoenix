@@ -8,6 +8,9 @@
 #   ./tests/run_tests.sh --serial-only     # the serial suite alone
 #   ./tests/run_tests.sh --parallel-only   # the MPI files alone
 #   MPI_CMD="srun -n 4" ./tests/run_tests.sh   # HPC (see mpix/detect_hpc.sh)
+#   TMPDIR=<shared dir> MPI_CMD="srun -N 2 -n 4" ./tests/run_tests.sh
+#                                 # across nodes: /tmp is per node, and
+#                                 # rank 0 makes each MPI test's directory
 #   PWS_TEST_WORKERS=0 ./tests/run_tests.sh --serial-only --pdb
 #
 # The serial suite runs on PWS_TEST_WORKERS pytest-xdist processes

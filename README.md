@@ -183,6 +183,11 @@ keys in `tests/prms_oracle.toml` are pinned per platform and only
 `macos-arm64` is pinned so far: a tree generated on Hovenweep needs
 its `linux-x86_64` keys added there first, or the session aborts.
 
+Across nodes (`srun -N 2 -n 4`), set `TMPDIR` to a directory on a
+shared filesystem: each MPI test makes its directory on rank 0
+(`tempfile.mkdtemp`) and sends the path to the other ranks, and `/tmp`
+is per node (Dec 2, 2026: a `PermissionError` on every test otherwise).
+
 ### CI setup (one-time, repo admin)
 
 `.github/workflows/ci_ecosystem.yaml` runs the full environment +
