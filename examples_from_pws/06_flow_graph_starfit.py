@@ -701,6 +701,7 @@ if PYWS_NB_OUTPUT_DIR.exists():
                     "class": graph.graph_class,
                     "discretization": "nnodes",
                     "parameters": graph.parameters,
+                    **graph.initial_state,
                     **node_inputs_pyws,
                 }
             },
