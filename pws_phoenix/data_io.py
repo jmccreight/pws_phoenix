@@ -337,10 +337,12 @@ class Output:
     """Buffered, time-chunked serial writer to a single zarr store.
 
     The store is created ONCE at initialize_variable_tracking: xarray writes
-    the coordinates (the full `time` axis, the spatial dim-coordinates) and
-    each variable is then declared with zarr at its full (n_time, space)
-    shape, time-chunked by time_chunk_size. Declaring is free -- a zarr
-    chunk exists on disk only once written -- so peak memory = the
+    the coordinates (the full `time` axis, the spatial dim-coordinates: a
+    variable's own, else the positions 0 to n-1; the grids' ids when
+    given) and each variable is then declared with zarr at its full
+    (n_time, space) shape, time-chunked by time_chunk_size. Declaring is
+    free -- a zarr chunk exists on disk only once written -- so peak
+    memory = the
     per-variable chunk buffers; nothing is materialized (see "Prime
     directive: memory" in pws_phoenix/CLAUDE.md). Each full buffer is
     written as a region `arr[start:end] = buffer` (no xarray in the loop;
@@ -361,6 +363,7 @@ class Output:
         output_store: pl.Path,
         time_values: np.ndarray,
         compressor: str | None = "lz4",
+        discretization_ids: Dict[str, xr.DataArray] | None = None,
     ) -> None:
         """Initialize Output manager for buffered, time-chunked zarr writing.
 
@@ -374,6 +377,11 @@ class Output:
             time_values: 1-D datetime coordinate for the full run (sizes
                 the store's time axis).
             compressor: "lz4", "zstd" or None (see zarr_compressors).
+            discretization_ids: {grid dim: the ids of its elements}, a
+                1-D integer DataArray each. The ids of a grid that has
+                a written variable go into the store as a coordinate
+                on that dim, under the DataArray's name. Held by
+                reference; the Model has checked them.
 
         Raises:
             ValueError: an unknown compressor.
@@ -394,6 +402,7 @@ class Output:
         self.output_store.parent.mkdir(parents=True, exist_ok=True)
         self.time_values = time_values
         self._compressors = zarr_compressors(compressor)
+        self._discretization_ids = discretization_ids or {}
 
         # Track variable references and data
         self.variable_refs: Dict[str, xr.DataArray] = {}
@@ -435,26 +444,42 @@ class Output:
         coords: dict = {"time": self.time_values}
         for var_ref in self.variable_refs.values():
             spatial_dim = str(var_ref.dims[0])
-            # Carry the spatial dim-coordinate (e.g. "space") if present.
-            if spatial_dim in var_ref.coords and spatial_dim not in coords:
-                coords[spatial_dim] = (
-                    spatial_dim,
-                    var_ref.coords[spatial_dim].values,
-                )
+            # The spatial dim-coordinate: the variable's own if it
+            # carries one, else the positions 0 to n-1 (what the MPI
+            # NetCDF file has). Written here and not kept.
+            if spatial_dim not in coords:
+                if spatial_dim in var_ref.coords:
+                    positions = var_ref.coords[spatial_dim].values
+                else:
+                    positions = np.arange(var_ref.shape[0])
+                coords[spatial_dim] = (spatial_dim, positions)
+            # the grid's ids, a coordinate on its dim beside it
+            ids = self._discretization_ids.get(spatial_dim)
+            if ids is not None and ids.name not in coords:
+                coords[ids.name] = (spatial_dim, ids.values, ids.attrs)
         xr.Dataset(coords=coords).to_zarr(
             self.output_store, mode="w", consolidated=False
         )
         group = zarr.open_group(self.output_store, mode="r+")
         n_time = len(self.time_values)
         for var_name, var_ref in self.variable_refs.items():
+            spatial_dim = str(var_ref.dims[0])
+            # CF: a variable names its non-dimension coordinates in its
+            # own `coordinates` attribute (xarray wrote one on the
+            # store above; the MPI NetCDF file has it per variable)
+            ids = self._discretization_ids.get(spatial_dim)
+            attributes: dict[str, Any] = (
+                {} if ids is None else {"coordinates": str(ids.name)}
+            )
             # One chunk spans the full spatial extent; time chunked by buffer.
             self._arrays[var_name] = group.create_array(
                 var_name,
                 shape=(n_time,) + var_ref.shape,
                 chunks=(self.time_chunk_size,) + var_ref.shape,
                 dtype=var_ref.dtype,
-                dimension_names=("time", str(var_ref.dims[0])),
+                dimension_names=("time", spatial_dim),
                 compressors=self._compressors,
+                attributes=attributes,
             )
 
     def _initialize_buffers(self) -> None:

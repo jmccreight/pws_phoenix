@@ -171,12 +171,15 @@ class Model:
                 self._load_all = load_all
             self._set_numba_threads(control)
             self._set_budget_options(control)
+            self._set_discretization_ids(control)
             self._set_time_bounds(control)
             self._warm_start = control.get("restart_read") is not None
 
             self._load_paths_to_data()
 
             self._initialize_inputs_and_proceses()
+            for gg, disc in self.discretizations.items():
+                self._raise_if_bad_ids_length(gg, int(disc.dataset.sizes[gg]))
             del self._process_dict
 
             # Warm start (construction-time option): restore the
@@ -233,6 +236,7 @@ class Model:
                     compressor=control.get(
                         "output_serial_zarr_compressor", "lz4"
                     ),
+                    discretization_ids=self._discretization_ids,
                 )
                 # assigned only once its store exists: _release()
                 # finalizes self.output, and a store never created
@@ -583,6 +587,66 @@ class Model:
                 f"on 1 thread. Set control['numba_n_threads'] (up to "
                 f"{n_max}) to use more.",
                 UserWarning,
+            )
+
+    def _set_discretization_ids(self, control: Dict[str, Any]) -> None:
+        """control["discretization_ids"] = {grid: xr.DataArray}: for a
+        grid, the id of each of its elements (nhm_id on nhru), a 1-D
+        integer array on the grid's dim at the model's FULL extent,
+        named for what it holds. Every output store of the grid writes
+        it as a coordinate on the grid's dim. Held by reference, never
+        copied. Judged here on everything but its length (no grid is
+        built yet): _raise_if_bad_ids_length. Under MPI the same
+        control on every rank: all ranks raise."""
+        ids = control.get("discretization_ids")
+        if ids is None:
+            ids = {}
+        key = "control['discretization_ids']"
+        if not isinstance(ids, dict):
+            raise TypeError(f"{key} must be a dict {{grid: xr.DataArray}}.")
+        grids = list(dict.fromkeys(self._proc_grid.values()))
+        # the names an id cannot take: one store holds several grids
+        # and their variables
+        taken = {"time", *grids}
+        for vv in self._process_dict.values():
+            taken.update(_resolved_fields(vv["class"]))
+        unknown = [gg for gg in ids if gg not in grids]
+        if unknown:
+            raise ValueError(
+                f"{key}: {unknown} match no process's home grid "
+                f"(grids in use: {grids})."
+            )
+        for grid, da in ids.items():
+            what = f"{key}[{grid!r}]"
+            if not isinstance(da, xr.DataArray):
+                raise TypeError(
+                    f"{what} must be an xr.DataArray, got {type(da).__name__}."
+                )
+            if da.dims != (grid,):
+                raise ValueError(
+                    f"{what} must be on ({grid!r},), got {da.dims}."
+                )
+            if not np.issubdtype(da.dtype, np.integer):
+                raise TypeError(f"{what} must be integer, got {da.dtype}.")
+            if not isinstance(da.name, str) or da.name in taken:
+                raise ValueError(
+                    f"{what} needs a name (e.g. 'nhm_id') that is not "
+                    "'time', a grid, a field of a process or another "
+                    f"grid's ids; got {da.name!r}."
+                )
+            taken.add(da.name)
+            if np.unique(da.values).size != da.size:
+                raise ValueError(f"{what} ({da.name!r}) repeats an id.")
+        self._discretization_ids: Dict[str, xr.DataArray] = dict(ids)
+
+    def _raise_if_bad_ids_length(self, grid: str, size: int) -> None:
+        """The length of control["discretization_ids"][grid] against
+        the grid's size, called where the size is first known."""
+        da = self._discretization_ids.get(grid)
+        if da is not None and da.size != size:
+            raise ValueError(
+                f"control['discretization_ids'][{grid!r}] ({da.name!r}) "
+                f"has {da.size} ids; the grid has {size} elements."
             )
 
     def _set_budget_options(self, control: Dict[str, Any]) -> None:
@@ -1858,6 +1922,7 @@ class ModelMPI(Model):
         # the rank-0 zarr Output, set in _build() once its store exists
         self.output: Union[Output, None] = None
         self._set_budget_options(control)
+        self._set_discretization_ids(control)
         self._set_time_bounds(control)
         try:
             self._build()
@@ -2020,6 +2085,27 @@ class ModelMPI(Model):
         if extra_dims:
             ds_source = ds_source.assign_coords(
                 {dd: np.arange(nn) for dd, nn in extra_dims.items()}
+            )
+
+        # control["discretization_ids"]: the distributed grid's ids, a
+        # coordinate on the grid dim at the file's full extent, before
+        # the split: decompose splits it with the grid, and mpixarray
+        # writes it with every streamed output variable. Held by
+        # reference, no copy. The same control and input file on
+        # every rank: all ranks raise.
+        mpi_ids = self._discretization_ids.get(mpi_grid)
+        if mpi_ids is not None:
+            self._raise_if_bad_ids_length(
+                mpi_grid, int(ds_source.sizes[mpi_grid])
+            )
+            if mpi_ids.name in ds_source.variables:
+                raise ValueError(
+                    f"control['discretization_ids'][{mpi_grid!r}] "
+                    f"({mpi_ids.name!r}): the input file already holds "
+                    "a variable of that name."
+                )
+            ds_source = ds_source.assign_coords(
+                {mpi_ids.name: (mpi_grid, mpi_ids.values, mpi_ids.attrs)}
             )
 
         self.discretizations = {
@@ -2349,7 +2435,13 @@ class ModelMPI(Model):
         # raises without one; with no streamed output there is no
         # file, and iterate() and finalize() need none.
         if stream_out_names:
-            ds_mpi_stream.mpi.create(verbose=False)
+            # Only these coordinates go in the file: those the
+            # missing-dims workaround adds (above) stay on the stream
+            # dataset alone.
+            file_coords = ["time", mpi_grid]
+            if mpi_ids is not None:
+                file_coords.append(str(mpi_ids.name))
+            ds_mpi_stream.mpi.create(coords=file_coords, verbose=False)
 
         self.discretizations[mpi_grid].dataset = ds_mpi_stream
 
@@ -2385,6 +2477,7 @@ class ModelMPI(Model):
             for kk in proc_names:
                 self._add_process_fields(kk, grid, grid_ds)
             self.discretizations[grid].dataset = grid_ds
+            self._raise_if_bad_ids_length(grid, int(grid_ds.sizes[grid]))
         # one warning for the run, not one per rank
         if comm.rank == 0:
             warn_slow_order(self._slow_order_notes)
@@ -2458,6 +2551,7 @@ class ModelMPI(Model):
                     output_store=pl.Path(control["output_serial_zarr"]),
                     time_values=ds_window["time"].values,
                     compressor=compressor,
+                    discretization_ids=self._discretization_ids,
                 )
                 # Track serial-grid processes only: their _obj is
                 # persistent. (Distributed-grid procs are rebound to each
