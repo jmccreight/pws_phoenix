@@ -8,10 +8,14 @@ nsegment grid.
   segment ids.
 - The caller's own key is used as given: an empty dict means none.
 - A block of hrus holds the block's ids, a cut domain the cut's.
+- The zarr store of a run over the whole record holds them as
+  coordinates: the whole domain's (both grids in one store), and a
+  block's.
 
-Kits only: the ids in each output store are tested with the stores
-(tests/test_discretization_ids.py, tests/test_discretization_ids_mpi.py).
-The flow graph's kit: tests/test_prms_translate_flow_graph.py.
+The stores under MPI: tests/test_mpi_model_from_translation_mpi.py.
+The flow graph's kit: tests/test_prms_translate_flow_graph.py. The
+checks of the ids at build: tests/test_discretization_ids.py,
+tests/test_discretization_ids_mpi.py.
 """
 
 import numpy as np
@@ -23,6 +27,7 @@ from conftest import PWS_TEST_DATA
 from pws_phoenix.prms_translate import (
     assemble_from_control,
     assemble_from_translation,
+    model_from_translation,
 )
 from pws_phoenix.prms_translate.cut_translation import cut_translation
 from pws_phoenix.prms_translate.parameters import SLOT_GRIDS
@@ -34,6 +39,12 @@ BLOCK = (100, 140)
 POSITIONS = np.unique(np.concatenate([np.arange(3, NHRU, 7), [0, 1, 764]]))
 HRU_SLOTS = [slot for slot, grid in SLOT_GRIDS.items() if grid == "nhru"]
 ID_NAMES = {"nhru": "nhm_id", "nsegment": "nhm_seg"}
+# the control file's dates: the whole record
+N_TIME = 731
+DT = np.float64(86400.0)
+# one output variable of each grid
+HRU_NAME = "gwres_flow"
+SEG_NAME = "seg_outflow"
 
 
 @pytest.fixture(scope="module")
@@ -107,3 +118,81 @@ def test_a_cut_holds_its_own_ids(translation_yaml, file_ids, tmp_path):
     )
     kit = assemble_from_translation(cut_yaml, processes=HRU_SLOTS)
     _raise_if_not_the_ids(kit, {"nhru": file_ids["nhru"][POSITIONS]})
+
+
+def test_store_of_the_whole_domain_holds_both_grids_ids(
+    translation_yaml, file_ids, tmp_path
+):
+    store = tmp_path / "whole.zarr"
+    control = {
+        "output_serial_zarr": store,
+        "output_var_names": [HRU_NAME, SEG_NAME],
+        "time_chunk_size": 365,
+    }
+    with model_from_translation(translation_yaml, control=control) as model:
+        assert model.ntime == N_TIME
+        model.run(DT, np.int32(N_TIME))
+
+    with xr.open_zarr(store, consolidated=False) as ds_out:
+        assert sorted(map(str, ds_out.data_vars)) == sorted(
+            [HRU_NAME, SEG_NAME]
+        )
+        assert sorted(map(str, ds_out.coords)) == [
+            "nhm_id",
+            "nhm_seg",
+            "nhru",
+            "nsegment",
+            "time",
+        ]
+        assert ds_out.sizes["time"] == N_TIME
+        for grid, name in ID_NAMES.items():
+            assert ds_out[name].dims == (grid,)
+            np.testing.assert_array_equal(ds_out[name].values, file_ids[grid])
+            # the dim coordinate: the positions
+            np.testing.assert_array_equal(
+                ds_out[grid].values, np.arange(file_ids[grid].size)
+            )
+        # each variable has its own grid's ids, not the other's
+        assert "nhm_id" in ds_out[HRU_NAME].coords
+        assert "nhm_seg" not in ds_out[HRU_NAME].coords
+        assert "nhm_seg" in ds_out[SEG_NAME].coords
+        assert "nhm_id" not in ds_out[SEG_NAME].coords
+        # a column is found by its id
+        position = 321
+        values = ds_out[HRU_NAME].values
+        assert np.isfinite(values).all()
+        by_id = ds_out[HRU_NAME].swap_dims(nhru="nhm_id")
+        np.testing.assert_array_equal(
+            by_id.sel(nhm_id=file_ids["nhru"][position]).values,
+            values[:, position],
+        )
+
+
+def test_store_of_a_block_holds_the_blocks_ids(
+    translation_yaml, file_ids, tmp_path
+):
+    store = tmp_path / "block.zarr"
+    kit = assemble_from_translation(
+        translation_yaml,
+        control={
+            "output_serial_zarr": store,
+            "output_var_names": [HRU_NAME],
+            "time_chunk_size": 365,
+        },
+        processes=HRU_SLOTS,
+        hru_block=BLOCK,
+    )
+    with kit.model() as model:
+        assert model.ntime == N_TIME
+        model.run(DT, np.int32(N_TIME))
+
+    n_block = BLOCK[1] - BLOCK[0]
+    with xr.open_zarr(store, consolidated=False) as ds_out:
+        assert ds_out[HRU_NAME].shape == (N_TIME, n_block)
+        assert sorted(map(str, ds_out.coords)) == ["nhm_id", "nhru", "time"]
+        np.testing.assert_array_equal(
+            ds_out["nhm_id"].values, file_ids["nhru"][slice(*BLOCK)]
+        )
+        np.testing.assert_array_equal(
+            ds_out["nhru"].values, np.arange(n_block)
+        )

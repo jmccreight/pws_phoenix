@@ -14,6 +14,12 @@ step of two streamed variables and the nhru coordinate in the NetCDF
 file, and every step of one segment variable in the rank-0 zarr
 store.
 
+Every run's two stores hold their grid's ids from the parameter file
+as a coordinate (control["discretization_ids"], filled by the
+translation): nhm_id in the NetCDF file, nhm_seg in the zarr store.
+The NetCDF file holds no coordinate and no dim but time, nhru and
+nhm_id, though the stream dataset has more dims (nmonth, ...).
+
 Each forcing file is run twice:
 
 - over two months given in control, at window depth 7;
@@ -136,6 +142,7 @@ def _built(model: ModelMPI, caught: list) -> dict[str, Any]:
         "n_block_rank_0": comm.bcast(stop - start, root=0),
         "n_grid": comm.allreduce(stop - start, op=MPI.SUM),
         "writer_open": model._ds_mpi_stream.mpi.has_writer,
+        "stream_dims": sorted(str(dd) for dd in model._ds_mpi_stream.sizes),
         "has_zarr_output": model.output is not None,
     }
 
@@ -272,6 +279,7 @@ def translation_runs():
         "yaml_alone": yaml_alone,
         "errors": errors,
         "domain_dir": domain_dir,
+        "yaml_path": yaml_path,
         "left": comm.bcast(left, root=0),
     }
     if comm.rank == 0:
@@ -376,6 +384,54 @@ class TestMpiModelFromTranslation:
             buf = f"{var_name}_out"
             np.testing.assert_array_equal(
                 ds_out[buf].values, ds_ref[buf].values, err_msg=var_name
+            )
+
+    @pytest.mark.parametrize("period", PERIODS)
+    @pytest.mark.parametrize("name", ["reference", *FILES])
+    def test_stores_hold_the_ids(self, translation_runs, period, name):
+        """nhm_id in the NetCDF file and nhm_seg in the rank-0 zarr
+        store equal the parameter file's; the NetCDF file holds none
+        of the stream dataset's other dims."""
+        run = translation_runs["runs"][(period, name)]
+        # the same on every rank: dims the file must not hold
+        other_dims = set(run["stream_dims"]) - {"time", "nhru"}
+        assert "nmonth" in other_dims
+        if MPI.COMM_WORLD.rank != 0:
+            return
+        yaml_path = translation_runs["yaml_path"]
+        with open(yaml_path) as ff:
+            info = yaml.safe_load(ff)
+        params = xr.load_dataset(yaml_path.parent / info["parameter_file"])
+
+        ds_out = xr.load_dataset(run["control"]["output_parallel_netcdf"])
+        assert sorted(map(str, ds_out.coords)) == ["nhm_id", "nhru", "time"]
+        assert sorted(map(str, ds_out.sizes)) == ["nhru", "time"]
+        assert not other_dims & set(map(str, ds_out.variables))
+        assert ds_out["nhm_id"].dims == ("nhru",)
+        np.testing.assert_array_equal(
+            ds_out["nhm_id"].values, params["nhm_id"].values
+        )
+        np.testing.assert_array_equal(
+            ds_out["nhru"].values, np.arange(params.sizes["nhru"])
+        )
+        for var_name in STREAMED_NAMES:
+            assert "nhm_id" in ds_out[f"{var_name}_out"].coords
+
+        with xr.open_zarr(
+            run["control"]["output_serial_zarr"], consolidated=False
+        ) as ds_seg:
+            assert sorted(map(str, ds_seg.coords)) == [
+                "nhm_seg",
+                "nsegment",
+                "time",
+            ]
+            assert ds_seg["nhm_seg"].dims == ("nsegment",)
+            assert "nhm_seg" in ds_seg[SERIAL_NAME].coords
+            np.testing.assert_array_equal(
+                ds_seg["nhm_seg"].values, params["nhm_seg"].values
+            )
+            np.testing.assert_array_equal(
+                ds_seg["nsegment"].values, np.arange(params.sizes["nsegment"])
             )
 
     @pytest.mark.parametrize(("period", "name"), TESTED)
