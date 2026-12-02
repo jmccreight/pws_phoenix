@@ -391,6 +391,28 @@ Rules:
   `"zstd"` or `None`, each lossless (`data_io.zarr_compressors`).
   `ModelMPI`'s rank-0 store takes the same key, judged on every rank
   (`tests/test_output_compressor.py`).
+- `control["discretization_ids"] = {grid: xr.DataArray}` gives a
+  grid's ids: 1-D, integer, named for what it holds (`nhm_id`), on
+  the grid's own dim at the model's full extent. Rules:
+  - Every output store of the grid writes them as a coordinate on
+    the grid dim, beside the dim coordinate, which is ALWAYS the
+    positions 0 to n-1: `ds.swap_dims(nhru="nhm_id")` selects by id.
+  - Judged at build in the Model (under MPI on every rank): a grid no
+    process is on, another dim, not integer, a name that is `time`,
+    a grid, a process field or another grid's id name, a repeated id,
+    a wrong length. Held by reference.
+  - The translation fills the key from the parameter file
+    (`nhm_id` on `nhru`, `nhm_seg` on `nsegment`) for the grids it
+    builds; a block of hrus and a cut hold their own. The caller's
+    own key is used as given (`{}` = no ids).
+  - The flow graph's `nnodes` grid follows the same rule: its node
+    ids (`nhm_seg`, then each new node's `node_id`) are
+    `FlowGraphKit.node_ids`, written as the coordinate `node_id`.
+    `insert_flow_graph` ALWAYS puts them in the key (they are
+    constructed there) and drops the `nsegment` ids; a caller of
+    `splice_flow_graph` passes `{"nnodes": kit.node_ids}`.
+  - Tests: `tests/test_discretization_ids.py`,
+    `tests/test_discretization_ids_translation.py`.
 
 ## MPI path (`ModelMPI`)
 
@@ -474,6 +496,15 @@ would build a prng and write `seed.json` on rank 0):
   the `output_var_names` key raises. mpixarray's `create()` is called
   only with an open writer (it raises without one)
   (`tests/test_no_output_mpi.py`).
+- The hru NetCDF file holds the coordinates `time`, the grid
+  (positions) and the grid's ids (`control["discretization_ids"]`),
+  and no others: `create(coords=[...])` names them. The ids are put
+  on the opened dataset at full extent before `decompose`; mpixarray
+  splits and writes them. An id named as a variable the input file
+  holds raises. The coordinates the missing-dims workaround adds
+  (`nmonth`, ...) stay on the stream dataset alone
+  (`tests/test_discretization_ids_mpi.py`,
+  `tests/test_mpi_model_from_translation_mpi.py`).
 - The streamed NetCDF variables are declared with
   `"fill_time": "never"`, always: otherwise HDF5 writes the whole
   file once with zeros at the build. Their dtype is

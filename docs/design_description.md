@@ -26,6 +26,7 @@
     - [Output backends differ on purpose: zarr in serial, NetCDF stream under MPI](#output-backends-differ-on-purpose-zarr-in-serial-netcdf-stream-under-mpi)
     - [MPI NetCDF output: never filled at creation, float64 or float32](#mpi-netcdf-output-never-filled-at-creation-float64-or-float32)
     - [Serial output: a pre-sized zarr store written by region](#serial-output-a-pre-sized-zarr-store-written-by-region)
+    - [Ids of a grid's elements in every output store](#ids-of-a-grids-elements-in-every-output-store)
     - [An input on either order of its two dims: taken from the dim names, one warning for the slower order](#an-input-on-either-order-of-its-two-dims-taken-from-the-dim-names-one-warning-for-the-slower-order)
     - [MPI parameters from `process_dict`: each rank keeps its block, the input file holds only what is streamed](#mpi-parameters-from-process_dict-each-rank-keeps-its-block-the-input-file-holds-only-what-is-streamed)
   - [Checks](#checks)
@@ -104,6 +105,7 @@ Terms:
 | Output backends differ on purpose: zarr in serial, NetCDF stream under MPI | built | Jun 2026 | IO |
 | MPI NetCDF output: never filled at creation, float64 or float32 | built; timed with a probe, not in a model run | Nov 2026 | IO |
 | Serial output: a pre-sized zarr store written by region | built | Oct 2026 | IO |
+| Ids of a grid's elements in every output store | built | Dec 2026 | IO |
 | An input on either order of its two dims: taken from the dim names, one warning for the slower order | built; read costs measured for the whole record only | Nov 2026 | IO |
 | MPI parameters from `process_dict`: each rank keeps its block, the input file holds only what is streamed | built; build cost not measured on a large domain | Nov 2026 | IO |
 | PRMS translation: one way, pyPRMS only, outside the core | built | Aug 2026 | Translation and migration |
@@ -1227,6 +1229,64 @@ Terms:
 - **Left unfinished** (moved from memory Nov 12, 2026):
   - `Model.run()` after a restart: `Output` labels rows from
     `time_values[0]` whatever the start index.
+
+### Ids of a grid's elements in every output store
+
+- **Status:** built Dec 1, 2026; serial and MPI.
+- **Why:** a user joins the output to GIS data and to parameter sets
+  by id (`nhm_id`, `nhm_seg`). The stores held positions only, and a
+  cut domain's or a block's positions are not the source's.
+- **Decision:**
+  - `control["discretization_ids"] = {grid: xr.DataArray}`, in the
+    core and with no PRMS name in it. Every output store of the grid
+    writes the array as a coordinate on the grid dim: the serial zarr
+    store, rank 0's zarr store of a serial grid, the MPI NetCDF file.
+  - The dim coordinate stays the positions, in every store.
+    mpixarray splits and streams by it, and a cut's ids are not
+    contiguous. A zarr store whose variables carried no coordinate
+    had none before; it now has the positions.
+  - The checks are in the Model, not in `Output`: under MPI only
+    rank 0 makes the zarr `Output`, and a raise must come from every
+    rank.
+  - The translation fills the key from the parameter file. Nothing
+    in a block build or a cut is specific to ids: each reads its own
+    part of `nhm_id` with the other parameters.
+  - The flow graph's `nnodes` grid follows the same rule (JLM,
+    Dec 2, 2026: the coordinates are to match across every output
+    and grid). Its node ids were the grid's dim coordinate; they are
+    now the variable `node_id` of the grid's parameters and
+    `FlowGraphKit.node_ids`. `insert_flow_graph` always puts them in
+    the key, whatever the caller gave: they are constructed there,
+    and without them in the store a node cannot be named.
+  - Under MPI the ids are put on the opened dataset before the
+    split, and the file's coordinates are named in
+    `create(coords=[...])`. That list also keeps out of the file the
+    coordinates the missing-dims workaround adds (`nmonth`, `ndoy`,
+    `scalar`, `ndeplval`), which were written before.
+- **For users:**
+  - `ds.swap_dims(nhru="nhm_id").sel(nhm_id=...)` selects by id.
+  - A flow graph's store: `ds.sel(nnodes=999)` is now
+    `ds.swap_dims(nnodes="node_id").sel(node_id=999)`. A store
+    written before Dec 2, 2026 has the ids on `nnodes`.
+  - A caller of `splice_flow_graph` who builds the control passes
+    `"discretization_ids": {"nnodes": kit.node_ids}`; without it the
+    store holds positions only.
+  - A parameter file that repeats an id no longer builds; pass
+    `"discretization_ids": {}` to build without ids.
+- **Where:** `Model._set_discretization_ids` and `ModelMPI._build`
+  in `pws_phoenix/model.py`; `Output._create_store` in
+  `pws_phoenix/data_io.py`; `_DIS_ID_NAMES` and `insert_flow_graph`
+  in `pws_phoenix/prms_translate/assemble.py`; `FlowGraphKit` in
+  `pws_phoenix/flow_graph_build.py`; `CLAUDE.md` "Serial
+  path" and "MPI path"; `tests/test_discretization_ids.py`,
+  `tests/test_discretization_ids_mpi.py`,
+  `tests/test_discretization_ids_translation.py`.
+- **Left unfinished:**
+  - `Output` still writes a variable's own dim coordinate when it
+    carries one, and the positions only otherwise. Which inputs
+    carry one today is not checked.
+  - Under MPI each rank holds the distributed grid's ids at full
+    extent (0.9 MB on CONUS).
 
 ### An input on either order of its two dims: taken from the dim names, one warning for the slower order
 
