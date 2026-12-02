@@ -1116,14 +1116,14 @@ def insert_flow_graph(
 
     # -- output names: the channel's variables no longer exist --
     control = dict(kit.control)
-    # the segment grid is gone, and its ids with it. The nnodes grid
-    # already has the node ids as its dim coordinate.
-    if "nsegment" in control.get("discretization_ids", {}):
-        control["discretization_ids"] = {
-            grid: ids
-            for grid, ids in control["discretization_ids"].items()
-            if grid != "nsegment"
-        }
+    # the segment grid is gone, and its ids with it; the graph's node
+    # ids take their place. They are constructed here, so they are
+    # always written, whatever the caller's key held.
+    control["discretization_ids"] = {
+        grid: ids
+        for grid, ids in control.get("discretization_ids", {}).items()
+        if grid != "nsegment"
+    } | {"nnodes": fg.node_ids}
     dropped = list(kit.dropped_output_var_names)
     if "output_var_names" in control:
         available: set[str] = set()

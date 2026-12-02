@@ -37,12 +37,15 @@ becomes one ``(nnodes,)`` array per name in
 ``FlowGraphKit.initial_state``, nan off the supplying nodes' rows,
 ready to put in the graph's process_dict entry.
 
-The ``nnodes`` dimension carries a COORDINATE: ``nhm_seg`` for the
-channel rows, the caller's ``node_id`` for new nodes (pywatershed's
-``node_maker_id``), so an output row is selectable by id
-(``ds.sel(nnodes=999)``). The coordinate rides on the dis parameters
-only -- the process parameters and inputs stay coordinate-free so the
-Model's ``grid_ds[name] = source[name]`` assignments never realign.
+The grid's parameters hold the node ids as the variable ``node_id``:
+``nhm_seg`` for the channel rows, the caller's ``node_id`` for new
+nodes (pywatershed's ``node_maker_id``). Given to the Model as
+``control["discretization_ids"] = {"nnodes": kit.node_ids}``
+(``insert_flow_graph`` does it), every output store of the grid
+writes them as a coordinate beside the positions, so an output row
+is selectable by id
+(``ds.swap_dims(nnodes="node_id").sel(node_id=999)``). The ``nnodes``
+dim itself carries no coordinate, as on every other grid.
 """
 
 from __future__ import annotations
@@ -75,7 +78,7 @@ class NewNode:
             the network).
         flows_to: an ``nhm_seg`` (int: intercept above that segment)
             or another ``NewNode`` (in series, upstream of it).
-        node_id: the value of the ``nnodes`` coordinate for this row
+        node_id: this row's value of the grid's ``node_id`` variable
             (pywatershed's ``node_maker_id``); must not collide with
             an ``nhm_seg`` or another new node's id.
         parameters: this node's row of its type's ``kind="parameter"``
@@ -97,12 +100,15 @@ class NewNode:
 @dataclass
 class FlowGraphKit:
     """What ``splice_flow_graph`` returns: the composed class, the
-    ``nnodes`` grid, the union parameters, the new nodes' initial
-    state, and the bookkeeping to pad hru->segment Map weights and
-    locate rows."""
+    ``nnodes`` grid, its node ids, the union parameters, the new
+    nodes' initial state, and the bookkeeping to pad hru->segment Map
+    weights and locate rows."""
 
     graph_class: type[FlowGraphBase]
     discretization: Discretization
+    # the grid's ``node_id`` variable, for
+    # control["discretization_ids"] = {"nnodes": kit.node_ids}
+    node_ids: xr.DataArray
     parameters: xr.Dataset
     n_seg: int
     n_nodes: int
@@ -311,6 +317,9 @@ def splice_flow_graph(
     dis_vars: dict[str, tuple] = {
         "to_graph_index": ("nnodes", to_graph_index),
         "node_type": ("nnodes", node_type),
+        # nhm_seg for the channel rows, then the new nodes' node_id:
+        # for control["discretization_ids"]["nnodes"]
+        "node_id": ("nnodes", node_id),
     }
     for key, var in dis_seg.data_vars.items():
         name = str(key)
@@ -323,9 +332,10 @@ def splice_flow_graph(
             _pad(var.values, n_new),
             _carried_units(var),
         )
+    dis_parameters = xr.Dataset(dis_vars)
     discretization = Discretization(
         ["nnodes"],
-        parameters=xr.Dataset(dis_vars, coords={"nnodes": node_id}),
+        parameters=dis_parameters,
         topo_order={"node_order": "to_graph_index"},
         topo_one_based=False,
     )
@@ -399,6 +409,7 @@ def splice_flow_graph(
     return FlowGraphKit(
         graph_class=graph_class,
         discretization=discretization,
+        node_ids=dis_parameters["node_id"],
         parameters=xr.Dataset(params),
         n_seg=n_seg,
         n_nodes=n_nodes,

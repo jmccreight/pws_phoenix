@@ -175,11 +175,17 @@ class TestInsertFlowGraph:
             )
             assert (padded[runs["n_seg"] :] == 0.0).all()
             assert "spliced" in mm.derivation
-        # node ids label the grid
+        # the node ids: the grid's, and given to the Model as its ids
+        dis_params = graph.discretizations["nnodes"].parameters
+        assert dis_params is not None
+        node_ids = dis_params["node_id"].values
         np.testing.assert_array_equal(
-            graph.discretizations["nnodes"].parameters["nnodes"].values,
-            [*runs["nhm_seg"], RESERVOIR_ID, 9001, 9002, 9003],
+            node_ids, [*runs["nhm_seg"], RESERVOIR_ID, 9001, 9002, 9003]
         )
+        # by reference, no copy
+        given = graph.control["discretization_ids"]["nnodes"]
+        assert given.name == "node_id"
+        assert np.shares_memory(given.values, node_ids)
 
     def test_unaffected_segments_match_plain_channel(self, runs):
         """Every segment not downstream of the reservoir splice agrees
@@ -220,9 +226,21 @@ class TestInsertFlowGraph:
         assert (outflows[:, i_sf] > 0.0).any()
 
     def test_output_selectable_by_node_id(self, runs):
-        """The nnodes coordinate survives to the zarr store."""
+        """The zarr store holds the node ids as the coordinate
+        node_id, beside the positions on nnodes."""
         ds = runs["graph_ds"]
-        by_id = ds["node_outflows"].sel(nnodes=RESERVOIR_ID).values
+        n_nodes = ds.sizes["nnodes"]
+        np.testing.assert_array_equal(ds["nnodes"].values, np.arange(n_nodes))
+        np.testing.assert_array_equal(
+            ds["node_id"].values,
+            runs["graph"].control["discretization_ids"]["nnodes"].values,
+        )
+        by_id = (
+            ds["node_outflows"]
+            .swap_dims(nnodes="node_id")
+            .sel(node_id=RESERVOIR_ID)
+            .values
+        )
         np.testing.assert_array_equal(
             by_id, ds["node_outflows"].values[:, runs["rows"][RESERVOIR_ID]]
         )
@@ -232,7 +250,7 @@ class TestInsertFlowGraph:
 def test_segment_ids_leave_with_the_segment_grid(runs):
     """control["discretization_ids"]: the plain kit holds the segment
     grid's ids (nhm_seg) and its store writes them; the graph kit has
-    no segment grid, so no ids of it."""
+    no segment grid, so no ids of it, and the node ids instead."""
     plain_ids = runs["plain"].control["discretization_ids"]
     assert plain_ids["nsegment"].name == "nhm_seg"
     np.testing.assert_array_equal(
@@ -242,8 +260,9 @@ def test_segment_ids_leave_with_the_segment_grid(runs):
     graph_ids = runs["graph"].control["discretization_ids"]
     assert "nsegment" not in graph_ids
     assert sorted(graph_ids) == sorted(
-        gg for gg in plain_ids if gg != "nsegment"
+        ["nnodes", *(gg for gg in plain_ids if gg != "nsegment")]
     )
+    assert graph_ids["nnodes"].name == "node_id"
     assert "nhm_seg" not in runs["graph_ds"].variables
 
 

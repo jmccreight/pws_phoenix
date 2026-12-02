@@ -378,9 +378,11 @@ print(f"grids: {sorted(kit_starfit.discretizations)}")
 
 # %% [markdown]
 # The channel slot became `flow_graph`, on a new `nnodes` grid: the
-# 298 segments plus our one reservoir. The grid's coordinate is the
-# NHM segment id for channel nodes and the node id we chose for new
-# ones, so we can select output by either. Let's run it.
+# 298 segments plus our one reservoir. Each node has an id, the NHM
+# segment id for channel nodes and the node id we chose for new ones.
+# The output store holds the ids as the coordinate `node_id`, beside
+# the positions on `nnodes`; `swap_dims` lets us select output by
+# either kind of id. Let's run it.
 
 # %%
 if starfit_store.exists():
@@ -390,10 +392,14 @@ else:
         model.run(S_PER_DAY, np.int32(model.ntime))
     print("done")
 
-starfit_out = xr.open_zarr(starfit_store, consolidated=False).load()
+starfit_out = (
+    xr.open_zarr(starfit_store, consolidated=False)
+    .load()
+    .swap_dims(nnodes="node_id")
+)
 outflow_starfit = (
     starfit_out["node_outflows"]
-    .sel(nnodes=NHM_SEG_BELOW_RESERVOIR)
+    .sel(node_id=NHM_SEG_BELOW_RESERVOIR)
     .rename("STARFIT")
 )
 plot_series(
@@ -411,7 +417,7 @@ plot_series(
 
 # %%
 storage_starfit = (
-    starfit_out["node_storages"].sel(nnodes=RESERVOIR_ID).rename("storage")
+    starfit_out["node_storages"].sel(node_id=RESERVOIR_ID).rename("storage")
 )
 plot_series(
     {"Big Sandy storage": storage_starfit},
@@ -524,6 +530,8 @@ else:
                 "lake_spill",
             ],
             "time_chunk_size": 365,
+            # the node ids, written in the store as `node_id`
+            "discretization_ids": {"nnodes": graph.node_ids},
         },
         discretizations={"nnodes": graph.discretization},
     )
@@ -531,9 +539,13 @@ else:
         model_post.run(S_PER_DAY, np.int32(model_post.ntime))
     print("done")
 
-post_out = xr.open_zarr(post_store, consolidated=False).load()
-outflow_post = post_out["node_outflows"].sel(nnodes=NHM_SEG_BELOW_RESERVOIR)
-storage_post = post_out["node_storages"].sel(nnodes=RESERVOIR_ID)
+post_out = (
+    xr.open_zarr(post_store, consolidated=False)
+    .load()
+    .swap_dims(nnodes="node_id")
+)
+outflow_post = post_out["node_outflows"].sel(node_id=NHM_SEG_BELOW_RESERVOIR)
+storage_post = post_out["node_storages"].sel(node_id=RESERVOIR_ID)
 
 # %% [markdown]
 # Three designs side by side at segment 44426, and the two reservoir
@@ -569,9 +581,9 @@ plot_series(
 # %%
 plot_series(
     {
-        "outflow": post_out["node_outflows"].sel(nnodes=RESERVOIR_ID),
-        "release": post_out["lake_release"].sel(nnodes=RESERVOIR_ID),
-        "spill": post_out["lake_spill"].sel(nnodes=RESERVOIR_ID),
+        "outflow": post_out["node_outflows"].sel(node_id=RESERVOIR_ID),
+        "release": post_out["lake_release"].sel(node_id=RESERVOIR_ID),
+        "spill": post_out["lake_spill"].sel(node_id=RESERVOIR_ID),
     },
     "streamflow (cfs)",
     f"Big Sandy, capacity x{CAP_MULT}",
@@ -702,6 +714,7 @@ if PYWS_NB_OUTPUT_DIR.exists():
                     "lake_spill",
                 ],
                 "time_chunk_size": 365,
+                "discretization_ids": {"nnodes": graph.node_ids},
             },
             discretizations={"nnodes": graph.discretization},
         )

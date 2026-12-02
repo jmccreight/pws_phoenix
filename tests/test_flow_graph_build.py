@@ -66,7 +66,7 @@ class TestSynthetic:
             dis["to_graph_index"].values, TOSEGMENT - 1
         )
         assert (dis["node_type"].values == 0).all()
-        np.testing.assert_array_equal(dis["nnodes"].values, NHM_SEG)
+        np.testing.assert_array_equal(dis["node_id"].values, NHM_SEG)
         assert "node_order" in dis
         assert set(kit.parameters.data_vars) == {"mann_n", "x_coef"}
         assert kit.graph_class.node_type_names == {0: "prms_channel"}
@@ -88,7 +88,7 @@ class TestSynthetic:
             0: "prms_channel",
             1: "pass_through",
         }
-        np.testing.assert_array_equal(dis["nnodes"].values, [*NHM_SEG, 999])
+        np.testing.assert_array_equal(dis["node_id"].values, [*NHM_SEG, 999])
         assert kit.new_node_rows == [5]
         # padding: floats nan, ints 0; topology vars rebuilt, not padded
         assert np.isnan(dis["seg_length"].values[5])
@@ -122,7 +122,7 @@ class TestSynthetic:
         assert dis is not None
         np.testing.assert_array_equal(dis["to_graph_index"].values, expected)
         np.testing.assert_array_equal(
-            dis["nnodes"].values[N_SEG:], [nn.node_id for nn in nodes]
+            dis["node_id"].values[N_SEG:], [nn.node_id for nn in nodes]
         )
         # the STARFIT row carries its parameters, every other row nan
         row = N_SEG + nodes.index(sf)
@@ -321,5 +321,7 @@ def test_pin_big_sandy_chain_ucb(pyws_domain):
     expected_type[n_seg] = code("starfit")
     expected_type[n_seg + 1 :] = code("pass_through")
     np.testing.assert_array_equal(dis["node_type"].values, expected_type)
-    assert int(dis["nnodes"].sel(nnodes=999)) == 999
+    assert dis["node_id"].values[n_seg] == 999
+    # the dim itself carries no coordinate
+    assert "nnodes" not in dis.coords
     assert dis["segment_type"].values[n_seg:].tolist() == [0, 0, 0, 0]
