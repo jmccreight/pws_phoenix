@@ -72,6 +72,12 @@ def _assert_same_variables(found: xr.Dataset, expected: xr.Dataset):
         xr.testing.assert_identical(found[name], expected[name])
 
 
+def _without_ids(control: dict) -> dict:
+    """A kit's control without the ids the translation adds
+    (tests/test_discretization_ids_translation.py tests those)."""
+    return {kk: vv for kk, vv in control.items() if kk != "discretization_ids"}
+
+
 def test_kit_equals_control_kit(translation_yaml):
     domain_dir = translation_yaml.parent
     # the translated domain holds a preprocessed file, so its derived
@@ -95,9 +101,10 @@ def test_kit_equals_control_kit(translation_yaml):
     assert kit.config.cbh_paths == expected.config.cbh_paths
     assert kit.config.output_var_names == expected.config.output_var_names
 
-    # -- control: the window of the control file, nothing else --
-    assert expected.control == {}
-    assert kit.control == {"start_time": START, "end_time": END}
+    # -- control: the window of the control file and the ids,
+    #    nothing else --
+    assert _without_ids(expected.control) == {}
+    assert _without_ids(kit.control) == {"start_time": START, "end_time": END}
 
     # -- process_dict --
     assert list(kit.process_dict) == list(expected.process_dict)
@@ -247,7 +254,10 @@ def test_moved_domain_and_callers_window(moved_yaml):
     kit = assemble_from_translation(
         moved_yaml, control={"start_time": start, "end_time": end}
     )
-    assert kit.control == {"start_time": start, "end_time": end}
+    assert _without_ids(kit.control) == {
+        "start_time": start,
+        "end_time": end,
+    }
     assert kit.process_dict["prms_atmosphere"]["prcp"] == (
         moved_yaml.parent / "cbh.nc"
     )

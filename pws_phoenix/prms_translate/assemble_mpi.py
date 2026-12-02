@@ -179,6 +179,13 @@ def _mpi_model_from_kit(
         # a new entry: the kit's is not edited
         process_dict[slot] = process_dict[slot] | {"class": cls}
 
+    # the kit's ids (from the parameter file) unless the caller gave
+    # the key
+    if "discretization_ids" in kit.control:
+        control.setdefault(
+            "discretization_ids", kit.control["discretization_ids"]
+        )
+
     # The control file's output request, per destination (the mirror of
     # the serial gate "injected only when a store was supplied"): a
     # name is kept when the caller gave the store of its grid. With

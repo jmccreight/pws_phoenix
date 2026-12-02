@@ -229,6 +229,24 @@ class TestInsertFlowGraph:
 
 
 @ucb_skipif
+def test_segment_ids_leave_with_the_segment_grid(runs):
+    """control["discretization_ids"]: the plain kit holds the segment
+    grid's ids (nhm_seg) and its store writes them; the graph kit has
+    no segment grid, so no ids of it."""
+    plain_ids = runs["plain"].control["discretization_ids"]
+    assert plain_ids["nsegment"].name == "nhm_seg"
+    np.testing.assert_array_equal(
+        runs["plain_ds"]["nhm_seg"].values, plain_ids["nsegment"].values
+    )
+    assert "nhm_seg" in runs["plain_ds"]["seg_outflow"].coords
+    graph_ids = runs["graph"].control["discretization_ids"]
+    assert "nsegment" not in graph_ids
+    assert sorted(graph_ids) == sorted(
+        gg for gg in plain_ids if gg != "nsegment"
+    )
+    assert "nhm_seg" not in runs["graph_ds"].variables
+
+
 def test_output_names_refiltered(tmp_path, preprocessed_for):
     """The PRMS request is re-filtered to the GRAPH's variables (the
     channel node declares seg_inflow/seg_outflow as its rows' state,

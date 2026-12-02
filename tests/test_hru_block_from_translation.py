@@ -121,6 +121,12 @@ def _memory_size(array: np.ndarray) -> int:
     return owner.size
 
 
+def _without_ids(control: dict) -> dict:
+    """A kit's control without the ids the translation adds
+    (tests/test_discretization_ids_translation.py tests those)."""
+    return {kk: vv for kk, vv in control.items() if kk != "discretization_ids"}
+
+
 @pytest.mark.parametrize("transposed", FILES.values(), ids=FILES.keys())
 def test_blocks_equal_whole(translation_yaml, whole_run, transposed):
     """Each block run alone gives its columns of the whole run,
@@ -160,7 +166,7 @@ def test_block_holds_only_its_hrus(translation_yaml, file_name):
         hru_block=BLOCK,
         transposed=transposed,
     )
-    assert kit.control == CONTROL
+    assert _without_ids(kit.control) == CONTROL
     assert sorted(kit.process_dict) == sorted(HRU_SLOTS)
     assert list(kit.discretizations) == ["nhru"]
     assert kit.maps == {}

@@ -365,6 +365,11 @@ def _translation_preprocessed_path(
     return yaml_path.parent / name
 
 
+# grid -> the parameter that holds its elements' ids
+# (control["discretization_ids"])
+_DIS_ID_NAMES = {"nhru": "nhm_id", "nsegment": "nhm_seg"}
+
+
 def _assemble(
     cfg: PrmsRunConfig,
     params: xr.Dataset,
@@ -568,6 +573,18 @@ def _assemble(
     # -- see PrmsRunConfig.output_var_names). Injected only when the
     # caller supplied a store and no explicit name list of their own.
     kit_control = dict(control or {})
+    # The ids of each built grid, from the parameter file: every
+    # output store of the grid writes them as a coordinate
+    # (control["discretization_ids"]). By reference, no copy. The
+    # caller's own key is used as given ({} = none).
+    if "discretization_ids" not in kit_control:
+        ids = {
+            grid: params[name]
+            for grid, name in _DIS_ID_NAMES.items()
+            if grid in grids and name in params
+        }
+        if ids:
+            kit_control["discretization_ids"] = ids
     dropped: list[str] = []
     if (
         cfg.output_var_names
@@ -1099,6 +1116,14 @@ def insert_flow_graph(
 
     # -- output names: the channel's variables no longer exist --
     control = dict(kit.control)
+    # the segment grid is gone, and its ids with it. The nnodes grid
+    # already has the node ids as its dim coordinate.
+    if "nsegment" in control.get("discretization_ids", {}):
+        control["discretization_ids"] = {
+            grid: ids
+            for grid, ids in control["discretization_ids"].items()
+            if grid != "nsegment"
+        }
     dropped = list(kit.dropped_output_var_names)
     if "output_var_names" in control:
         available: set[str] = set()
