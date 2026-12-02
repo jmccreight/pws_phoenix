@@ -118,6 +118,24 @@
     `17_tests_restart.md`).
   - Result: 11 still present as written (lines moved in 20.2, 20.5,
     20.7, 20.12), 2 with a part changed (20.1, 20.6), none fixed.
+- Confirmation run 2026-12-01 (step 0b of `FIX_PLAN.md`,
+  `confirm_20_tests_ports_b.py`, env pwpx2): the dated line at the
+  end of each finding gives the result. A change is an attribute of
+  a test module or of a class replaced in the probe's process (no
+  file is edited), and the test files are run by pytest in that
+  process. Two runs build Models that no test builds (20.1). The
+  rest are facts read from the parameter and answer files. Confirmed:
+  20.7, 20.9, the counts of 20.4, and from the data 20.2 and the
+  precondition of 20.8. Answered: the run 20.1 asks for
+  (PRMSRunoffAg alone, and the live pair with PRMSSoilzoneAgObsET,
+  agree with the analysis answers before, on and after the change
+  day, and both budgets close); the mask of 20.3 hides no difference;
+  the 17 variables 20.4 lists agree in the chain; the five variables
+  of 20.10 agree on 730 days and not on the change day; the "not
+  read" of 20.2, 20.12 and 10.7. No finding is refuted. Not probed:
+  20.5 and 20.11 (the MPI script); 20.6 and 20.13 (reading).
+  - Every run of the script loads each grid file and closes it, as
+    in slice 19 (2.10). The script ran once, with no stop.
 
 Every process of the slice is compared with pywatershed's answers at
 every step and on every HRU, at or tighter than pywatershed's own
@@ -189,6 +207,33 @@ guards (20.12) and the text (20.13).
     restarted by supplied state with an uninterrupted run, not with
     the analysis answers (17.9). `docs/MAINTENANCE.md:122-146` says
     the 124 HRUs that change on 2001-01-01 are dry.
+- 2026-12-01, by the confirmation run of step 0b
+  (`confirm_20_tests_ports_b.py`, env pwpx2): the run the finding
+  asks for was made, and the one the note of slice 10 asks for. Both
+  agree with the analysis answers. That no test makes either run
+  stands.
+  - PRMSRunoffAg alone, the one process of a Model, on the disk
+    inputs of `output_analysis/` with the dynamic `ag_frac`
+    (`_dynamic_ag_frac` of `tests/test_prms_soilzone_ag_obs_et.py`):
+    `ag_frac` changes on step 366 (2001-01-01), on 124 of 612 HRUs.
+    `budget = "error"` raises nothing. `PRMSRunoffAg_mass_residual`
+    is at most 1.11e-15 over the record and 7.89e-17 on the change
+    day. All 24 answer variables are within the tolerances of
+    `tests/test_prms_runoff_ag.py` before the change, on the change
+    day and after it, and on the 124 changed HRUs after it. The
+    three statics equal the first day's answers bit for bit.
+  - The live pair PRMSRunoffAg -> PRMSSoilzoneAgObsET with the same
+    `ag_frac` and `aet_observed` (a Model no test builds):
+    `budget = "error"` raises nothing; the residuals are at most
+    1.11e-15 (runoff) and 1.75e-14 (soil zone). Runoff's 24 answer
+    variables and the soil zone's 54 (9 of them on the HRU-days that
+    are not ag, the mask of the ObsET test) are within the tests'
+    tolerances before, on and after the change day.
+  - 8.5 predicted that the budget raises on 2001-01-01. It does not
+    at 055b38c: 8.5 and 10.1, fixed by aaa8862 by reading, are now
+    also shown by a run. `docs/MAINTENANCE.md:122-146` says the 124
+    HRUs are dry on that day; the probe did not check that, so the
+    runs do not show a change day on a wet HRU.
 
 ### 20.2 On both regression domains the closed depressions, the preferential-flow reservoir and dunnian flow are zero, so their variables are compared zero against zero, and the soil zone's in-place edit of `sroff` reaches no answer
 
@@ -283,6 +328,42 @@ guards (20.12) and the text (20.13).
       `:2079` are run by no test at all.
     - Interflow: `prms_soilzone.py:179-180` (no linear coefficient
       and no inflow), `:205`, `:208`, `:211`; `:297-298`.
+- 2026-12-01, by the confirmation run of step 0b
+  (`confirm_20_tests_ports_b.py`, env pwpx2): confirmed from the
+  data, and "whether any other domain ... was not read" is answered.
+  - The four answer directories the slice reads (drb_2yr `output`
+    and `output_no_dprst`, fgr_ag_2yr `output_spinup` and
+    `output_analysis`): `dunnian_flow`, the four closed-depression
+    variables and seven `pref_flow*` variables (`pref_flow`,
+    `pref_flow_in`, `pref_flow_infil`, `pref_flow_stor`,
+    `pref_flow_stor_change`, `pref_flow_stor_prev`, `pref_flow_max`)
+    are zero on every HRU and day. `output_no_dprst` has no
+    closed-depression files. `pref_flow_thrsh` was not read. The
+    same holds in every other answer directory of drb_2yr, hru_1 and
+    ucb_2yr.
+  - The parameters of every domain in `test_data/`:
+
+    | domain | HRUs | `sat_threshold` min | HRUs with `dprst_frac_open < 1` | HRUs with `pref_flow_den > 0` | HRUs with `pref_flow_infil_frac != 0` | HRUs with `hru_type != 1` |
+    | --- | --- | --- | --- | --- | --- | --- |
+    | drb_2yr | 765 | 999 | 0 | 0 | 0 | 0 |
+    | fgr_ag_2yr | 612 | 999 | 0 | 0 | 0 | 0 |
+    | hru_1 | 1 | 999 | 0 | 0 | 0 | 0 |
+    | sagehen_5yr | 128 | 3.3448 | no such parameter | 128 | 128 | 0 |
+    | ucb_2yr | 3851 | 999 | 0 | 0 | 0 | 0 |
+
+  - So no domain has a closed depression, and none has an HRU that
+    is not LAND. sagehen_5yr alone has dunnian flow and a
+    preferential reservoir: `pref_flow_den` and
+    `pref_flow_infil_frac` are 0.1 on all 128 HRUs, and in
+    `sagehen_5yr/output_no_cascades/` `dunnian_flow` is not zero on
+    7 of 233,728 HRU-days (largest 0.2138) and `pref_flow` on
+    232,320. No file under `tests/` names `sagehen` (text search):
+    answers for the reservoir and for dunnian flow exist, and no
+    test reads them.
+  - `hru_percent_imperv + dprst_frac >= 1` on no HRU of the four
+    domains that have depressions (largest 0.7973, drb_2yr): no HRU
+    without pervious area by those two parameters (8.6, 9.4). With
+    `ag_frac` taken off as well (the Ag classes) it was not computed.
 
 ### 20.3 The Ag soil-zone tests compare 11 soil-zone variables on non-ag HRUs only; pywatershed's file comparison of the same variables has no mask
 
@@ -333,6 +414,23 @@ guards (20.12) and the text (20.13).
   `:269-276`, `tests/test_prms_runoff_soilzone_ag.py:119-131`,
   `:259-261`, `tests/test_prms_soilzone_ag_mpi.py:52-65` (the four
   files are unchanged).
+- 2026-12-01, by the confirmation run of step 0b
+  (`confirm_20_tests_ports_b.py`, env pwpx2): "whether the mask
+  hides any difference on other days" is answered: it hides none.
+  That the three serial files leave these HRU-days out is as
+  written.
+  - `tests/test_prms_soilzone_ag.py` with `NOT_AG_ONLY_NAMES = ()`:
+    4 passed. Compared by the probe on the 129,387 ag HRU-days alone
+    (177 HRUs, 731 days), all 11 masked variables are within the
+    test's tolerances.
+  - `tests/test_prms_soilzone_ag_obs_et.py`, the same change: 4
+    passed. On the 129,752 ag HRU-days alone (185 HRUs are ag on
+    some day) all 9 masked variables are within the test's
+    tolerances.
+  - The chain with all 55 soil-zone variables (20.4) and the mask
+    empty: 2 passed; all 11 within.
+  - So the three files pass without the mask, which is pywatershed's
+    file comparison. The MPI file was not run.
 
 ### 20.4 The live Ag chain compares 38 of the soil zone's 55 answer variables; the two back-edge copies into runoff are not among them
 
@@ -370,6 +468,17 @@ guards (20.12) and the text (20.13).
   `tests/test_prms_runoff_soilzone_ag.py:7-9`, `:14-16`, `:79-131`
   (the file is unchanged). The counts (38 of 55) were not made
   again.
+- 2026-12-01, by the confirmation run of step 0b
+  (`confirm_20_tests_ports_b.py`, env pwpx2): the counts are
+  confirmed (38 of 55; the 17 left out and the four mask names never
+  compared are as listed). The chain was run with
+  `SOILZONE_ANSWER_NAMES` replaced by the 55 names of
+  `tests/test_prms_soilzone_ag.py` and `PER_VAR_TOL` by the two
+  files' entries together: 2 passed, with the mask as it is and with
+  it empty. So the 17 agree with the spinup answers in the live
+  chain, `soil_lower_prev` and `soil_rechr_prev` on every HRU and
+  day among them. The runoff side (the statics, a residual check)
+  was not probed.
 
 ### 20.5 Under MPI one variable is compared at every step, the rest at the last step; the geometry each rank derives in `initialize()` is compared by no MPI test, and four classes of the slice have no MPI test
 
@@ -424,6 +533,10 @@ guards (20.12) and the text (20.13).
   `tests/test_prms_soilzone_mpi.py:10`, 2d58f37). A text search of
   `tests/*_mpi.py` for `NoDprst` and `PRMSSoilzoneAgObsET` still
   finds `tests/test_prms_translate_ag_mpi.py` alone.
+- 2026-12-01: not run; it needs MPI (the MPI script of step 0b). From
+  the data of 20.2: `pref_flow_den` is zero on every HRU of
+  fgr_ag_2yr and drb_2yr, so `_pref_flow_flag` is False on every
+  rank.
 
 ### 20.6 Restart variables with no answer file are compared nowhere; the NoDprst groundwater runs supply `gwres_stor`
 
@@ -474,6 +587,8 @@ guards (20.12) and the text (20.13).
   the soil zone's restart variable is `ag_frac_prev` (`:430-436`),
   with no answer file; it is read only by the supplied-state tests
   of `tests/test_restart_processes_ag.py` (17.10).
+- 2026-12-01: not probed (reading). The NoDprst item was run under
+  19.7 (`confirm_19_tests_ports_a.py`).
 
 ### 20.7 `test_iteration_ran` asserts two things that always hold
 
@@ -508,6 +623,18 @@ guards (20.12) and the text (20.13).
   `pws_phoenix/hydrology/prms_soilzone_ag.py:2204-2243` (was
   `:2136-2175`; `soil_iter = 1` at `:2205`, `soil_iter -= 1` at
   `:2243`).
+- 2026-12-01, by the confirmation run of step 0b
+  (`confirm_20_tests_ports_b.py`, env pwpx2): confirmed.
+  - In the probe's process `PRMSSoilzoneAgObsET._adjust_irrigation`
+    was replaced by a function that sets the deficit to zero and
+    asks for no second pass. The largest `iter_count` over the 731
+    steps is then 1, and `test_iteration_ran` passes.
+  - `test_all_variables_all_timesteps` does not pass in that run, so
+    the file as a whole does catch it, through the answers.
+  - The file as it is (4 passed), with `iter_count` read after every
+    step: a second pass (`iter_count >= 2`) on 231 of 731 days; the
+    largest `iter_count` is 28; on the last day it is 1. The test's
+    `max() >= 1` is read on a day with no second pass.
 
 ### 20.8 The two dunnian tests check the model's last step, not the data at every step
 
@@ -534,6 +661,13 @@ guards (20.12) and the text (20.13).
 - At 055b38c: still present at `tests/test_prms_soilzone.py:207-211`
   (the one changed line of that file is `:88`, with no shift) and
   `tests/test_prms_runoff_soilzone_ag.py:270-274` (unchanged).
+- 2026-12-01, by the confirmation run of step 0b
+  (`confirm_20_tests_ports_b.py`, env pwpx2): the precondition holds
+  in the data. The `dunnian_flow` answers are zero on every HRU and
+  day in `drb_2yr/output`, `drb_2yr/output_no_dprst` and both
+  fgr_ag_2yr directories, and `sat_threshold` is 999 on every HRU of
+  both domains (20.2). That the two tests read the last step of the
+  model stands (reading).
 
 ### 20.9 Two of the three parametrizations of `test_static_init_quantities` assert nothing
 
@@ -555,6 +689,12 @@ guards (20.12) and the text (20.13).
 - At 055b38c: still present at
   `tests/test_prms_no_dprst_parity.py:75`, `:145`, `:231-242` (the
   file is unchanged).
+- 2026-12-01, by the confirmation run of step 0b
+  (`confirm_20_tests_ports_b.py`, env pwpx2): confirmed. With
+  `np.testing.assert_allclose` replaced by a function that raises
+  when it is called, `test_static_init_quantities[runoff]` and
+  `[groundwater]` pass and `[soilzone]` does not: the two never call
+  it.
 
 ### 20.10 The ObsET test leaves out five change variables on all 731 days; the change date is one day
 
@@ -581,6 +721,24 @@ guards (20.12) and the text (20.13).
   storages on a change date (from `ag_frac_prev`); whether the five
   change variables now agree with the answers on 2001-01-01 was not
   run.
+- 2026-12-01, by the confirmation run of step 0b
+  (`confirm_20_tests_ports_b.py`, env pwpx2): "whether the five
+  change variables now agree with the answers on 2001-01-01" is
+  answered: they do not, and on the other 730 days they do.
+  - The ObsET test with the five added to `ANSWER_NAMES`:
+    `test_all_variables_all_timesteps` does not pass; the other
+    three tests do.
+  - On the 730 days that are not the change day, all five are within
+    the test's tolerances on every HRU.
+  - On the change day (step 366), against the analysis answers:
+
+    | variable | HRUs outside the tolerance | largest difference |
+    | --- | --- | --- |
+    | `ag_soil_moist_change` | 82 | 5.46 |
+    | `ag_soil_rechr_change` | 82 | 4.64 |
+    | `slow_stor_change` | 41 | 0.259 |
+    | `soil_lower_change` | 87 | 0.209 |
+    | `soil_rechr_change` | 98 | 0.428 |
 
 ### 20.11 In the four MPI files a raise on rank 0 while it writes the input file leaves ranks 1-3 in `comm.Barrier()`
 
@@ -606,6 +764,8 @@ guards (20.12) and the text (20.13).
   `tests/test_prms_soilzone_mpi.py:99-121`,
   `tests/test_prms_soilzone_ag_mpi.py:109-135` (no line of the four
   files moved).
+- 2026-12-01: not run; it needs MPI (the MPI script of step 0b, with
+  19.9; a hang, so under a time limit).
 
 ### 20.12 Guards and branches with no test
 
@@ -690,6 +850,24 @@ guards (20.12) and the text (20.13).
     `prms_soilzone_ag.py:1179-1198` (decrease, increase, to zero) IS
     run by a model test. Not run by one: `:1211-1212` (the pervious
     area going to zero).
+- 2026-12-01, by the confirmation run of step 0b
+  (`confirm_20_tests_ports_b.py`, env pwpx2): three items are
+  answered from the run and the data; the guards stand on the
+  coverage comparison above.
+  - The iteration limit: `max_soilzone_ag_iter` is 100. Over the
+    ObsET run the largest `iter_count` is 28 and no day reaches the
+    limit. End statuses over the 447,372 HRU-days: -1 (not ag)
+    317,620; 0 (converged) 28,986; 3 (no transpiration) 100,766; 1,
+    2 and -9 never. This agrees with the coverage lines.
+  - 10.7, "not read": `aet_observed` is -1.0 on none of the 129,752
+    ag HRU-days, and no other negative value and no nan is there. It
+    is -1.0 on 263,159 of the 317,620 HRU-days that are not ag. No
+    data in the slice have the case.
+  - An HRU that is not LAND: `hru_type` is 1 on every HRU of every
+    domain in `test_data/` (the table of 20.2), fgr_ag_2yr included
+    (8.7, 9.3, 10.6).
+  - `hru_frac_perv == 0`: the last item of the 2026-12-01 line of
+    20.2.
 
 ### 20.13 Comments and docstrings that do not match the code, conventions, side effects
 
@@ -740,6 +918,7 @@ guards (20.12) and the text (20.13).
   `init_state` (`pws_phoenix/hydrology/prms_groundwater.py:188`).
   Item 3: the mpixarray fix is upstream, so "mpixarray limit" is
   now wrong (19.11 item 6).
+- 2026-12-01: not probed (reading).
 
 ## Code findings of slices 7-10: why did no test catch this?
 
@@ -782,6 +961,19 @@ only what the slice adds.
 - 10.5: no MPI test of ObsET in the slice (20.5).
 - 10.7: whether `aet_observed.nc` holds -1.0 on an ag HRU was not
   read.
+- 2026-12-01, by the confirmation run of step 0b
+  (`confirm_20_tests_ports_b.py`), what the items above left open:
+  - 8.5, 10.1: PRMSRunoffAg alone and the live pair with
+    PRMSSoilzoneAgObsET were run with the dynamic `ag_frac` and
+    `budget = "error"`; nothing raises and the answers agree across
+    the change day (the 2026-12-01 line of 20.1).
+  - 8.6, 9.4: `hru_percent_imperv + dprst_frac >= 1` on no HRU of
+    any domain (20.2).
+  - 8.7, 9.3 path 2, 10.6: `hru_type` is 1 on every HRU of
+    fgr_ag_2yr and of every other domain (20.2).
+  - 9.3 path 1: no domain has a swale, and `pref_flow_infil_frac`
+    is zero on every HRU of drb_2yr (20.2).
+  - 10.7: it holds -1.0 on no ag HRU-day (20.12).
 
 ## Questions handed to this slice
 
@@ -825,7 +1017,10 @@ only what the slice adds.
   `np.testing.assert_allclose` of the slice (`equal_nan` True by
   default) and every `assert_array_equal` of
   `tests/test_prms_no_dprst.py` (20.13 item 8). The residual checks
-  use `<`, which fails on nan.
+  use `<`, which fails on nan. 2026-12-01
+  (`confirm_20_tests_ports_b.py`): the 583 float answer files of the
+  four directories the slice reads hold no nan and no infinity, so
+  no comparison with an answer passes on nan today.
 - A comparison of only some output variables, time steps or
   elements: 20.3, 20.4, 20.5, 20.6, 20.10.
 - A serial test with no MPI counterpart where the MPI code differs:

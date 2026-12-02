@@ -771,14 +771,48 @@ the result is a dated line under each finding):
   (MPI); 19.10 and the canopy edit of 19.5 (coverage); 19.11
   (reading). Left for the fix phase: a supplied pack on day 1 of the
   snow A/B test (19.4).
+- Slice 20 (`confirm_20_tests_ports_b.py`, 2026-12-01): 20.7, 20.9
+  and the counts of 20.4 confirmed, and from the data 20.2 and the
+  precondition of 20.8; none refuted. A change is an attribute of a
+  test module or of a class replaced in the probe's process, with
+  the test files run by pytest in that process. `test_iteration_ran`
+  passes when no day has a second pass (the largest `iter_count` is
+  then 1); the every-step comparison does not pass in that run
+  (20.7). Two of the three cases of `test_static_init_quantities`
+  never call `np.testing.assert_allclose` (20.9). Answered by runs
+  no test makes: PRMSRunoffAg alone, and the live pair with
+  PRMSSoilzoneAgObsET, on `output_analysis/` with the dynamic
+  `ag_frac` and `budget = "error"`: nothing raises (residuals at
+  most 1.11e-15 and 1.75e-14) and every answer variable is within
+  the tests' tolerances before, on and after the change day
+  2001-01-01, so 8.5 and 10.1, fixed by aaa8862 by reading, are now
+  shown by a run (20.1). The mask hides no difference: the two Ag
+  soil-zone files and the chain pass with `NOT_AG_ONLY_NAMES` empty,
+  and the masked variables are within tolerance on the ag HRU-days
+  alone (20.3). The chain passes with all 55 soil-zone variables
+  (20.4). The five change variables agree on 730 days and on the
+  change day differ on 41 to 98 HRUs (20.10). Answered from data: no
+  domain in `test_data/` has a closed depression or an HRU that is
+  not LAND; sagehen_5yr alone has `sat_threshold < 999` and
+  `pref_flow_den > 0` (all 128 HRUs), its answers hold dunnian flow
+  and preferential flow, and no test names it (20.2); `iter_count`
+  reaches 28 of a limit of 100, and the end statuses 1, 2 and -9
+  never occur (20.12); `aet_observed` is -1.0 on no ag HRU-day
+  (10.7); the 583 answer files the slice's four directories hold
+  have no nan. Under 2.10: the grid files are loaded as in slice 19;
+  the script ran once with no stop. Not probed: 20.5, 20.11 (MPI);
+  20.6, 20.13 (reading). Left for the fix phase: a soil-zone
+  comparison on sagehen_5yr (20.2); the change day on an HRU that is
+  not dry (20.1).
 - Still to write: ONE script for the cases that need MPI, run under
   `mpirun` in env pwpx_mpi2 with a time limit (2.5, 3.7 and 3.8 are
   hangs): 1.7, 2.5, 2.12, 3.6, 3.7, 3.9, 3.10, 3.13, 3.14, 3.19,
   3.20, 4.4, 5.6, 7.6, 10.5, 13.10, 14.9, 15.13, 16.7, 17.5, 17.7,
   18.6 (a first FlowGraph under `ModelMPI`: a new test, not a probe),
-  19.3, 19.9 and the MPI halves of 3.1, 3.8, 3.11, 3.17, 14.12, 16.4,
-  16.5, 17.6, 17.8, 19.5, 19.6 (17.5 and 19.9 are hangs too); later
-  slices add to this list.
+  19.3, 19.9, 20.5, 20.11 and the MPI halves of 3.1, 3.8, 3.11, 3.17,
+  14.12, 16.4, 16.5, 17.6, 17.8, 19.5, 19.6 (17.5, 19.9 and 20.11
+  are hangs too; 20.11 is 19.9 in four more files); later slices add
+  to this list.
 - For a later "review transparency" pass (JLM, 2026-11-28; not this
   session, it edits `tests/`): results that the code relies on and
   that no fix will change become reference-behavior tests, in the
