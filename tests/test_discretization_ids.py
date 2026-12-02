@@ -213,6 +213,31 @@ def test_store_without_ids_holds_no_id_variable(
         assert "coordinates" not in group[name].attrs
 
 
+def test_dim_coordinate_is_the_positions_whatever_the_inputs_carry(
+    dimensions, make_toy_input, tmp_path
+):
+    """Inputs that carry labels on the grid dim: the store's dim
+    coordinate is the positions all the same. Labels reach a store
+    only as control["discretization_ids"]."""
+    toy_ds = make_toy_input(dimensions)
+    n_grid = toy_ds.sizes[GRID]
+    labels = 500 + 3 * np.arange(n_grid)
+    toy_ds = toy_ds.assign_coords({GRID: labels})
+    assert toy_ds["forcing_up"].coords[GRID].values[0] == 500
+    ds_out = _run_with_output(
+        toy_ds,
+        {
+            "discretization_ids": {
+                GRID: xr.DataArray(labels, dims=[GRID], name="label")
+            }
+        },
+        tmp_path / "out.zarr",
+        dimensions["n_time"],
+    )
+    np.testing.assert_array_equal(ds_out[GRID].values, np.arange(n_grid))
+    np.testing.assert_array_equal(ds_out["label"].values, labels)
+
+
 def _two_grid_model(toy, weights, control) -> Model:
     process_dict = {
         "upper": {

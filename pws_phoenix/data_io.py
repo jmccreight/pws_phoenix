@@ -337,9 +337,9 @@ class Output:
     """Buffered, time-chunked serial writer to a single zarr store.
 
     The store is created ONCE at initialize_variable_tracking: xarray writes
-    the coordinates (the full `time` axis, the spatial dim-coordinates: a
-    variable's own, else the positions 0 to n-1; the grids' ids when
-    given) and each variable is then declared with zarr at its full
+    the coordinates (the full `time` axis, the spatial dim-coordinates:
+    always the positions 0 to n-1; the grids' ids when given) and each
+    variable is then declared with zarr at its full
     (n_time, space) shape, time-chunked by time_chunk_size. Declaring is
     free -- a zarr chunk exists on disk only once written -- so peak
     memory = the
@@ -444,15 +444,15 @@ class Output:
         coords: dict = {"time": self.time_values}
         for var_ref in self.variable_refs.values():
             spatial_dim = str(var_ref.dims[0])
-            # The spatial dim-coordinate: the variable's own if it
-            # carries one, else the positions 0 to n-1 (what the MPI
-            # NetCDF file has). Written here and not kept.
+            # The spatial dim-coordinate: ALWAYS the positions 0 to
+            # n-1, whatever the variable carries (what the MPI NetCDF
+            # file has; labels reach a store only as the grid's ids).
+            # Written here and not kept.
             if spatial_dim not in coords:
-                if spatial_dim in var_ref.coords:
-                    positions = var_ref.coords[spatial_dim].values
-                else:
-                    positions = np.arange(var_ref.shape[0])
-                coords[spatial_dim] = (spatial_dim, positions)
+                coords[spatial_dim] = (
+                    spatial_dim,
+                    np.arange(var_ref.shape[0]),
+                )
             # the grid's ids, a coordinate on its dim beside it
             ids = self._discretization_ids.get(spatial_dim)
             if ids is not None and ids.name not in coords:

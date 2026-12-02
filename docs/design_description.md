@@ -1241,10 +1241,14 @@ Terms:
     core and with no PRMS name in it. Every output store of the grid
     writes the array as a coordinate on the grid dim: the serial zarr
     store, rank 0's zarr store of a serial grid, the MPI NetCDF file.
-  - The dim coordinate stays the positions, in every store.
-    mpixarray splits and streams by it, and a cut's ids are not
-    contiguous. A zarr store whose variables carried no coordinate
-    had none before; it now has the positions.
+  - The dim coordinate is the positions 0 to n-1, in every store
+    and on every grid (JLM, Dec 2, 2026). Under MPI it cannot be
+    left out: mpixarray gives every dim of a buffer a coordinate and
+    writes every coordinate of a variable, and a cut's ids are not
+    contiguous. The zarr `Output` writes the same, whatever its
+    variables carry: before, it wrote a variable's own dim
+    coordinate, and none when the variable had none. Labels reach a
+    store only through the key.
   - The checks are in the Model, not in `Output`: under MPI only
     rank 0 makes the zarr `Output`, and a raise must come from every
     rank.
@@ -1282,9 +1286,9 @@ Terms:
   `tests/test_discretization_ids_mpi.py`,
   `tests/test_discretization_ids_translation.py`.
 - **Left unfinished:**
-  - `Output` still writes a variable's own dim coordinate when it
-    carries one, and the positions only otherwise. Which inputs
-    carry one today is not checked.
+  - The MPI NetCDF file's dim coordinate is the input file's, which
+    our writers fill with the positions; the model does not check
+    that a hand-made input file holds them.
   - Under MPI each rank holds the distributed grid's ids at full
     extent (0.9 MB on CONUS).
 
