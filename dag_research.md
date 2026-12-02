@@ -510,7 +510,7 @@ divided channel is used only when the caller names its class.
 | `tests/test_prms_channel_blocks.py` (new, serial)   | the cut, the kernel, the order of the adds, the build's raises                                                    |
 | `tests/test_prms_channel_divided_mpi.py` (new, MPI) | the class under `ModelMPI` against `PRMSChannel` on rank 0                                                        |
 | `tests/test_benchmark_coverage.py`                  | `PRMSChannelMPI` listed as not benchmarked                                                                        |
-| `experiments/conus_mpi/conus_mpi_output_run.py`                   | `--channel-divided`, `--same-store A B`                                                                           |
+| `experiments/conus_mpi/conus_mpi_output_run.py`     | `--channel-divided`, `--same-store A B`                                                                           |
 
 How it is asked for:
 
@@ -824,16 +824,16 @@ variables, set side by side 30 times, each copy times its own factor:
 58,260 segments, 366 days, 512 MB. One core on Hovenweep, as a rank
 has, the second of two repeats:
 
-| the zarr array                                   | ms per step | store, MB |
-| ------------------------------------------------ | ----------- | --------- |
-| as `Output` created it (zstd, 365 days by all segments) | 10.5 | 445       |
-| blosc lz4 on shuffled bytes                      | 4.7         | 462       |
-| blosc zstd on shuffled bytes                     | 16.0        | 430       |
-| no compressor                                    | 4.9         | 1021      |
-| no compressor, stored as float32                 | 2.8         | 510       |
-| zstd, stored as float32                          | 5.6         | 221       |
-| zstd, 16 chunks along `nsegment`                 | 11.1        | 444       |
-| zstd, a chunk of 30 days                         | 9.0         | 445       |
+| the zarr array                                          | ms per step | store, MB |
+| ------------------------------------------------------- | ----------- | --------- |
+| as `Output` created it (zstd, 365 days by all segments) | 10.5        | 445       |
+| blosc lz4 on shuffled bytes                             | 4.7         | 462       |
+| blosc zstd on shuffled bytes                            | 16.0        | 430       |
+| no compressor                                           | 4.9         | 1021      |
+| no compressor, stored as float32                        | 2.8         | 510       |
+| zstd, stored as float32                                 | 5.6         | 221       |
+| zstd, 16 chunks along `nsegment`                        | 11.1        | 444       |
+| zstd, a chunk of 30 days                                | 9.0         | 445       |
 
 - The copy of the rows is 0.2 ms per step. The rest is the write of
   each full chunk, and with zstd most of that is the compression,
@@ -860,13 +860,13 @@ partial product on 58,489 segments for each of three Maps, nonzero on
 3,664 to 4,020 of them; a segment's owner drawn at random. Hovenweep,
 ms per step for the three Maps, two runs:
 
-|                                                   | run 1 | run 2 |
-| ------------------------------------------------- | ----- | ----- |
-| 3 `Allreduce` (what `MapMPI.apply` does)          | 1.53  | 1.72  |
-| 1 `Allreduce` of the three                        | 1.57  | 1.76  |
-| 3 `Reduce` to rank 0                              | 1.08  | 1.16  |
-| each rank sends each owner its segments' values (one `Alltoallv`) | 0.59 | 0.93 |
-| of it: the copies, without the message            | 0.43  | 0.65  |
+|                                                                   | run 1 | run 2 |
+| ----------------------------------------------------------------- | ----- | ----- |
+| 3 `Allreduce` (what `MapMPI.apply` does)                          | 1.53  | 1.72  |
+| 1 `Allreduce` of the three                                        | 1.57  | 1.76  |
+| 3 `Reduce` to rank 0                                              | 1.08  | 1.16  |
+| each rank sends each owner its segments' values (one `Alltoallv`) | 0.59  | 0.93  |
+| of it: the copies, without the message                            | 0.43  | 0.65  |
 
 - The bare messages are 1.5 to 1.7 ms of the 3.2 to 3.7 ms the model
   spends in the three `apply`. The rest is not timed apart (the
@@ -940,12 +940,12 @@ step for the three Maps, median, second repeat:
 and its `Allreduce`. The second and third `apply` (they hold no
 wait), ms EACH, median:
 
-|                                        | partial product | `Allreduce` | `apply` |
-| -------------------------------------- | --------------- | ----------- | ------- |
-| 16 ranks, every target row             | 0.35            | 0.76        | 1.12    |
-| 16 ranks, the rows with entries only   | 0.08 to 0.09    | 0.88 to 0.89 | 0.97 to 0.98 |
-| 32 ranks, every target row             | 0.58            | 1.09        | 1.67    |
-| 32 ranks, the rows with entries only   | 0.07            | 1.31 to 1.32 | 1.38 to 1.39 |
+|                                      | partial product | `Allreduce`  | `apply`      |
+| ------------------------------------ | --------------- | ------------ | ------------ |
+| 16 ranks, every target row           | 0.35            | 0.76         | 1.12         |
+| 16 ranks, the rows with entries only | 0.08 to 0.09    | 0.88 to 0.89 | 0.97 to 0.98 |
+| 32 ranks, every target row           | 0.58            | 1.09         | 1.67         |
+| 32 ranks, the rows with entries only | 0.07            | 1.31 to 1.32 | 1.38 to 1.39 |
 
 - **The partial product looped over all 58,489 target rows on every
   rank**, though a rank's columns reach a few thousand; its cost
@@ -1014,7 +1014,8 @@ the file, 13.28 ms; the pieces do not depend on the build.)
 - One year WITH output at 16 ranks (the output never filled, since
   Nov 30): 47.74 ms per step against 40.89 on Nov 28. Over one year
   never filling moves the cost from the creation into the first
-  writes (the probe below); the whole record is not yet run.
+  writes (the probe below). The whole record: 16.2 minutes in
+  float64 and 11.7 in float32, against 24.5 (below, after the probe).
 
 **With output, one year and the whole record** (Nov 28, 2026, 16
 ranks, the channel divided, lz4; the whole record is 17,167 days).
@@ -1054,11 +1055,11 @@ variables of 17,167 days by 114,958 hrus, 16 ranks, windows of 183
 days, a directory of 8 stripes of 4 MB. Seconds, one run each (the
 written runs on a shared node):
 
-| the whole record            | create | writes, largest / median rank | close | sum   |
-| --------------------------- | ------ | ----------------------------- | ----- | ----- |
-| as the model wrote it       | 315    | 795 / 580                     | 216   | 1,326 |
-| never filled                | 0.6    | 613 / 565                     | 51    | 665   |
-| never filled, float32       | 0.5    | 362 / 248                     | 116   | 478   |
+| the whole record      | create | writes, largest / median rank | close | sum   |
+| --------------------- | ------ | ----------------------------- | ----- | ----- |
+| as the model wrote it | 315    | 795 / 580                     | 216   | 1,326 |
+| never filled          | 0.6    | 613 / 565                     | 51    | 665   |
+| never filled, float32 | 0.5    | 362 / 248                     | 116   | 478   |
 
 - **The probe gives the model's cost** (298 s and 870 s above), so
   the cost is in mpixarray, HDF5 and Lustre, not in the model.
@@ -1076,18 +1077,91 @@ written runs on a shared node):
 - **The last rank is the slow one.** Its block is 7,183 hrus in
   chunks 7,185 wide, and it is the slowest in every run; with 114,960
   hrus (even over 16 ranks) it is not (largest 10.2 s, median 10.0,
-  one year). Over the whole record it adds 48 to 215 s.
+  one year). Over the whole record it adds 48 to 215 s; on a
+  dev-queue node, 215 to 255 s ("The last rank's partly used tile"
+  below).
 - **No gain over one year** from HDF5 alignment to the 4 MB stripe
   (and the file is 20% larger), 16 stripes, or independent writes
   (`MPIX_COLLECTIVE_IO=0`).
-- **Not explained:** each whole-record run writes 2 to 3 times faster
-  from some window on (the 45th, 55th and 31st).
+- **Very likely the partly used tile:** each whole-record run writes
+  2 to 3 times faster from some window on (the 45th, 55th and 31st
+  here; the 27th to 29th in the runs below, and only with 114,958
+  hrus).
 - **In the model since Nov 30, 2026:** the streamed output is never
   filled, and `control["output_parallel_netcdf_dtype"]` is
   `"float64"` (default) or `"float32"`
   (`docs/design_description.md` "MPI NetCDF output: never filled at
-  creation, float64 or float32"). No model run on CONUS with them
-  yet.
+  creation, float64 or float32").
+- **"Never filled" is about the creation only.** HDF5 does not
+  write a fill value into the file when it creates it; every value a
+  run writes reaches the file, nan included. Only a tile that no
+  write reaches (a run that stops early) is undefined; in a new file
+  it reads as zeros. The variables carry no `_FillValue`, so a reader
+  masks nothing.
+
+**The whole record in the model with both** (Nov 30, 2026; jobs
+9548003 and 9548004 under `sbatch`, a node to themselves; 16 ranks,
+the channel divided, lz4, the preprocessed file):
+
+|                   | Nov 28 | never filled, float64 | never filled, float32 |
+| ----------------- | ------ | --------------------- | --------------------- |
+| build, s          | 363    | 11.7                  | 11.0                  |
+| run, s            | 1,097  | 944.8                 | 690.0                 |
+| finalize, s       |        | 12.4                  | 2.5                   |
+| total, min        | 24.5   | 16.2                  | 11.7                  |
+| ms per step       | 63.88  | 55.04                 | 40.19                 |
+| hru NetCDF, GB    | 490.43 | 490.43                | 245.22                |
+| peak per rank, MB |        | 1,702                 | 1,575                 |
+
+- **The same answers:** both segment stores against Nov 28's,
+  `values_not_equal=0` for the three variables, `SAME`. float32 is
+  the dtype of the hru NetCDF file and of its buffers only; the state
+  and rank 0's segment store stay float64.
+- **The build, 363 s to 12:** the file's creation (298 s) is gone,
+  and the preprocessed file took the rest.
+- **The output costs 41.8 ms per step in float64 and 27.0 in
+  float32**, over the 13.20 without output. The probe suggested about
+  16 and 13 minutes.
+
+**The last rank's partly used tile** (Dec 1, 2026). With 114,958
+hrus over 16 ranks mpixarray makes the tiles (HDF5 chunks) 183 days
+by 7,185 hrus, the block of the rank that holds hru 0. The last
+rank's block is 7,183 hrus: its tile runs two hrus past the end of
+the file. The probe, float32, never filled, the whole record, on a
+dev-queue node (`salloc`); seconds, one row per run, mpixarray
+`6bb2266`:
+
+| hrus    | tiles                                 | write, slowest rank | write, median rank | close | total (run + close) |
+| ------- | ------------------------------------- | ------------------- | ------------------ | ----- | ------------------- |
+| 114,958 | 183 × 7,185, the last partly used     | 361 (rank 15)       | 246                | 117   | 480                 |
+| 114,958 | 183 × 7,185, the last partly used     | 380 (rank 15)       | 243                | 139   | 521                 |
+| 114,960 | 183 × 7,185, every one full           | 260                 | 259                | 4     | 266                 |
+| 114,960 | 183 × 7,185, every one full           | 258                 | 257                | 5     | 265                 |
+| 114,958 | 183 × 114,958 (`--chunk-hrus 114958`) | 302                 | 302                | 0.5   | 306                 |
+| 114,958 | 183 × 114,958                         | 298                 | 297                | 0.2   | 302                 |
+
+The whole-width rows are from an older mpixarray. With it the other
+two cases gave totals of 500, 502, 501 and 521 (114,958) and 274,
+274, 270 and 272 (114,960): the same.
+
+- **Two hrus are no work, so the 215 to 255 s between 114,958 and
+  114,960 is the partly used tile**, half of the write. Only the last
+  rank is slow: its first 26 to 28 windows take 7 to 14 s against
+  about 2.5 after, and the close takes 117 to 139 s against 2 to 6.
+  This is very likely the "not explained" above (the window after
+  which a whole-record run writes faster).
+- **Tiles as wide as the hru dimension** take 302 and 306 s, with no
+  slow rank and no slow close; the last row reads back right
+  (`last_row_ok=1`; mpixarray warns that a tile shared by ranks can
+  lose a write). But a tile is 84 MB in float32, and reading one
+  hru's whole record reads all 94 tiles of a variable (7.9 GB,
+  against 0.5 GB with tiles 7,185 wide).
+- **Why the partly used tile is slow is not known** (the HDF5 source
+  not read). The mpixarray developer knows of it (Dec 1, 2026).
+- In the model the float32 run would gain about 230 of its 704 s, if
+  it gains what the probe does (not run).
+- `netcdf_write_probe_even.sbatch` (114,958 and 114,960, twice each)
+  and `netcdf_write_probe_wide.sbatch` (`--chunk-hrus`).
 
 The commands, with the package pulled (`REPO` is the pws_phoenix
 clone; the `.sbatch` file needs `DOMAINS` exported):
@@ -1121,8 +1195,10 @@ srun -n 1 -c 1 --mem=0 python ${REPO}/experiments/dag_channel/segment_output_tim
   80% of the whole record at 16 ranks (298 s to create the file, 50.7
   ms per step to write it, one rank slower than the others). Since
   Nov 30, 2026 the file is never filled and can be float32 (a probe:
-  1,326 s to 665 and 478); not yet run in the model, and the last
-  rank's partly used chunks are not addressed. After it,
+  1,326 s to 665 and 478); in the model the whole record went from
+  24.5 minutes to 16.2, and 11.7 in float32. The last rank's partly
+  used tile is still about half of the float32 write (with the
+  mpixarray developer, Dec 1, 2026). After it,
   rank 0's zarr collect (3.0 to 3.3 ms with lz4) and the gather of
   the output names (2.6 to 2.7 ms). Without output: the hru kernels
   at 16 ranks (5.5 ms), the three `MapMPI.apply` at 32 and more (5.8
