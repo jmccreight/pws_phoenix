@@ -114,6 +114,30 @@
   - Result: 11 still present as written (lines moved in 19.6, 19.8,
     19.10 and in the `docs/PORTS.md` lines of 19.1 and 19.3), none
     fixed, none changed in part.
+- Confirmation run 2026-12-01 (step 0b of `FIX_PLAN.md`,
+  `confirm_19_tests_ports_a.py`, env pwpx2): the dated line at the
+  end of each finding gives the result. A change to the package is
+  made in the probe's process only (an attribute of a class is
+  replaced; no file is edited), the test files are run by pytest in
+  that process, and each change has a check that it ran. Confirmed:
+  19.2, 19.7, the counts of 19.4, and of 19.1 that another valid
+  order passes. Not as written: the example of 19.8 (the test does
+  not pass with Full's override removed); in 19.1, "1e-13 is held by
+  no test" (the runs meet 1e-14, the tests assert 1e-10) and
+  "changes the sums at the level of rounding" (no bit changed).
+  Answered from data: the run 19.4 asks for (all 36 snow variables
+  are bit for bit with pywatershed's numpy path on all 731 days,
+  outside the 9 excused HRUs), the "not read" of 19.6 and of the
+  checklist's nan item, the "not checked" of 19.7 and 19.8. No
+  finding is refuted. Not probed: 19.3, 19.9 and the MPI items of
+  19.5 and 19.6 (the MPI script); 19.10 and the canopy edit of 19.5
+  (the coverage comparison); 19.11 (reading).
+  - Every run of the script loads each grid file and closes it (a
+    `Discretization.__init__` in the probe's process that calls
+    `xr.load_dataset` on a `Path`). As the package is, the first run
+    of the script stopped at the open of `parameters_dis_seg.nc` and
+    the second stopped in the probe of 19.8 (the 2026-12-01 line of
+    2.10). No finding of the slice depends on a grid file left open.
 
 Each of the slice's processes is compared with pywatershed's answers
 at every step, at or tighter than pywatershed's own tolerance, except
@@ -171,6 +195,35 @@ text (19.11).
   `tests/test_mpi_model_from_translation_mpi.py` (the header) runs
   the channel at the end of the same chain and compares
   `seg_outflow` with another run of the chain (19.3).
+- 2026-12-01, by the confirmation run of step 0b
+  (`confirm_19_tests_ports_a.py`, env pwpx2): that the tests do not
+  hold the channel to its standard is confirmed; two statements are
+  not as written. Tolerances below are rtol = atol, the closest of
+  1e-7, 1e-10, 1e-11, 1e-12, 1e-13, 1e-14 and 0 at which every
+  segment-day of the 731 days agrees with pywatershed's answers.
+  - The channel alone (a run no test makes): PRMSChannel as the one
+    process of a Model, fed pywatershed's `sroff_vol`,
+    `ssres_flow_vol` and `gwres_flow_vol` summed onto the segments
+    by `hru_segment`, with `seg_inflow` from `segment_flow_init`.
+    Met: 1e-14 for `seg_lateral_inflow`, `seg_upstream_inflow`,
+    `seg_inflow`, `seg_outflow` and `channel_outflow_vol`; 1e-7 for
+    `seg_stor_change`.
+  - The `snow_disk` chain as it is (4 passed) meets the same: 1e-14
+    for the five, 1e-7 for `seg_stor_change`.
+  - Not as written, "1e-13 is held by no test": true of the
+    tolerance the tests assert (1e-10), but both runs meet the
+    document's 1e-13 and its carve-out for `seg_stor_change`. What
+    the document has wrong is "upstream's own" (pywatershed's is
+    1e-7); the fix can assert 1e-13 on the channel alone rather than
+    change the number.
+  - Answer to 16.16, CONFIRMED, and not as written in one word:
+    another valid order (the segments farthest from an outlet first;
+    453 of 456 positions differ from the package's; the model's
+    `segment_order` was checked to be it) passes the four
+    `snow_disk` tests, and all six outputs are bit for bit the same
+    as with the package's order, on every segment-day. "Changes the
+    sums at the level of rounding" was not seen for this order on
+    drb_2yr. One order was tried.
 
 ### 19.2 `test_segment_order_is_dis_derived` does not check that the order is a permutation
 
@@ -196,6 +249,24 @@ text (19.11).
 - Outcome: open
 - At 055b38c: still present at `tests/test_prms_channel.py:389-400`
   (the file is unchanged).
+- 2026-12-01, by the confirmation run of step 0b
+  (`confirm_19_tests_ports_a.py`, env pwpx2): CONFIRMED, both parts.
+  - The order: the package's order of drb_2yr's 456 segments with
+    the headwater segment at 0-based index 27 written in the place
+    of the headwater segment 18, so 27 is there twice and 18 is left
+    out. The test method was called directly on stand-ins that hold
+    this order and `tosegment0`.
+  - With `np.empty_like` replaced by `np.zeros_like` the test
+    passes. With `np.empty_like` as it is, it passed in 54 of 200
+    calls in this run and in 200 of 200 in the run before (the same
+    probe): the result depends on what the memory held.
+  - "The gap is in this test, not in the suite": with this order
+    returned by `Discretization.topological_order` (replaced in the
+    probe's process), the `snow_disk` tests give 2 failed, 2 passed:
+    `test_all_variables_all_timesteps` (`seg_upstream_inflow`: 1.096%
+    of segment-days outside tolerance) and `test_final_state`
+    (`seg_outflow`). `test_segment_order_is_dis_derived` passed
+    there; in the run before it did not (3 failed, 1 passed).
 
 ### 19.3 Under MPI the channel side is compared at (1e-2, 1e-2) with outliers; the "replication-consistency check" compares each rank with the answers, not the ranks with each other
 
@@ -241,6 +312,7 @@ text (19.11).
   the combined file at depth 1, `:202`). It compares neither the
   ranks with each other nor an MPI run with a serial one, so the
   three items stand.
+- 2026-12-01: not run; it needs MPI (the MPI script of step 0b).
 
 ### 19.4 Snow: 22 of 36 variables, 14 of them restart variables, are compared nowhere; the bit-for-bit comparison covers the first 120 of 731 days
 
@@ -291,6 +363,28 @@ text (19.11).
   unchanged). The declarations of PRMSSnow were not counted again;
   develop's commits to `prms_snow.py` are the hook split and
   `parallel=True` (the header of `11_snow.md`).
+- 2026-12-01, by the confirmation run of step 0b
+  (`confirm_19_tests_ports_a.py`, env pwpx2): the counts are
+  CONFIRMED, and the run the finding asks for is made: every
+  variable is bit for bit over the whole record.
+  - The counts, from `PRMSSnow.get_variables()`,
+    `get_restart_variables()` and the tests' lists: 36 variables;
+    `CHECK` names 14; 22 are in no list, the 14 restart variables
+    and the 8 others the finding names; `N_STEPS` is 120.
+  - The run: the bodies of the A/B test's two fixtures (pywatershed's
+    PRMSSnow with `calc_method="numpy"`, run and finalized first,
+    then ours), over all 731 days, keeping every one of our 36
+    variables after each `calculate`. All 36 are `(nhru,)`
+    attributes of pywatershed's class. The test's own rule excuses 9
+    HRUs, in the first 120 days and over 731 days alike
+    (`MAX_AFFECTED_HRUS` is 12). On the other 756 HRUs all 36
+    variables are bit for bit on every one of the 731 days.
+  - So the 22 variables and the 611 days the tests leave out hold no
+    difference from pywatershed's numpy path on a cold start of
+    drb_2yr. `N_STEPS = 731` and `CHECK` = all 36 would pass as the
+    test is; the two runs took 2 s and under 1 s.
+  - Not run: a supplied pack on day 1 (the `pk_def_prev[0]` item),
+    and the MPI item.
 
 ### 19.5 Canopy: `intcp_transp_on` is compared nowhere; `pptmix` only at the last step, on a domain where its edit does not fire, and not under MPI
 
@@ -327,6 +421,10 @@ text (19.11).
   `:43-55`, `:144`, `tests/test_prms_canopy_mpi.py:44-53`,
   `tests/test_prms_atmosphere.py:14-16` (the three files are
   unchanged).
+- 2026-12-01: not probed. That the edit of `pptmix` does not fire on
+  drb stands on the coverage comparison (the 2026-11-27 line of
+  19.10: `prms_canopy.py:487-489` are run by the units test only).
+  The MPI items need MPI (the MPI script of step 0b).
 
 ### 19.6 Atmosphere: the tindex state is compared nowhere; under MPI nine of ten variables at the last step only, and `ccov_hru` and the frost leaf do not run
 
@@ -364,6 +462,14 @@ text (19.11).
   `init_state` `:786-801`, `_transp_time_zero` `:805-833` and
   `_transp_tindex` from `:837`. `git grep -l -e TranspFrost 055b38c
   -- "tests/*_mpi.py"` still finds no file.
+- 2026-12-01, by the confirmation run of step 0b
+  (`confirm_19_tests_ports_a.py`, env pwpx2): the "not read" is
+  answered. In `test_data/drb_2yr/output/transp_on.nc`, 765 of 765
+  HRUs have `transp_on == 1` on 1980-12-31 (the 2026-11-27 line of
+  19.10: it is 1 on every day), so the MPI comparison of `transp_on`
+  on that day cannot tell a `transp_check` that works from one that
+  never turns it off. The MPI items are not run; they need MPI (the
+  MPI script of step 0b).
 
 ### 19.7 Groundwater: every test supplies `gwres_stor`, so the cold-start default reaches no answer
 
@@ -398,6 +504,27 @@ text (19.11).
   unchanged). Not checked: whether a new test file (the header)
   runs groundwater without a supplied `gwres_stor` and compares it
   with an answer.
+- 2026-12-01, by the confirmation run of step 0b
+  (`confirm_19_tests_ports_a.py`, env pwpx2): CONFIRMED, and the
+  "not checked" is answered: no serial test runs on the default.
+  - The change, in the probe's process (no file edited): an
+    `init_state` on `PRMSGroundwaterNoDprst` (the base that holds
+    it; `PRMSGroundwater` inherits it) that calls the original, then
+    writes `gwres_stor[:] = 0.0`. A `Model.__init__` in the probe's
+    process notes, for each model built with a groundwater process,
+    whether `gwres_stor` was supplied or restarted and whether 0.0
+    is still in it after the build.
+  - The nine serial files of the slice: 28 passed. The changed
+    `init_state` ran 3 times; 3 models hold a groundwater process,
+    all 3 with `gwres_stor` supplied.
+  - 15 more serial files, those that name a groundwater class or
+    build a model from a control file, a translation or a yaml (the
+    list `WIDER` of the script; slices 16, 17, 20, 21, 22 and the
+    files new since the merge): 139 passed. The changed `init_state`
+    ran 56 times; 50 models hold a groundwater process, all 50 with
+    `gwres_stor` supplied or restarted, none with the changed
+    default still in it after the build.
+  - Not run: the MPI files.
 
 ### 19.8 Hydraulic geometry: `PRMSHydraulicGeometryFull` is tested only with WidthOnly's default values
 
@@ -437,6 +564,30 @@ text (19.11).
   `initialize()`; whether a supplied parameter is writable there is
   still not checked. `PRMSHydraulicGeometryFull` is still named in
   this one test file.
+- 2026-12-01, by the confirmation run of step 0b
+  (`confirm_19_tests_ports_a.py`, env pwpx2): the example is not as
+  written; the gap it stood for is narrower than the finding says.
+  - Not as written: "Full's `_set_depth_params` override removed"
+    does not pass. With `PRMSHydraulicGeometryFull._set_depth_params`
+    replaced by WidthOnly's (in the probe's process, no file edited),
+    `tests/test_prms_hydraulic_geometry.py` gives 1 failed, 1 passed:
+    `test_full_with_default_depth_params_identical` stops with
+    `ValueError: assignment destination is read-only`. That answers
+    the "not checked": a supplied parameter is read-only when
+    `init_from_params` runs, so the framework itself refuses a write
+    of the defaults over supplied values.
+  - The run the finding asks for: Full as it is, given `depth_alpha`
+    0.5 and `depth_m` 0.2 on every segment. `seg_flow_depth` equals
+    `np.where(flow_cms > 0.0, 0.5 * flow_cms**0.2, 0.0)` bit for bit
+    on every segment-day (`flow_cms` = pywatershed's `seg_outflow`
+    times `_CFS_TO_CMS`), and differs from WidthOnly's on 99.8% of
+    them. The supplied values are used.
+  - What stands: no test in `tests/` makes that run, so a kernel
+    that read 0.27 / 0.39 from somewhere other than the supplied
+    arrays, without writing them, would pass.
+  - `test_data/drb_2yr/parameters_PRMSHydraulicGeometryFull.nc`
+    (read by no test) holds no variable named `depth_alpha` or
+    `depth_m`.
 
 ### 19.9 In the five MPI files a raise on rank 0 while it writes the input file leaves ranks 1-3 in `comm.Barrier()`
 
@@ -472,6 +623,7 @@ text (19.11).
   `tests/test_prms_atmosphere_mpi.py:84-115`,
   `tests/test_prms_snow_mpi.py:93-117` (the five files are
   unchanged).
+- 2026-12-01: not run; it needs MPI (the MPI script of step 0b).
 
 ### 19.10 Guards and branches with no test
 
@@ -587,6 +739,8 @@ text (19.11).
   - The same data explain two atmosphere lines: with `transp_on`
     never turned off in drb, the end of the tindex season
     (`prms_atmosphere.py:857-859`) cannot run there.
+- 2026-12-01: not probed; it stands on the coverage comparison
+  above.
 
 ### 19.11 Comments and docstrings that do not match the code, conventions, side effects
 
@@ -652,6 +806,8 @@ text (19.11).
   one streamed output variable is upstream since Nov 20, 2026
   (`CLAUDE.md`, "Known mpixarray limits"), so "mpixarray limit" in
   the two comments is now wrong, not only a choice.
+- 2026-12-01: not probed (reading). Item 7's store in the system
+  temporary directory was not looked for (outside the repository).
 
 ## Code findings of slices 7, 11 and 12: why did no test catch this?
 
@@ -732,6 +888,10 @@ text (19.11).
   use `<`, which fails on nan. No test asserts that a compared
   answer is finite; whether any answer file of the slice holds a nan
   was not read.
+  - 2026-12-01, by the confirmation run of step 0b
+    (`confirm_19_tests_ports_a.py`, env pwpx2): read. The 63 answer
+    files named by the answer lists of the 8 files that read answers
+    hold no nan and no infinity.
 - A comparison of only some output variables, time steps or
   elements: 19.4, 19.5, 19.6; under MPI the last step for most
   variables of every file.

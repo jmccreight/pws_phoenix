@@ -494,6 +494,31 @@ Findings are ordered by consequence, worst first.
   models to the end. What in that one file brings it about was not
   looked for; it is a fault below pws_phoenix, to report upstream once
   it is cut down to a small file.
+- 2026-12-01, met again by the confirmation run of slice 19
+  (`confirm_19_tests_ports_a.py`, env pwpx2), this time through a
+  test's own build. The script runs `tests/test_prms_channel.py` by
+  pytest in its process more than once.
+  - First run of the script: it kept the first run's `model_run`
+    (the model, with its grid files open) and ran the file again;
+    the second build did not return. After 40 minutes the stack was
+    `xarray/backends/file_manager.py:225` (`_acquire_with_cache_info`)
+    from `pws_phoenix/discretization.py:70` from
+    `tests/test_prms_channel.py:308`. The stopped process used about
+    half a processor the whole time (56% when looked at): the open
+    spins, it does not sleep.
+  - Second run, the probe closing each kept model's grid files: it
+    got past that point and stopped in the probe of 19.8, right
+    after a run of `tests/test_prms_hydraulic_geometry.py` with a
+    test that did not pass. No stack was printed (the script's time
+    limit did not fire), so the place is inferred, not seen: a test
+    that raises leaves its model referenced by the traceback, grid
+    files open.
+  - Third run, every `Discretization` given a `Path` loading its
+    file and closing it (`xr.load_dataset`, in the probe's process):
+    the script ended.
+  - So the fix of 2.10 (close or load the grid file) is also what a
+    process needs that builds a model of a grid while an earlier
+    model of the same grid file is still referenced.
 
 ### 2.11 A `MapMPI` whose source is not the distributed grid fails in `bind` with an `AttributeError`
 

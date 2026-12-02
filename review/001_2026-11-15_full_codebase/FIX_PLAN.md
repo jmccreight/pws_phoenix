@@ -741,13 +741,44 @@ the result is a dated line under each finding):
   end read-only. Not probed: 18.6 (MPI), 18.7 (coverage), 18.8
   (reading). Left for the fix phase: pywatershed's hourly node driven
   at 24 substeps (18.2).
+- Slice 19 (`confirm_19_tests_ports_a.py`, 2026-12-01): 19.2, 19.7
+  and the counts of 19.4 confirmed, none refuted. A change is an
+  attribute of a class replaced in the probe's process, with the
+  test files run by pytest in that process. The nine serial files of
+  the slice (28 tests) and 15 more serial files (139 tests) pass with
+  the cold-start default of `gwres_stor` at 0.0: all 53 models with a
+  groundwater process have it supplied or restarted (19.7).
+  `test_segment_order_is_dis_derived` passes on an order that repeats
+  one segment and leaves one out, or not, by what `np.empty_like`
+  returns (54 of 200 calls in one run, 200 of 200 in another); the
+  `snow_disk` comparison does not pass on it (19.2). Not as written:
+  the example of 19.8 (with Full's `_set_depth_params` removed the
+  test stops on `assignment destination is read-only`: a supplied
+  parameter is read-only in `init_from_params`; given 0.5 and 0.2,
+  Full's depth is the power law bit for bit); in 19.1, the channel
+  alone and the `snow_disk` chain both meet 1e-14 against
+  pywatershed's answers (1e-7 for `seg_stor_change`), so the
+  document's 1e-13 is met though no test asserts it, and another
+  valid order (453 of 456 positions changed) leaves all six outputs
+  bit for bit the same. Answered from data: all 36 snow variables are
+  bit for bit with pywatershed's numpy path on all 731 days outside
+  the 9 HRUs the test's rule excuses (19.4: `N_STEPS = 731` and every
+  variable would pass); `transp_on` is 1 on every HRU on 1980-12-31
+  (19.6); the 63 answer files the slice reads hold no nan. Under
+  2.10: as the package is, the script stopped twice at a netCDF open
+  that does not return, so every run of it loads the grid files and
+  closes them. Not probed: 19.3, 19.9, the MPI items of 19.5 and 19.6
+  (MPI); 19.10 and the canopy edit of 19.5 (coverage); 19.11
+  (reading). Left for the fix phase: a supplied pack on day 1 of the
+  snow A/B test (19.4).
 - Still to write: ONE script for the cases that need MPI, run under
   `mpirun` in env pwpx_mpi2 with a time limit (2.5, 3.7 and 3.8 are
   hangs): 1.7, 2.5, 2.12, 3.6, 3.7, 3.9, 3.10, 3.13, 3.14, 3.19,
   3.20, 4.4, 5.6, 7.6, 10.5, 13.10, 14.9, 15.13, 16.7, 17.5, 17.7,
-  18.6 (a first FlowGraph under `ModelMPI`: a new test, not a probe) and
-  the MPI halves of 3.1, 3.8, 3.11, 3.17, 14.12, 16.4, 16.5, 17.6,
-  17.8 (17.5 is a hang too); later slices add to this list.
+  18.6 (a first FlowGraph under `ModelMPI`: a new test, not a probe),
+  19.3, 19.9 and the MPI halves of 3.1, 3.8, 3.11, 3.17, 14.12, 16.4,
+  16.5, 17.6, 17.8, 19.5, 19.6 (17.5 and 19.9 are hangs too); later
+  slices add to this list.
 - For a later "review transparency" pass (JLM, 2026-11-28; not this
   session, it edits `tests/`): results that the code relies on and
   that no fix will change become reference-behavior tests, in the
